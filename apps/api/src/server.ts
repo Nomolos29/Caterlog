@@ -14,6 +14,7 @@ import {
   buildSessionCookieHeader,
   checkAuthRateLimit,
   confirmPasswordReset,
+  findVendorSlugByOrderShortCode,
   listPublishedNetworkSuppliers,
   loginUserWithPassword,
   propagateSupplierProductUpdateToResellers,
@@ -2651,7 +2652,19 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const shortCode = decodeURIComponent(
           path.replace("/api/v1/public/orders/", "")
         );
-        const receipt = engine.getPublicOrderReceipt(shortCode);
+        let orderEngine = engine;
+        if (isDatabaseMode) {
+          const ownerSlug = await findVendorSlugByOrderShortCode(shortCode);
+          if (!ownerSlug) {
+            throw new HttpError(404, `Order "${shortCode}" not found.`);
+          }
+          const loaded = await tenantPool.getOrLoadBySlug(ownerSlug);
+          if (!loaded) {
+            throw new HttpError(404, `Order "${shortCode}" not found.`);
+          }
+          orderEngine = loaded;
+        }
+        const receipt = orderEngine.getPublicOrderReceipt(shortCode);
         if (!receipt) {
           throw new HttpError(404, `Order "${shortCode}" not found.`);
         }
@@ -2667,18 +2680,30 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const shortCode = decodeURIComponent(
           path.replace("/api/v1/public/orders/", "").replace("/delivery", "")
         );
+        let orderEngine = engine;
+        if (isDatabaseMode) {
+          const ownerSlug = await findVendorSlugByOrderShortCode(shortCode);
+          if (!ownerSlug) {
+            throw new HttpError(404, `Order "${shortCode}" not found.`);
+          }
+          const loaded = await tenantPool.getOrLoadBySlug(ownerSlug);
+          if (!loaded) {
+            throw new HttpError(404, `Order "${shortCode}" not found.`);
+          }
+          orderEngine = loaded;
+        }
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           deliveryAddress?: string;
           deliveryLandmark?: string;
           alternatePhone?: string;
         };
-        const updated = await engine.updateOrderDeliveryDetails(shortCode, body);
+        const updated = await orderEngine.updateOrderDeliveryDetails(shortCode, body);
         if (!updated) {
           throw new HttpError(404, `Order "${shortCode}" not found.`);
         }
         return sendJson(res, 200, {
           status: "updated",
-          receipt: engine.getPublicOrderReceipt(shortCode),
+          receipt: orderEngine.getPublicOrderReceipt(shortCode),
         });
       }
 
@@ -2691,10 +2716,18 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const shortCode = decodeURIComponent(
           path.replace("/api/v1/public/orders/", "").replace("/shipbubble/rates", "")
         );
+        let orderEngine = engine;
+        if (isDatabaseMode) {
+          const ownerSlug = await findVendorSlugByOrderShortCode(shortCode);
+          if (ownerSlug) {
+            const loaded = await tenantPool.getOrLoadBySlug(ownerSlug);
+            if (loaded) orderEngine = loaded;
+          }
+        }
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           deliveryAddress?: string;
         };
-        const rates = await engine.fetchOrderShipbubbleRates(shortCode, {
+        const rates = await orderEngine.fetchOrderShipbubbleRates(shortCode, {
           deliveryAddress: body.deliveryAddress,
         });
         return sendJson(res, 200, rates);
@@ -2709,6 +2742,14 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const shortCode = decodeURIComponent(
           path.replace("/api/v1/public/orders/", "").replace("/shipbubble/select-rate", "")
         );
+        let orderEngine = engine;
+        if (isDatabaseMode) {
+          const ownerSlug = await findVendorSlugByOrderShortCode(shortCode);
+          if (ownerSlug) {
+            const loaded = await tenantPool.getOrLoadBySlug(ownerSlug);
+            if (loaded) orderEngine = loaded;
+          }
+        }
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           courierId: string;
           serviceCode: string;
@@ -2717,10 +2758,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           deliveryAddress?: string;
           requestToken?: string;
         };
-        await engine.selectPublicOrderShipbubbleRate(shortCode, body);
+        await orderEngine.selectPublicOrderShipbubbleRate(shortCode, body);
         return sendJson(res, 200, {
           status: "selected",
-          receipt: engine.getPublicOrderReceipt(shortCode),
+          receipt: orderEngine.getPublicOrderReceipt(shortCode),
         });
       }
 
@@ -2767,39 +2808,224 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           (path.startsWith("/api/v1/public/storefront/") && path.endsWith("/checkout")))
       ) {
         let storefrontEngine = engine;
-        if (isDatabaseMode && path.startsWith("/api/v1/public/storefront/")) {
-          const parts = path.slice("/api/v1/public/storefront/".length).split("/");
+        if (isDatabaseMode) {
+          const parts = path.startsWith("/api/v1/public/storefront/")
+            ? path.slice("/api/v1/public/storefront/".length).split("/")
+            : [];
           const slugParam = parts.length >= 2 ? decodeURIComponent(parts[0] || "").trim() : "";
-          if (slugParam) {
-            const loaded = await tenantPool.getOrLoadBySlug(slugParam);
-            if (!loaded) {
-              throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
-            }
-            storefrontEngine = loaded;
+          if (!slugParam) {
+            throw new HttpError(404, "Storefront slug is required.");
           }
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          if (!loaded) {
+            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+          }
+          storefrontEngine = loaded;
         }
         const body = JSON.parse((await readRawBody(req)) || "{}") as Parameters<
           typeof storefrontEngine.createPublicStorefrontOrder
         >[0];
         const created = await storefrontEngine.createPublicStorefrontOrder(body);
         await storefrontEngine.flushPersistence();
+
         if (isDatabaseMode && Array.isArray(body.items) && body.items.length > 0) {
-          void syncMirroredOrderStockWithSupplier(
-            storefrontEngine.vendor.id,
-            body.items
-              .filter((it) => Boolean(it.productSku))
-              .map((it) => ({
-                productSku: it.productSku!,
-                quantity: Math.max(1, Number(it.quantity) || 1),
-              })),
-            tenantPool
+          const placedOrder = storefrontEngine.orders.find(
+            (o) => o.shortCode.toUpperCase() === created.orderShortCode.toUpperCase()
           );
+          const orderedItems = (placedOrder?.items && placedOrder.items.length > 0
+            ? placedOrder.items.map((it) => ({
+                productSku: it.productSku,
+                quantity: Math.max(1, Number(it.quantity) || 1),
+                variantSku: it.variantSku,
+              }))
+            : body.items
+                .filter((it) => Boolean(it.productSku))
+                .map((it) => ({
+                  productSku: it.productSku!,
+                  quantity: Math.max(1, Number(it.quantity) || 1),
+                  variantSku: it.variantSku,
+                })));
+
+          // 1. If reseller sold mirrored supplier items -> reserve stock on supplier + sibling resellers + create supplier dropship split order
+          await syncMirroredOrderStockWithSupplier(
+            storefrontEngine.vendor.id,
+            orderedItems,
+            tenantPool,
+            placedOrder
+              ? {
+                  shortCode: placedOrder.shortCode,
+                  customerName: placedOrder.customerName,
+                  customerPhone: placedOrder.customerPhone,
+                  deliveryAddress: placedOrder.deliveryAddress,
+                  shippingZoneName: placedOrder.shippingZoneName,
+                  status: "PENDING_PAYMENT",
+                  totalAmountKobo: placedOrder.totalAmountKobo,
+                  supplierShareKobo: placedOrder.supplierShareKobo ?? 0n,
+                  resellerShareKobo: placedOrder.resellerShareKobo ?? placedOrder.totalAmountKobo,
+                  platformFeeKobo: placedOrder.platformFeeKobo ?? 0n,
+                  resellerBusinessName: storefrontEngine.vendor.businessName,
+                  phase: "RESERVE",
+                }
+              : undefined
+          );
+
+          // 2. If vendor/supplier sold their own product directly -> propagate reduced available stock to all downstream resellers
+          for (const it of orderedItems) {
+            const p = storefrontEngine.products.find(
+              (prod) => prod.skuCode.toUpperCase() === it.productSku.toUpperCase()
+            );
+            if (p && !p.customFields?.supplierSku) {
+              await propagateSupplierProductUpdateToResellers(
+                storefrontEngine.vendor.id,
+                storefrontEngine.vendor.slug,
+                p.skuCode,
+                {
+                  stockTotal: p.stockTotal,
+                  stockReserved: p.stockReserved,
+                },
+                tenantPool
+              );
+            }
+          }
         }
         return sendJson(res, 201, {
           status: "created",
           orderShortCode: created.orderShortCode,
           receipt: created.receipt,
           state: created.state,
+        });
+      }
+
+      // 15g-sf2a. Public Storefront Instant Card Payment Confirmation (`POST /api/v1/public/storefront/:slug/orders/:shortCode/pay`)
+      if (
+        req.method === "POST" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.includes("/orders/") &&
+        path.endsWith("/pay")
+      ) {
+        const rest = path.slice("/api/v1/public/storefront/".length);
+        const segments = rest.split("/");
+        const slugParam = decodeURIComponent(segments[0] || "").trim();
+        const shortCode = decodeURIComponent(segments[2] || "").trim();
+        if (!slugParam || !shortCode) {
+          throw new HttpError(400, "Storefront slug and order shortCode are required.");
+        }
+        let storefrontEngine = engine;
+        if (isDatabaseMode) {
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          if (!loaded) {
+            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+          }
+          storefrontEngine = loaded;
+        }
+        if (!storefrontEngine.monnify.isMockMode()) {
+          throw new HttpError(
+            409,
+            "Instant card confirmation is only enabled in sandbox/mock mode. Please complete payment via the bank transfer virtual account."
+          );
+        }
+        const order = storefrontEngine.orders.find(
+          (o) => o.shortCode.toUpperCase() === shortCode.toUpperCase()
+        );
+        if (!order) {
+          throw new HttpError(404, `Order "${shortCode}" was not found.`);
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          amountNaira?: number;
+          payerName?: string;
+        };
+        const amountNaira =
+          Number.isFinite(Number(body.amountNaira)) && Number(body.amountNaira) > 0
+            ? Number(body.amountNaira)
+            : Number(order.totalAmountKobo) / 100;
+
+        const txRef = `MNFY|CARD|${order.shortCode}|${Date.now()}`;
+        storefrontEngine.monnify.seedMockVerifiedTransfer({
+          providerTransactionRef: txRef,
+          paymentReference: order.invoiceReference,
+          invoiceReference: order.invoiceReference,
+          paymentStatus: "PAID",
+          amountPaidKobo: nairaToKobo(amountNaira),
+          payerName: body.payerName?.trim() || order.customerName,
+          payerBankName: "Card Checkout (Monnify)",
+          paymentMethod: "CARD",
+          serverVerifiedAt: new Date(),
+          rawResponse: { simulated: true, cardCheckout: true, orderShortCode: order.shortCode },
+        });
+        const rawPayload = JSON.stringify({
+          eventType: "SUCCESSFUL_TRANSACTION",
+          eventData: {
+            transactionReference: txRef,
+            paymentReference: order.invoiceReference,
+            amountPaid: amountNaira,
+          },
+        });
+        const signature = storefrontEngine.monnify.signPayloadForTesting(rawPayload);
+        await storefrontEngine.reconcileMonnifyWebhook({
+          rawBody: rawPayload,
+          signatureHeader: signature,
+          providerTransactionRef: txRef,
+        });
+        await storefrontEngine.flushPersistence();
+
+        if (isDatabaseMode) {
+          const paidOrder = storefrontEngine.orders.find(
+            (o) => o.shortCode.toUpperCase() === order.shortCode.toUpperCase()
+          );
+          const orderedItems = (paidOrder?.items && paidOrder.items.length > 0
+            ? paidOrder.items.map((it) => ({
+                productSku: it.productSku,
+                quantity: Math.max(1, Number(it.quantity) || 1),
+                variantSku: it.variantSku,
+              }))
+            : [{ productSku: order.productSku, quantity: Math.max(1, order.quantity) }]);
+
+          // Sync PAID stock decrement & SETTLED payment split to upstream supplier + sibling resellers
+          await syncMirroredOrderStockWithSupplier(
+            storefrontEngine.vendor.id,
+            orderedItems,
+            tenantPool,
+            paidOrder
+              ? {
+                  shortCode: paidOrder.shortCode,
+                  customerName: paidOrder.customerName,
+                  customerPhone: paidOrder.customerPhone,
+                  deliveryAddress: paidOrder.deliveryAddress,
+                  shippingZoneName: paidOrder.shippingZoneName,
+                  status: "PAID",
+                  totalAmountKobo: paidOrder.totalAmountKobo,
+                  supplierShareKobo: paidOrder.supplierShareKobo ?? 0n,
+                  resellerShareKobo: paidOrder.resellerShareKobo ?? paidOrder.totalAmountKobo,
+                  platformFeeKobo: paidOrder.platformFeeKobo ?? 0n,
+                  resellerBusinessName: storefrontEngine.vendor.businessName,
+                  phase: "PAID",
+                }
+              : undefined
+          );
+
+          // If vendor/supplier owns the product, propagate paid stock decrement to all resellers
+          for (const it of orderedItems) {
+            const p = storefrontEngine.products.find(
+              (prod) => prod.skuCode.toUpperCase() === it.productSku.toUpperCase()
+            );
+            if (p && !p.customFields?.supplierSku) {
+              await propagateSupplierProductUpdateToResellers(
+                storefrontEngine.vendor.id,
+                storefrontEngine.vendor.slug,
+                p.skuCode,
+                {
+                  stockTotal: p.stockTotal,
+                  stockReserved: p.stockReserved,
+                },
+                tenantPool
+              );
+            }
+          }
+        }
+
+        return sendJson(res, 200, {
+          status: "paid",
+          receipt: storefrontEngine.getPublicOrderReceipt(order.shortCode),
         });
       }
 
@@ -3192,6 +3418,59 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           providerTransactionRef: txRef,
         });
         await engine.flushPersistence();
+
+        if (isDatabaseMode) {
+          const paidOrder = engine.orders.find(
+            (o) => o.shortCode.toUpperCase() === order.shortCode.toUpperCase()
+          );
+          const orderedItems =
+            paidOrder?.items && paidOrder.items.length > 0
+              ? paidOrder.items.map((it) => ({
+                  productSku: it.productSku,
+                  quantity: Math.max(1, Number(it.quantity) || 1),
+                  variantSku: it.variantSku,
+                }))
+              : [{ productSku: order.productSku, quantity: Math.max(1, order.quantity) }];
+
+          await syncMirroredOrderStockWithSupplier(
+            engine.vendor.id,
+            orderedItems,
+            tenantPool,
+            paidOrder
+              ? {
+                  shortCode: paidOrder.shortCode,
+                  customerName: paidOrder.customerName,
+                  customerPhone: paidOrder.customerPhone,
+                  deliveryAddress: paidOrder.deliveryAddress,
+                  shippingZoneName: paidOrder.shippingZoneName,
+                  status: "PAID",
+                  totalAmountKobo: paidOrder.totalAmountKobo,
+                  supplierShareKobo: paidOrder.supplierShareKobo ?? 0n,
+                  resellerShareKobo: paidOrder.resellerShareKobo ?? paidOrder.totalAmountKobo,
+                  platformFeeKobo: paidOrder.platformFeeKobo ?? 0n,
+                  resellerBusinessName: engine.vendor.businessName,
+                  phase: "PAID",
+                }
+              : undefined
+          );
+          for (const it of orderedItems) {
+            const p = engine.products.find(
+              (prod) => prod.skuCode.toUpperCase() === it.productSku.toUpperCase()
+            );
+            if (p && !p.customFields?.supplierSku) {
+              await propagateSupplierProductUpdateToResellers(
+                engine.vendor.id,
+                engine.vendor.slug,
+                p.skuCode,
+                {
+                  stockTotal: p.stockTotal,
+                  stockReserved: p.stockReserved,
+                },
+                tenantPool
+              );
+            }
+          }
+        }
 
         return sendJson(res, 200, {
           reconciliationStatus: rec.status,

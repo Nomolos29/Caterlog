@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { api } from "@/lib/api";
+import { api, buildTrackOrderUrl } from "@/lib/api";
 import type {
   CourierShipmentReceipt,
   DiscountItem,
@@ -355,7 +355,7 @@ export function OrdersView({
                 WhatsApp order
               </span>
               <a
-                href={`/track/${selectedOrder.shortCode}`}
+                href={buildTrackOrderUrl(selectedOrder.shortCode)}
                 target="_blank"
                 rel="noreferrer"
                 className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-all"
@@ -889,7 +889,7 @@ export function OrdersView({
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold text-gray-900">Customer & Delivery</h3>
                 <a
-                  href={`/track/${selectedOrder.shortCode}`}
+                  href={buildTrackOrderUrl(selectedOrder.shortCode)}
                   target="_blank"
                   rel="noreferrer"
                   className="text-[11px] font-semibold text-emerald-700 hover:underline"
@@ -1899,7 +1899,7 @@ export function OrdersView({
                             {
                               label: "Open Live Customer Tracker",
                               icon: "🔗",
-                              onClick: () => window.open(`/track/${o.shortCode}`, "_blank"),
+                              onClick: () => window.open(buildTrackOrderUrl(o.shortCode), "_blank"),
                             },
                             {
                               label: "Chat Buyer on WhatsApp",

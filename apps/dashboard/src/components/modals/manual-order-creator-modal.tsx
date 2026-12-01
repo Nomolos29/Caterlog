@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { api } from "@/lib/api";
+import { api, buildTrackOrderUrl } from "@/lib/api";
 import type {
   DiscountItem,
   OrderItem,
@@ -240,10 +240,7 @@ export function ManualOrderCreatorModal({
   if (createdResult) {
     const { order, receipt } = createdResult;
     const isPaid = order.status === "PAID";
-    const trackUrl =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/track/${order.shortCode}`
-        : receipt.trackUrl;
+    const trackUrl = buildTrackOrderUrl(order.shortCode);
 
     if (typeof document === "undefined") return null;
 

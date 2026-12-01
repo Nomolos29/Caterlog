@@ -59,17 +59,29 @@ export function LiveStorefrontPageClient({
           throw new Error(`Storefront request failed with HTTP ${res.status}`);
         }
         const data = (await res.json()) as PublicStorefrontPayload;
-        setVendor(data.vendor);
-        setConfig(
-          resolveVendorStorefrontConfig(
-            data.storefrontConfig,
-            tierOverride || data.vendor.subscriptionPlanId || data.vendor.role,
-            data.vendor.businessName
-          )
+        const resolvedConfig = resolveVendorStorefrontConfig(
+          data.storefrontConfig,
+          tierOverride || data.vendor.subscriptionPlanId || data.vendor.role,
+          data.vendor.businessName
         );
-        setProducts(data.products ?? []);
-        setShippingZones(data.shippingZones ?? []);
-        setDiscounts(data.discounts ?? []);
+        setVendor((prev) =>
+          JSON.stringify(prev) === JSON.stringify(data.vendor) ? prev : data.vendor
+        );
+        setConfig((prev) =>
+          JSON.stringify(prev) === JSON.stringify(resolvedConfig) ? prev : resolvedConfig
+        );
+        const nextProducts = data.products ?? [];
+        setProducts((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextProducts) ? prev : nextProducts
+        );
+        const nextZones = data.shippingZones ?? [];
+        setShippingZones((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextZones) ? prev : nextZones
+        );
+        const nextDiscounts = data.discounts ?? [];
+        setDiscounts((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextDiscounts) ? prev : nextDiscounts
+        );
         setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load storefront.");
@@ -84,15 +96,9 @@ export function LiveStorefrontPageClient({
     void loadStorefront(true);
   }, [loadStorefront]);
 
-  // Real-Time Synchronization via Slug-Scoped BroadcastChannel + Polling
+  // Real-Time Synchronization via Slug-Scoped BroadcastChannel (no aggressive polling/reloading)
   useEffect(() => {
     if (typeof window === "undefined") return;
-
-    // Poll the slug-scoped public storefront endpoint (strictly tenant-isolated;
-    // never subscribes to the legacy global /api/v1/events stream).
-    const pollTimer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadStorefront(false);
-    }, 15000);
     setLiveConnected(true);
 
     // Same-Browser Instant Draft & Publish BroadcastChannel from Dashboard Studio
@@ -106,25 +112,14 @@ export function LiveStorefrontPageClient({
           (!ev.data?.slug || ev.data.slug === slug)
         ) {
           setConfig(ev.data.config);
-        } else {
+        } else if (!ev.data?.slug || ev.data.slug === slug) {
           void loadStorefront(false);
         }
       };
     }
 
-    const handleFocus = () => {
-      if (document.visibilityState === "visible") {
-        void loadStorefront(false);
-      }
-    };
-    window.addEventListener("focus", handleFocus);
-    document.addEventListener("visibilitychange", handleFocus);
-
     return () => {
-      window.clearInterval(pollTimer);
       if (bc) bc.close();
-      window.removeEventListener("focus", handleFocus);
-      document.removeEventListener("visibilitychange", handleFocus);
     };
   }, [loadStorefront, slug]);
 

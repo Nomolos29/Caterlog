@@ -6179,7 +6179,11 @@ export class CaterlogStage1Engine {
       paidAt: ord.paidAt,
       dispatchedAt: ord.dispatchedAt,
       paymentExpiresAt: ord.paymentExpiresAt,
-      trackUrl: `${dashboardBase}/track/${encodeURIComponent(ord.shortCode)}`,
+      trackUrl: `${(
+        process.env.STOREFRONT_URL ||
+        process.env.NEXT_PUBLIC_STOREFRONT_URL ||
+        "https://caterlog-storefront.vercel.app"
+      ).replace(/\/+$/, "")}/track/${encodeURIComponent(ord.shortCode)}`,
       courierShipment: ord.courierShipment,
       liveCheckoutRatesEnabled: this.getShipbubbleConfig().liveCheckoutRatesEnabled,
       vendor: {
@@ -6980,7 +6984,7 @@ export class CaterlogStage1Engine {
     cartItems: Array<{ productId: string; quantity: number }>,
     totalAmountKobo: bigint
   ): {
-    incomeSplitConfig: Array<{
+    incomeSplitConfig?: Array<{
       subAccountCode: string;
       feePercentage: number;
       splitPercentage: number;
@@ -6993,27 +6997,29 @@ export class CaterlogStage1Engine {
     resellerShareKobo: bigint;
     platformFeeKobo: bigint;
   } | undefined {
-    const resellerSub = this.vendor.monnifySubAccountCode?.trim();
-    if (!resellerSub || totalAmountKobo <= 0n) return undefined;
+    if (totalAmountKobo <= 0n) return undefined;
 
+    const resellerSub = this.vendor.monnifySubAccountCode?.trim() || undefined;
     const activeRule = this.settlementSplitRules.find((r) => r.isActive) ?? this.settlementSplitRules[0];
     const platformFeePct = Number(((activeRule?.platformFeeBps ?? 150) / 100).toFixed(2));
     const platformFeeKobo = (totalAmountKobo * BigInt(Math.round(platformFeePct * 100))) / 10000n;
 
     // Check whether any cart item is a mirrored supplier product
+    let hasMirroredItem = false;
     let totalWholesaleKobo = 0n;
     let supplierSubAccountCode: string | undefined;
 
     for (const item of cartItems) {
       const prod = this.products.find((p) => p.id === item.productId);
       const supSku = prod?.customFields?.supplierSku;
-      if (!supSku) continue;
-
       const supSlug = prod?.customFields?.supplierSlug;
+      if (!supSku && !supSlug) continue;
+      hasMirroredItem = true;
+
       const supplier = this.suppliers.find(
         (s) =>
           (supSlug && s.slug === supSlug) ||
-          s.catalogProducts.some((cp) => cp.sku === supSku)
+          (supSku && s.catalogProducts.some((cp) => cp.sku === supSku))
       );
       if (supplier?.subAccountCode) {
         supplierSubAccountCode = supplier.subAccountCode;
@@ -7024,21 +7030,26 @@ export class CaterlogStage1Engine {
       const wholesaleNaira = Number(prod?.customFields?.wholesalePriceNaira ?? 0);
       if (Number.isFinite(wholesaleNaira) && wholesaleNaira > 0) {
         totalWholesaleKobo += nairaToKobo(wholesaleNaira) * BigInt(item.quantity);
+      } else if (prod) {
+        // Fallback: 80% wholesale cost if wholesalePriceNaira wasn't explicitly set
+        totalWholesaleKobo += ((prod.basePriceKobo * 80n) / 100n) * BigInt(item.quantity);
       }
     }
 
-    // Pure vendor-owned order -> 100% minus platform fee to vendor subaccount
-    if (!supplierSubAccountCode || supplierSubAccountCode === resellerSub) {
+    // Pure vendor-owned order -> 100% minus platform fee to vendor
+    if (!hasMirroredItem || (supplierSubAccountCode && resellerSub && supplierSubAccountCode === resellerSub)) {
       const vendorNetKobo = totalAmountKobo > platformFeeKobo ? totalAmountKobo - platformFeeKobo : 0n;
       return {
-        incomeSplitConfig: [
-          {
-            subAccountCode: resellerSub,
-            feePercentage: 100,
-            splitPercentage: Number(Math.max(1, 100 - platformFeePct).toFixed(2)),
-            feeBearer: true,
-          },
-        ],
+        incomeSplitConfig: resellerSub
+          ? [
+              {
+                subAccountCode: resellerSub,
+                feePercentage: 100,
+                splitPercentage: Number(Math.max(1, 100 - platformFeePct).toFixed(2)),
+                feeBearer: true,
+              },
+            ]
+          : undefined,
         isDropship: false,
         resellerSubAccountCode: resellerSub,
         supplierShareKobo: 0n,
@@ -7047,35 +7058,43 @@ export class CaterlogStage1Engine {
       };
     }
 
-    // Mirrored dropship order -> split supplier cost + reseller margin
+    // Mirrored dropship order -> ALWAYS split supplier wholesale cost + reseller profit margin + platform fee
     const supplierPctRaw =
       totalWholesaleKobo > 0n
-        ? (Number((totalWholesaleKobo * 10000n) / totalAmountKobo) / 100)
+        ? Number((totalWholesaleKobo * 10000n) / totalAmountKobo) / 100
         : (activeRule?.supplierShareBps ?? 7500) / 100;
     const supplierPct = Number(Math.min(95, Math.max(1, supplierPctRaw)).toFixed(2));
     const resellerPct = Number(Math.max(1, 100 - supplierPct - platformFeePct).toFixed(2));
 
-    const supplierShareKobo = (totalAmountKobo * BigInt(Math.round(supplierPct * 100))) / 10000n;
+    const supplierShareKobo =
+      totalWholesaleKobo > 0n && totalWholesaleKobo < totalAmountKobo - platformFeeKobo
+        ? totalWholesaleKobo
+        : (totalAmountKobo * BigInt(Math.round(supplierPct * 100))) / 10000n;
     const resellerShareKobo =
-      totalAmountKobo > (supplierShareKobo + platformFeeKobo)
+      totalAmountKobo > supplierShareKobo + platformFeeKobo
         ? totalAmountKobo - supplierShareKobo - platformFeeKobo
         : 0n;
 
+    const incomeSplitConfig =
+      supplierSubAccountCode && resellerSub
+        ? [
+            {
+              subAccountCode: supplierSubAccountCode,
+              feePercentage: 0,
+              splitPercentage: supplierPct,
+              feeBearer: false,
+            },
+            {
+              subAccountCode: resellerSub,
+              feePercentage: 100,
+              splitPercentage: resellerPct,
+              feeBearer: true,
+            },
+          ]
+        : undefined;
+
     return {
-      incomeSplitConfig: [
-        {
-          subAccountCode: supplierSubAccountCode,
-          feePercentage: 0,
-          splitPercentage: supplierPct,
-          feeBearer: false,
-        },
-        {
-          subAccountCode: resellerSub,
-          feePercentage: 100,
-          splitPercentage: resellerPct,
-          feeBearer: true,
-        },
-      ],
+      incomeSplitConfig,
       isDropship: true,
       supplierSubAccountCode,
       resellerSubAccountCode: resellerSub,

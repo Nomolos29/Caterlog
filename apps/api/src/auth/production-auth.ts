@@ -717,6 +717,7 @@ export async function propagateSupplierProductUpdateToResellers(
     primaryImageUrl?: string;
     galleryUrls?: string;
     stockTotal?: number;
+    stockReserved?: number;
   },
   tenantPool?: TenantEnginePool
 ): Promise<number> {
@@ -762,6 +763,7 @@ export async function propagateSupplierProductUpdateToResellers(
         data: {
           ...(updates.primaryImageUrl ? { primaryImageUrl: updates.primaryImageUrl } : {}),
           ...(updates.stockTotal !== undefined ? { stockTotal: updates.stockTotal } : {}),
+          ...(updates.stockReserved !== undefined ? { stockReserved: updates.stockReserved } : {}),
           customFields: cf,
         },
       });
@@ -782,10 +784,45 @@ export async function propagateSupplierProductUpdateToResellers(
   }
 }
 
+export async function findVendorSlugByOrderShortCode(
+  shortCode: string
+): Promise<string | null> {
+  try {
+    const clean = shortCode.trim();
+    if (!clean) return null;
+    const order = await prisma.order.findFirst({
+      where: {
+        shortCode: { equals: clean, mode: "insensitive" },
+      },
+      select: {
+        vendor: { select: { slug: true } },
+      },
+    });
+    return order?.vendor?.slug ?? null;
+  } catch (err) {
+    console.warn("[TenantLookup] Non-fatal order lookup error:", err);
+    return null;
+  }
+}
+
 export async function syncMirroredOrderStockWithSupplier(
   resellerVendorId: string,
-  orderedItems: Array<{ productSku: string; quantity: number }>,
-  tenantPool?: TenantEnginePool
+  orderedItems: Array<{ productSku: string; quantity: number; variantSku?: string }>,
+  tenantPool?: TenantEnginePool,
+  orderMeta?: {
+    shortCode: string;
+    customerName: string;
+    customerPhone: string;
+    deliveryAddress?: string;
+    shippingZoneName?: string;
+    status: "PENDING_PAYMENT" | "PAID" | "EXPIRED";
+    totalAmountKobo: bigint;
+    supplierShareKobo: bigint;
+    resellerShareKobo: bigint;
+    platformFeeKobo: bigint;
+    resellerBusinessName?: string;
+    phase: "RESERVE" | "PAID" | "RELEASE";
+  }
 ): Promise<void> {
   try {
     if (!orderedItems || orderedItems.length === 0) return;
@@ -795,6 +832,18 @@ export async function syncMirroredOrderStockWithSupplier(
         skuCode: { in: orderedItems.map((i) => i.productSku) },
       },
     });
+
+    const syncedSuppliers = new Map<
+      string,
+      {
+        supplierVendorId: string;
+        supplierSlug: string;
+        primaryProductId: string;
+        primarySku: string;
+        primaryName: string;
+        totalQty: number;
+      }
+    >();
 
     for (const item of orderedItems) {
       const rp = resellerProducts.find(
@@ -820,15 +869,151 @@ export async function syncMirroredOrderStockWithSupplier(
       });
       if (!supplierProduct) continue;
 
-      const nextReserved = supplierProduct.stockReserved + Math.max(1, item.quantity);
+      const qty = Math.max(1, item.quantity);
+      const phase = orderMeta?.phase ?? "RESERVE";
+      let nextTotal = supplierProduct.stockTotal;
+      let nextReserved = supplierProduct.stockReserved;
+
+      if (phase === "RESERVE") {
+        nextReserved = supplierProduct.stockReserved + qty;
+      } else if (phase === "PAID") {
+        nextTotal = Math.max(0, supplierProduct.stockTotal - qty);
+        nextReserved = Math.max(0, supplierProduct.stockReserved - qty);
+      } else if (phase === "RELEASE") {
+        nextReserved = Math.max(0, supplierProduct.stockReserved - qty);
+      }
+
       await prisma.product.update({
         where: { id: supplierProduct.id },
-        data: { stockReserved: nextReserved },
+        data: {
+          stockTotal: nextTotal,
+          stockReserved: nextReserved,
+        },
       });
+
+      // Propagate the supplier's updated stock to ALL resellers mirroring this SKU
+      await propagateSupplierProductUpdateToResellers(
+        supplierVendor.id,
+        supplierVendor.slug,
+        supplierProduct.skuCode,
+        {
+          stockTotal: nextTotal,
+          stockReserved: nextReserved,
+        },
+        tenantPool
+      );
       tenantPool?.invalidateSlug(supplierVendor.slug);
+
+      const prevSup = syncedSuppliers.get(supplierVendor.id);
+      if (prevSup) {
+        prevSup.totalQty += qty;
+      } else {
+        syncedSuppliers.set(supplierVendor.id, {
+          supplierVendorId: supplierVendor.id,
+          supplierSlug: supplierVendor.slug,
+          primaryProductId: supplierProduct.id,
+          primarySku: supplierProduct.skuCode,
+          primaryName: supplierProduct.name,
+          totalQty: qty,
+        });
+      }
+    }
+
+    // Mirror the dropship order & payment split onto each upstream Supplier's Orders & Payments ledger
+    if (orderMeta && syncedSuppliers.size > 0) {
+      const supplierCount = BigInt(syncedSuppliers.size);
+      const perSupplierShare = orderMeta.supplierShareKobo / supplierCount;
+      const perResellerShare = orderMeta.resellerShareKobo / supplierCount;
+      const perPlatformFee = orderMeta.platformFeeKobo / supplierCount;
+
+      for (const sup of syncedSuppliers.values()) {
+        const linkedShortCode = `DS-${orderMeta.shortCode}`;
+        const existingLinked = await prisma.order.findFirst({
+          where: {
+            vendorId: sup.supplierVendorId,
+            shortCode: linkedShortCode,
+          },
+        });
+
+        const nextStatus =
+          orderMeta.status === "PAID"
+            ? "PAID"
+            : orderMeta.status === "EXPIRED"
+            ? "EXPIRED"
+            : "PENDING_PAYMENT";
+        const nextSplitStatus =
+          orderMeta.status === "PAID" ? "SETTLED" : "PENDING";
+
+        if (existingLinked) {
+          await prisma.order.update({
+            where: { id: existingLinked.id },
+            data: {
+              status: nextStatus as any,
+              amountPaidKobo:
+                orderMeta.status === "PAID" ? perSupplierShare : existingLinked.amountPaidKobo,
+              paidAt: orderMeta.status === "PAID" ? new Date() : existingLinked.paidAt,
+              supplierShareKobo: perSupplierShare,
+              resellerShareKobo: perResellerShare,
+              platformFeeKobo: perPlatformFee,
+              splitSettlementStatus: nextSplitStatus,
+            },
+          });
+        } else {
+          const supplierCustomer = await prisma.customer.upsert({
+            where: {
+              vendorId_whatsappPhone: {
+                vendorId: sup.supplierVendorId,
+                whatsappPhone: orderMeta.customerPhone,
+              },
+            },
+            update: {
+              name: `${orderMeta.customerName} (via ${orderMeta.resellerBusinessName || "Reseller"})`,
+            },
+            create: {
+              vendorId: sup.supplierVendorId,
+              whatsappPhone: orderMeta.customerPhone,
+              name: `${orderMeta.customerName} (via ${orderMeta.resellerBusinessName || "Reseller"})`,
+            },
+          });
+          const unitWholesale = perSupplierShare / BigInt(Math.max(1, sup.totalQty));
+          await prisma.order.create({
+            data: {
+              vendorId: sup.supplierVendorId,
+              customerId: supplierCustomer.id,
+              shortCode: linkedShortCode,
+              subtotalKobo: perSupplierShare,
+              shippingFeeKobo: 0n,
+              discountAmountKobo: 0n,
+              totalAmountKobo: orderMeta.totalAmountKobo,
+              amountPaidKobo: orderMeta.status === "PAID" ? perSupplierShare : 0n,
+              status: nextStatus as any,
+              channel: "WEB_STOREFRONT" as any,
+              deliveryAddress: orderMeta.deliveryAddress,
+              isDropship: true,
+              supplierShareKobo: perSupplierShare,
+              resellerShareKobo: perResellerShare,
+              platformFeeKobo: perPlatformFee,
+              splitSettlementStatus: nextSplitStatus,
+              paidAt: orderMeta.status === "PAID" ? new Date() : null,
+              items: {
+                create: [
+                  {
+                    productId: sup.primaryProductId,
+                    productNameSnap: sup.primaryName,
+                    quantity: sup.totalQty,
+                    unitPriceKobo: unitWholesale,
+                    lineTotalKobo: perSupplierShare,
+                  },
+                ],
+              },
+            },
+          });
+        }
+        tenantPool?.invalidateSlug(sup.supplierSlug);
+      }
     }
   } catch (err) {
-    console.warn("[TenantSync] Non-fatal mirrored stock sync error:", err);
+    console.warn("[TenantSync] Non-fatal mirrored stock/order sync error:", err);
   }
 }
 
@@ -846,7 +1031,7 @@ export async function refreshMirroredProductsFromSuppliers(
     );
     const supplierVendors = await prisma.vendor.findMany({
       where: { slug: { in: supplierSlugs } },
-      include: { products: true },
+      include: { products: true, shippingZones: true },
     });
     const bySlug = new Map(supplierVendors.map((v) => [v.slug, v]));
 
@@ -882,6 +1067,30 @@ export async function refreshMirroredProductsFromSuppliers(
           galleryUrls: JSON.stringify([resolvedImg]),
         };
       }
+    }
+
+    // Mirror upstream suppliers' active shipping zones onto the reseller's checkout coverage
+    const supplierZones: import("../runtime-types.ts").RuntimeShippingZone[] = [];
+    const seenZoneNames = new Set<string>();
+    let nextCode = 1;
+    for (const sv of supplierVendors) {
+      const activeZones = (sv.shippingZones ?? []).filter((z) => z.isActive);
+      for (const z of activeZones) {
+        const key = z.name.trim().toLowerCase();
+        if (!key || seenZoneNames.has(key)) continue;
+        seenZoneNames.add(key);
+        supplierZones.push({
+          id: z.id,
+          code: nextCode++,
+          name: z.name,
+          feeKobo: z.feeKobo,
+          isActive: true,
+        });
+      }
+    }
+    if (supplierZones.length > 0) {
+      // Replace/sync reseller checkout zones with the upstream supplier's live coverage
+      engine.shippingZones = supplierZones;
     }
   } catch (err) {
     console.warn("[TenantSync] Non-fatal mirrored product refresh error:", err);

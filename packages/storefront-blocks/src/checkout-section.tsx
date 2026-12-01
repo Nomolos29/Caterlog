@@ -566,9 +566,19 @@ export function StorefrontStandardCheckoutPage({
   const [buyerName, setBuyerName] = useState("");
   const [buyerEmail, setBuyerEmail] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
+  const [buyerState, setBuyerState] = useState("Lagos");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryCity, setDeliveryCity] = useState("Lagos");
   const [deliveryLandmark, setDeliveryLandmark] = useState("");
+
+  // Optional: Ship to a different location/recipient
+  const [shipToDifferentAddress, setShipToDifferentAddress] = useState(false);
+  const [altRecipientName, setAltRecipientName] = useState("");
+  const [altRecipientPhone, setAltRecipientPhone] = useState("");
+  const [altState, setAltState] = useState("Lagos");
+  const [altCity, setAltCity] = useState("");
+  const [altAddress, setAltAddress] = useState("");
+  const [altLandmark, setAltLandmark] = useState("");
 
   // Payment Method ("CARD" | "BANK_TRANSFER")
   const [paymentMethod, setPaymentMethod] = useState<"CARD" | "BANK_TRANSFER">("CARD");
@@ -582,8 +592,47 @@ export function StorefrontStandardCheckoutPage({
   const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [copiedAccount, setCopiedAccount] = useState(false);
 
+  const NIGERIAN_STATES = [
+    "Lagos", "Abuja (FCT)", "Rivers", "Oyo", "Kano", "Ogun", "Enugu", "Anambra",
+    "Delta", "Kaduna", "Edo", "Ondo", "Osun", "Kwara", "Akwa Ibom", "Cross River",
+    "Imo", "Abia", "Ekiti", "Plateau", "Borno", "Benue", "Kogi", "Niger",
+    "Sokoto", "Katsina", "Bauchi", "Adamawa", "Bayelsa", "Ebonyi", "Gombe",
+    "Jigawa", "Kebbi", "Nasarawa", "Taraba", "Yobe", "Zamfara",
+  ];
+
+  // Validate delivery state against the vendor's active shipping zones
+  const targetShippingState = (shipToDifferentAddress ? altState : buyerState).trim();
+  const matchedZonesForState = useMemo(() => {
+    if (!shippingZones || shippingZones.length === 0) return [];
+    const needle = targetShippingState.toLowerCase();
+    const stateCore = needle.replace(/\s*\(fct\)/i, "").trim();
+    return shippingZones.filter((z) => {
+      const zn = z.name.toLowerCase();
+      if (
+        zn.includes("nationwide") ||
+        zn.includes("all states") ||
+        zn.includes("interstate") ||
+        zn.includes("outside lagos") ||
+        zn.includes("other states") ||
+        zn.includes("nigeria") ||
+        zn.includes("standard delivery")
+      ) {
+        return true;
+      }
+      if (stateCore && zn.includes(stateCore)) return true;
+      if (stateCore === "abuja" && zn.includes("fct")) return true;
+      return false;
+    });
+  }, [shippingZones, targetShippingState]);
+
+  const isLocationCovered =
+    shippingZones.length === 0 || matchedZonesForState.length > 0;
+
   const activeZone =
-    shippingZones.find((z) => z.id === selectedZoneId) ?? shippingZones[0];
+    matchedZonesForState.find((z) => z.id === selectedZoneId) ??
+    matchedZonesForState[0] ??
+    shippingZones.find((z) => z.id === selectedZoneId) ??
+    shippingZones[0];
 
   const subtotalNaira = useMemo(() => {
     return cart.reduce((sum, item) => {
@@ -619,15 +668,51 @@ export function StorefrontStandardCheckoutPage({
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckoutError(null);
-    if (!buyerName.trim() || !buyerPhone.trim() || !deliveryAddress.trim()) {
-      setCheckoutError("Please complete your full name, phone number, and delivery street address.");
+    if (!buyerName.trim() || !buyerPhone.trim()) {
+      setCheckoutError("Please complete your full name and phone number.");
       return;
     }
+    const finalStreet = shipToDifferentAddress ? altAddress.trim() : deliveryAddress.trim();
+    const finalCity = shipToDifferentAddress ? altCity.trim() : deliveryCity.trim();
+    const finalState = shipToDifferentAddress ? altState.trim() : buyerState.trim();
+    const finalLandmark = shipToDifferentAddress ? altLandmark.trim() : deliveryLandmark.trim();
+
+    if (!finalStreet) {
+      setCheckoutError(
+        shipToDifferentAddress
+          ? "Please enter the alternate delivery street address."
+          : "Please enter your delivery street address."
+      );
+      return;
+    }
+    if (shipToDifferentAddress && !altRecipientName.trim()) {
+      setCheckoutError("Please enter the recipient's name for the alternate delivery address.");
+      return;
+    }
+    if (!isLocationCovered) {
+      const supportedList = shippingZones.map((z) => z.name).join(", ");
+      setCheckoutError(
+        `Sorry, ${businessName} does not currently ship to ${finalState}. Supported delivery areas: ${supportedList}.`
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const endpoint = `${apiBaseUrl}/api/v1/public/storefront/${encodeURIComponent(
         vendorSlug
       )}/checkout`;
+      const formattedAddress = [
+        shipToDifferentAddress && altRecipientName.trim()
+          ? `Recipient: ${altRecipientName.trim()}${altRecipientPhone.trim() ? ` (${altRecipientPhone.trim()})` : ""}`
+          : "",
+        finalStreet,
+        finalCity,
+        finalState,
+      ]
+        .filter(Boolean)
+        .join(", ");
+
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -637,8 +722,12 @@ export function StorefrontStandardCheckoutPage({
           shippingZoneId: activeZone?.id,
           shippingZoneName: activeZone?.name,
           discountCode: appliedDiscount?.code,
-          deliveryAddress: `${deliveryAddress.trim()}, ${deliveryCity.trim()}`,
-          deliveryLandmark: deliveryLandmark.trim() || undefined,
+          deliveryAddress: formattedAddress,
+          deliveryLandmark: finalLandmark || undefined,
+          alternatePhone:
+            shipToDifferentAddress && altRecipientPhone.trim()
+              ? altRecipientPhone.trim()
+              : undefined,
           items: cart.map((it) => ({
             productId: it.product.id,
             productSku: it.product.skuCode,
@@ -655,29 +744,30 @@ export function StorefrontStandardCheckoutPage({
 
       let finalReceipt: StorefrontOrderReceipt = data.receipt;
 
-      // If buyer selected Card checkout, complete payment verification immediately
+      // If buyer selected Card checkout, complete slug-scoped payment verification immediately
       if (paymentMethod === "CARD" && finalReceipt && !finalReceipt.isPaid) {
         try {
-          await fetch(`${apiBaseUrl}/api/v1/simulate/monnify-transfer`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              orderShortCode: finalReceipt.shortCode,
-              amountNaira: finalReceipt.totalAmountNaira,
-              payerName: buyerName.trim(),
-            }),
-          });
-          const refreshed = await fetch(
-            `${apiBaseUrl}/api/v1/public/orders/${encodeURIComponent(finalReceipt.shortCode)}`
+          const payRes = await fetch(
+            `${apiBaseUrl}/api/v1/public/storefront/${encodeURIComponent(
+              vendorSlug
+            )}/orders/${encodeURIComponent(finalReceipt.shortCode)}/pay`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                amountNaira: finalReceipt.totalAmountNaira,
+                payerName: buyerName.trim(),
+              }),
+            }
           );
-          if (refreshed.ok) {
-            const refreshedData = await refreshed.json();
-            if (refreshedData?.receipt) {
-              finalReceipt = refreshedData.receipt;
+          if (payRes.ok) {
+            const payData = await payRes.json();
+            if (payData?.receipt) {
+              finalReceipt = payData.receipt;
             }
           }
         } catch {
-          // Fallback to pending receipt if live gateway
+          // Fallback to pending receipt if live gateway requires transfer
         }
       }
 
@@ -685,7 +775,11 @@ export function StorefrontStandardCheckoutPage({
       onClearCart();
       if (typeof window !== "undefined" && "BroadcastChannel" in window) {
         const bc = new BroadcastChannel("caterlog_realtime_sync");
-        bc.postMessage({ type: "ORDER_CREATED", shortCode: finalReceipt?.shortCode });
+        bc.postMessage({
+          type: "ORDER_CREATED",
+          slug: vendorSlug,
+          shortCode: finalReceipt?.shortCode,
+        });
         bc.close();
       }
       onOrderCompleted?.();
@@ -1047,11 +1141,11 @@ export function StorefrontStandardCheckoutPage({
             <div className="grid grid-cols-1 @sm:grid-cols-2 gap-4">
               <div className="@sm:col-span-2">
                 <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
-                  Street Address *
+                  Your Street Address *
                 </label>
                 <input
                   type="text"
-                  required
+                  required={!shipToDifferentAddress}
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}
                   placeholder="House number, street name, estate..."
@@ -1061,19 +1155,39 @@ export function StorefrontStandardCheckoutPage({
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
-                  City / State *
+                  State *
+                </label>
+                <select
+                  value={buyerState}
+                  onChange={(e) => {
+                    setBuyerState(e.target.value);
+                    setCheckoutError(null);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-xs @sm:text-sm rounded-xl border bg-transparent focus:outline-none"
+                  style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+                >
+                  {NIGERIAN_STATES.map((st) => (
+                    <option key={st} value={st} className="text-gray-900">
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
+                  City / Area *
                 </label>
                 <input
                   type="text"
-                  required
+                  required={!shipToDifferentAddress}
                   value={deliveryCity}
                   onChange={(e) => setDeliveryCity(e.target.value)}
-                  placeholder="e.g. Lekki, Lagos"
+                  placeholder="e.g. Lekki, Ikeja, Wuse..."
                   className="w-full px-3.5 py-2.5 text-xs @sm:text-sm rounded-xl border bg-transparent focus:outline-none"
                   style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
                 />
               </div>
-              <div>
+              <div className="@sm:col-span-2">
                 <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
                   Nearest Landmark / Bus Stop
                 </label>
@@ -1087,6 +1201,138 @@ export function StorefrontStandardCheckoutPage({
                 />
               </div>
             </div>
+
+            {/* Ship to a Different Location Toggle */}
+            <div className="pt-2 border-t" style={{ borderColor: palette.borderSubtle }}>
+              <label className="flex items-center gap-2.5 cursor-pointer select-none py-1">
+                <input
+                  type="checkbox"
+                  checked={shipToDifferentAddress}
+                  onChange={(e) => {
+                    setShipToDifferentAddress(e.target.checked);
+                    setCheckoutError(null);
+                  }}
+                  className="w-4 h-4 rounded border-gray-300 accent-emerald-600 cursor-pointer"
+                />
+                <span className="text-xs font-bold" style={{ color: palette.textPrimary }}>
+                  Ship to a different address / recipient?
+                </span>
+              </label>
+
+              {shipToDifferentAddress && (
+                <div
+                  className="mt-3 p-4 rounded-xl border grid grid-cols-1 @sm:grid-cols-2 gap-3.5"
+                  style={{
+                    borderColor: palette.borderSubtle,
+                    backgroundColor: palette.sectionAltBg,
+                  }}
+                >
+                  <div>
+                    <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
+                      Recipient Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={altRecipientName}
+                      onChange={(e) => setAltRecipientName(e.target.value)}
+                      placeholder="e.g. Tunde Balogun"
+                      className="w-full px-3.5 py-2.5 text-xs @sm:text-sm rounded-xl border bg-transparent focus:outline-none"
+                      style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
+                      Recipient Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      value={altRecipientPhone}
+                      onChange={(e) => setAltRecipientPhone(e.target.value)}
+                      placeholder="e.g. 0809 555 0192"
+                      className="w-full px-3.5 py-2.5 text-xs @sm:text-sm rounded-xl border bg-transparent focus:outline-none"
+                      style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+                    />
+                  </div>
+                  <div className="@sm:col-span-2">
+                    <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
+                      Delivery Street Address *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={altAddress}
+                      onChange={(e) => setAltAddress(e.target.value)}
+                      placeholder="Recipient house number, street, estate..."
+                      className="w-full px-3.5 py-2.5 text-xs @sm:text-sm rounded-xl border bg-transparent focus:outline-none"
+                      style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
+                      Delivery State *
+                    </label>
+                    <select
+                      value={altState}
+                      onChange={(e) => {
+                        setAltState(e.target.value);
+                        setCheckoutError(null);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-xs @sm:text-sm rounded-xl border bg-transparent focus:outline-none"
+                      style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+                    >
+                      {NIGERIAN_STATES.map((st) => (
+                        <option key={st} value={st} className="text-gray-900">
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
+                      Delivery City / Area *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={altCity}
+                      onChange={(e) => setAltCity(e.target.value)}
+                      placeholder="e.g. Gwarinpa, Victoria Island..."
+                      className="w-full px-3.5 py-2.5 text-xs @sm:text-sm rounded-xl border bg-transparent focus:outline-none"
+                      style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+                    />
+                  </div>
+                  <div className="@sm:col-span-2">
+                    <label className="block text-xs font-semibold mb-1" style={{ color: palette.textSecondary }}>
+                      Delivery Landmark
+                    </label>
+                    <input
+                      type="text"
+                      value={altLandmark}
+                      onChange={(e) => setAltLandmark(e.target.value)}
+                      placeholder="Nearest junction or estate gate..."
+                      className="w-full px-3.5 py-2.5 text-xs @sm:text-sm rounded-xl border bg-transparent focus:outline-none"
+                      style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Shipping Coverage Validation Warning */}
+            {!isLocationCovered && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs leading-relaxed">
+                <p className="font-bold">
+                  ⚠️ Delivery Unavailable for {targetShippingState}
+                </p>
+                <p className="mt-1">
+                  {businessName} does not currently ship to <strong>{targetShippingState}</strong>.
+                  Supported delivery areas:{" "}
+                  <strong>{shippingZones.map((z) => z.name).join(", ")}</strong>. Please choose a
+                  covered state or ship to an address within the vendor&apos;s coverage.
+                </p>
+              </div>
+            )}
 
             {/* Shipping Zone Radio Cards */}
             <div className="pt-2">

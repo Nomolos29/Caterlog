@@ -69,6 +69,11 @@ export function buildStorefrontUrl(slug?: string, query?: string): string {
   return query ? `${base}/${cleanSlug}?${query}` : `${base}/${cleanSlug}`;
 }
 
+export function buildTrackOrderUrl(shortCode: string): string {
+  const base = getStorefrontBaseUrl();
+  return `${base}/track/${encodeURIComponent(shortCode)}`;
+}
+
 /**
  * Modular Social Plugins Gate (WhatsApp, Instagram, Facebook, Telegram).
  * Defaults to false so Storefront, Dropshipping Network, Inventory, Checkout & Bookings

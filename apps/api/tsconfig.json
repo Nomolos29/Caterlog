@@ -2,7 +2,12 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "./src"
+    "paths": {
+      "@caterlog/commerce-core": ["../../packages/commerce-core/src/index.ts"],
+      "@caterlog/database": ["../../packages/database/src/index.ts"],
+      "@caterlog/integrations": ["../../packages/integrations/src/index.ts"],
+      "@caterlog/shared": ["../../packages/shared/src/index.ts"]
+    }
   },
   "include": ["src/**/*"]
 }
