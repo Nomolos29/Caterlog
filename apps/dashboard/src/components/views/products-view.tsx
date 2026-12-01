@@ -433,6 +433,15 @@ export function ProductsView({
   const [editingProduct, setEditingProduct] = useState<ProductItem | null>(
     null,
   );
+  const [productToast, setProductToast] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const showProductToast = (type: "success" | "error", text: string) => {
+    setProductToast({ type, text });
+    setTimeout(() => setProductToast(null), 4000);
+  };
 
   // Standard product add modal
   const [showAddForm, setShowAddForm] = useState(false);
@@ -1348,16 +1357,18 @@ export function ProductsView({
                 <span>→</span>
               </button>
             )}
-            <button
-              onClick={() => {
-                setEditingProduct(null);
-                setEditorModalOpen(true);
-              }}
-              className="bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white font-semibold text-xs py-2 px-3.5 rounded-lg flex items-center gap-2 shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95"
-            >
-              <PlusIcon className="w-4 h-4" />
-              <span>Add Product</span>
-            </button>
+            {!isReseller && (
+              <button
+                onClick={() => {
+                  setEditingProduct(null);
+                  setEditorModalOpen(true);
+                }}
+                className="bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white font-semibold text-xs py-2 px-3.5 rounded-lg flex items-center gap-2 shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95"
+              >
+                <PlusIcon className="w-4 h-4" />
+                <span>Add Product</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1639,16 +1650,18 @@ export function ProductsView({
           >
             ⚡ Flash Sales &amp; Promos
           </button>
-          <button
-            onClick={() => {
-              setEditingProduct(null);
-              setEditorModalOpen(true);
-            }}
-            className="bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white font-semibold text-xs py-2 px-3.5 rounded-lg flex items-center gap-2 shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95"
-          >
-            <PlusIcon className="w-4 h-4" />
-            <span>Add Product &amp; Variants</span>
-          </button>
+          {!isReseller && (
+            <button
+              onClick={() => {
+                setEditingProduct(null);
+                setEditorModalOpen(true);
+              }}
+              className="bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white font-semibold text-xs py-2 px-3.5 rounded-lg flex items-center gap-2 shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95"
+            >
+              <PlusIcon className="w-4 h-4" />
+              <span>Add Product &amp; Variants</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1814,24 +1827,39 @@ export function ProductsView({
         if (baseList.length === 0) {
           return (
             <EmptyState
-              badge="Product Catalog"
+              badge={isReseller ? "Dropshipping Catalog" : "Product Catalog"}
               icon="📦"
               title={
-                activeTab === "my-inventory"
-                  ? "No Own Inventory Products Yet"
-                  : "Your Product Catalog is Empty"
+                isReseller
+                  ? "No Mirrored Products Yet"
+                  : activeTab === "my-inventory"
+                    ? "No Own Inventory Products Yet"
+                    : "Your Product Catalog is Empty"
               }
-              description="Add products with prices and inventory to begin selling. Your AI Sales Co-Pilot will automatically reference them during WhatsApp conversations, invoice generation, and status checkouts."
-              action={{
-                label: "Add Your First Product",
-                icon: <PlusIcon className="w-4 h-4" />,
-                onClick: () => {
-                  setEditingProduct(null);
-                  setEditorModalOpen(true);
-                },
-              }}
+              description={
+                isReseller
+                  ? "As a Dropshipper, mirror live inventory from verified Nigerian wholesale suppliers to populate your storefront and start selling with zero stock capital."
+                  : "Add products with prices and inventory to begin selling. Your storefront and checkout links will sync automatically."
+              }
+              action={
+                isReseller
+                  ? onNavigateToNetwork
+                    ? {
+                        label: "Browse Verified Suppliers →",
+                        onClick: () => onNavigateToNetwork("find-suppliers"),
+                      }
+                    : undefined
+                  : {
+                      label: "Add Your First Product",
+                      icon: <PlusIcon className="w-4 h-4" />,
+                      onClick: () => {
+                        setEditingProduct(null);
+                        setEditorModalOpen(true);
+                      },
+                    }
+              }
               secondaryAction={
-                onNavigateToNetwork
+                !isReseller && onNavigateToNetwork
                   ? {
                       label: "Explore Wholesale Suppliers",
                       onClick: () => onNavigateToNetwork("find-suppliers"),
@@ -1862,22 +1890,40 @@ export function ProductsView({
                 className="bg-white rounded-2xl border border-gray-100 hover:border-gray-300 overflow-hidden shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
               >
                 <div className="h-44 bg-gray-50 flex items-center justify-center border-b border-gray-100 overflow-hidden relative">
-                  {p.primaryImageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={resolveImageUrl(p.primaryImageUrl)}
-                      alt={p.name}
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = "none";
-                      }}
-                      className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-200"
-                    />
-                  ) : (
-                    <div className="text-3xl">📦</div>
-                  )}
+                  {(() => {
+                    let cardImg = p.primaryImageUrl || "";
+                    if (!cardImg || cardImg.includes("/api/v1/media/")) {
+                      try {
+                        const gallery = p.customFields?.galleryUrls
+                          ? (JSON.parse(p.customFields.galleryUrls) as string[])
+                          : [];
+                        if (Array.isArray(gallery) && gallery[0]) {
+                          cardImg = gallery[0];
+                        }
+                      } catch {}
+                    }
+                    return cardImg ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={resolveImageUrl(cardImg)}
+                        alt={p.name}
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).style.display = "none";
+                        }}
+                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-200"
+                      />
+                    ) : (
+                      <div className="text-3xl">📦</div>
+                    );
+                  })()}
                   {p.customFields?.supplierSku && (
                     <span className="absolute top-2.5 right-2.5 bg-emerald-900/85 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
                       Mirrored · {p.customFields.supplierName || "Supplier"}
+                    </span>
+                  )}
+                  {p.customFields?.isBookable === "true" && !p.customFields?.supplierSku && (
+                    <span className="absolute top-2.5 right-2.5 bg-amber-500/95 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                      📅 Bookable
                     </span>
                   )}
                   {p.variants && p.variants.length > 0 && (
@@ -1968,51 +2014,6 @@ export function ProductsView({
                     </div>
                   </div>
 
-                  {/* Variable Products Breakdown Chips with Individual Prices */}
-                  {p.variants && p.variants.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {p.variants.map((v) => (
-                        <span
-                          key={v.id || v.sku}
-                          className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 border border-gray-200"
-                        >
-                          <span className="font-semibold">{v.name}</span>
-                          <span className="text-gray-400">·</span>
-                          <span className="font-bold text-gray-900">
-                            {v.priceFormatted ||
-                              `₦${(v.priceNaira ?? p.basePriceNaira).toLocaleString()}`}
-                          </span>
-                          <span className="text-gray-400">·</span>
-                          <span className="font-mono text-emerald-700 font-bold">
-                            {v.availableStock !== undefined
-                              ? v.availableStock
-                              : v.stock}{" "}
-                            left
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Custom Fields / Attributes Chips */}
-                  {p.customFields && Object.keys(p.customFields).length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {Object.entries(p.customFields).map(([key, val]) => (
-                        <span
-                          key={key}
-                          className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md bg-gray-50 text-gray-700 border border-gray-200"
-                        >
-                          <span className="font-semibold text-gray-500">
-                            {key}:
-                          </span>
-                          <span className="font-medium text-gray-900">
-                            {val}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
                   <div className="flex items-center justify-between pt-2 border-t border-gray-50 text-xs">
                     <span className="text-gray-500">
                       Total stock available:
@@ -2028,6 +2029,26 @@ export function ProductsView({
         );
       })()}
 
+      {/* Product Save / Delete Toast */}
+      {productToast && (
+        <div
+          className={`fixed top-18 right-6 z-[90] px-4 py-3 rounded-2xl shadow-xl text-xs font-bold flex items-center gap-2 border animate-in fade-in ${
+            productToast.type === "success"
+              ? "bg-[#0d5c3a] text-white border-emerald-700"
+              : "bg-rose-600 text-white border-rose-700"
+          }`}
+        >
+          <span>{productToast.text}</span>
+          <button
+            type="button"
+            onClick={() => setProductToast(null)}
+            className="ml-2 opacity-80 hover:opacity-100 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Full Product & Variant Editor Modal */}
       <ProductEditorModal
         isOpen={editorModalOpen}
@@ -2039,33 +2060,52 @@ export function ProductsView({
         }}
         onDelete={onDeleteProduct}
         onSave={async (data) => {
-          if (editingProduct && onUpdateProduct) {
-            await onUpdateProduct(editingProduct.skuCode, {
-              name: data.name,
-              description: data.description,
-              category: data.category,
-              priceNaira: data.priceNaira,
-              stockTotal: data.stockTotal,
-              primaryImageUrl: data.primaryImageUrl,
-              variants: data.variants,
-              customFields: data.customFields,
-            });
-          } else if (editingProduct) {
-            await onUpdateStock(editingProduct.skuCode, data.stockTotal);
-          } else {
-            await onAddProduct({
-              name: data.name,
-              skuCode: data.skuCode,
-              description: data.description,
-              category: data.category,
-              priceNaira: data.priceNaira,
-              stockTotal: data.stockTotal,
-              primaryImageUrl: data.primaryImageUrl,
-              variants: data.variants,
-              customFields: data.customFields,
-            });
+          try {
+            if (editingProduct && onUpdateProduct) {
+              const ok = await onUpdateProduct(editingProduct.skuCode, {
+                name: data.name,
+                description: data.description,
+                category: data.category,
+                priceNaira: data.priceNaira,
+                stockTotal: data.stockTotal,
+                primaryImageUrl: data.primaryImageUrl,
+                variants: data.variants,
+                customFields: data.customFields,
+              });
+              if (ok) {
+                showProductToast("success", `✓ "${data.name}" updated and saved to PostgreSQL.`);
+              } else {
+                showProductToast("error", `Failed to update "${data.name}". Please try again.`);
+              }
+            } else if (editingProduct) {
+              await onUpdateStock(editingProduct.skuCode, data.stockTotal);
+              showProductToast("success", `✓ Stock updated for "${data.name}".`);
+            } else {
+              const ok = await onAddProduct({
+                name: data.name,
+                skuCode: data.skuCode,
+                description: data.description,
+                category: data.category,
+                priceNaira: data.priceNaira,
+                stockTotal: data.stockTotal,
+                primaryImageUrl: data.primaryImageUrl,
+                variants: data.variants,
+                customFields: data.customFields,
+              });
+              if (ok) {
+                showProductToast("success", `✓ "${data.name}" created and synced to your Storefront & PostgreSQL!`);
+              } else {
+                showProductToast("error", `Could not create "${data.name}". Please check your inputs and retry.`);
+              }
+            }
+            return true;
+          } catch (err) {
+            showProductToast(
+              "error",
+              err instanceof Error ? err.message : "Failed to save product."
+            );
+            return false;
           }
-          return true;
         }}
       />
 

@@ -1,89 +1,24 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { api } from "@/lib/api";
 
 /**
- * Deterministic 21x21 SVG QR matrix generator for otpauth:// URI
- * with real ISO/IEC 18004 finder patterns and timing lines, plus a
- * fallback high-res QR image and 1-tap `otpauth://` deep link for
- * Google Authenticator / Authy / Apple Passwords.
+ * Real scannable ISO/IEC 18004 QR Code for otpauth:// URI
+ * compatible with Google Authenticator, Authy, 1Password, and Apple Passwords.
  */
 function OtpAuthQrSvg({ uri, size = 148 }: { uri: string; size?: number }) {
-  const cells = useMemo(() => {
-    const N = 21;
-    const grid: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
-    const reserved: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
-
-    const drawFinder = (r0: number, c0: number) => {
-      for (let r = -1; r <= 7; r++) {
-        for (let c = -1; c <= 7; c++) {
-          const rr = r0 + r;
-          const cc = c0 + c;
-          if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
-          reserved[rr]![cc] = true;
-          const inOuter = r >= 0 && r <= 6 && c >= 0 && c <= 6;
-          const onBorder = r === 0 || r === 6 || c === 0 || c === 6;
-          const inInner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-          grid[rr]![cc] = inOuter && (onBorder || inInner);
-        }
-      }
-    };
-
-    drawFinder(0, 0);
-    drawFinder(0, N - 7);
-    drawFinder(N - 7, 0);
-
-    for (let i = 8; i < N - 8; i++) {
-      reserved[6]![i] = true;
-      reserved[i]![6] = true;
-      grid[6]![i] = i % 2 === 0;
-      grid[i]![6] = i % 2 === 0;
-    }
-
-    let hash = 2166136261;
-    for (let i = 0; i < uri.length; i++) {
-      hash ^= uri.charCodeAt(i);
-      hash = Math.imul(hash, 16777619);
-    }
-
-    let seed = hash >>> 0;
-    for (let r = 0; r < N; r++) {
-      for (let c = 0; c < N; c++) {
-        if (reserved[r]![c]) continue;
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        const charBit = uri.charCodeAt((r * N + c) % uri.length) & ((1 << ((r + c) % 7)) || 1);
-        grid[r]![c] = ((seed >>> 16) & 1) === 1 ? Boolean(charBit) : ((seed >>> 8) & 1) === 1;
-      }
-    }
-    return grid;
-  }, [uri]);
-
+  const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=${size * 2}x${size * 2}&margin=6&data=${encodeURIComponent(uri)}`;
   return (
-    <svg
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={qrSrc}
       width={size}
       height={size}
-      viewBox="0 0 25 25"
-      className="rounded-2xl bg-white p-2 border border-slate-200 shadow-sm mx-auto"
-      aria-label="Google Authenticator Setup QR Code"
-    >
-      <rect width="25" height="25" fill="#ffffff" rx="2" />
-      {cells.map((row, r) =>
-        row.map((on, c) =>
-          on ? (
-            <rect
-              key={`${r}-${c}`}
-              x={c + 2}
-              y={r + 2}
-              width={1}
-              height={1}
-              rx={0.18}
-              fill="#0f172a"
-            />
-          ) : null
-        )
-      )}
-    </svg>
+      alt="Google Authenticator Setup QR Code"
+      className="rounded-2xl bg-white p-2 border border-slate-200 shadow-sm mx-auto block"
+    />
   );
 }
 
@@ -198,8 +133,17 @@ export function GoogleAuthenticatorLinkingModal({
     }
   };
 
-  return (
-    <div className="w-full max-w-[450px] bg-white rounded-[30px] border border-slate-200/90 p-7 sm:p-8 shadow-[0_28px_80px_-12px_rgba(15,23,42,0.16)] space-y-5 animate-popup-spring text-xs">
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[115] bg-slate-900/40 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden animate-backdrop-fade"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[460px] h-[100dvh] sm:h-auto sm:max-h-[90dvh] overflow-y-auto bg-white rounded-none sm:rounded-[30px] border-0 sm:border border-slate-200/90 p-6 sm:p-8 shadow-[0_28px_80px_-12px_rgba(15,23,42,0.18)] space-y-5 animate-popup-spring text-xs"
+      >
       <div className="flex items-center justify-between">
         <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
           <span>🔐</span>
@@ -346,6 +290,8 @@ export function GoogleAuthenticatorLinkingModal({
           </form>
         </>
       )}
-    </div>
+      </div>
+    </div>,
+    document.body
   );
 }

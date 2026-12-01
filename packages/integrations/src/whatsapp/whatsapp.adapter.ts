@@ -63,7 +63,12 @@ export class WhatsAppCloudAdapter implements MessagingChannelPort {
   >;
 
   constructor(config: WhatsAppCloudConfig) {
-    this.mode = config.mode ?? (config.sandboxMock === false ? "live" : "mock");
+    // Social Plugin Gate: unless SOCIAL_PLUGINS_ENABLED=true, WhatsApp Cloud API stays in
+    // safe standby/mock mode so placeholder WABA IDs never block core storefront checkout.
+    const socialPluginsLive =
+      (process.env.SOCIAL_PLUGINS_ENABLED || "").trim().toLowerCase() === "true";
+    const requestedMode = config.mode ?? (config.sandboxMock === false ? "live" : "mock");
+    this.mode = socialPluginsLive ? requestedMode : "mock";
     this.config = {
       accessToken: config.accessToken,
       defaultPhoneNumberId: config.defaultPhoneNumberId,

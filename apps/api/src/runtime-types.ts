@@ -386,6 +386,7 @@ export interface RuntimeSupplierCatalogProduct {
   stock: number;
   moq: number;
   category: string;
+  imageUrl?: string;
 }
 
 export interface RuntimeSupplierProfile {

@@ -340,7 +340,7 @@ export class PrismaPersistenceStore implements PersistenceStore {
             ? extMeta.totpVerifiedAt
             : undefined,
         role: hydratedRole,
-        whatsappPhone: vendor.whatsappPhone,
+        whatsappPhone: vendor.whatsappPhone ?? "",
         whatsappPhoneId: vendor.whatsappPhoneId ?? "",
         verificationStatus: mapVerificationStatus(vendor.verificationStatus),
         copilotMode: vendor.copilotMode,
@@ -785,7 +785,7 @@ export class PrismaPersistenceStore implements PersistenceStore {
         data: {
           businessName: vendor.businessName,
           role: vendor.role || "growth",
-          whatsappPhone: vendor.whatsappPhone,
+          whatsappPhone: vendor.whatsappPhone?.trim() || null,
           whatsappPhoneId: vendor.whatsappPhoneId || null,
           copilotMode: vendor.copilotMode as CopilotMode,
           copilotIdleSeconds: vendor.copilotIdleSeconds,
@@ -1653,17 +1653,64 @@ export class PrismaPersistenceStore implements PersistenceStore {
 
   public async saveResellerMirror(mirror: RuntimeResellerMirror): Promise<void> {
     const vendorId = await this.requireVendorId();
-    let supplierId = mirror.supplierId;
+    const candidateId = mirror.supplierId;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      supplierId
+      candidateId
     );
-    if (!isUuid) {
-      const sup = await prisma.supplierProfile.findUnique({
-        where: { slug: mirror.supplierSlug || supplierId },
+
+    // Always resolve to a real SupplierProfile.id (auto-creating SupplierProfile for
+    // published MarketBoost vendor accounts so FK constraint on ResellerCatalogMirror never fails)
+    let sup = await prisma.supplierProfile.findFirst({
+      where: {
+        OR: [
+          ...(isUuid ? [{ id: candidateId }, { vendorId: candidateId }] : []),
+          ...(mirror.supplierSlug ? [{ slug: mirror.supplierSlug }] : []),
+          { slug: candidateId },
+        ],
+      },
+    });
+
+    if (!sup) {
+      const supplierVendor = await prisma.vendor.findFirst({
+        where: {
+          OR: [
+            ...(isUuid ? [{ id: candidateId }] : []),
+            ...(mirror.supplierSlug ? [{ slug: mirror.supplierSlug }] : []),
+            { slug: candidateId },
+          ],
+        },
+        include: { marketBoostListing: true },
       });
-      if (!sup) return;
-      supplierId = sup.id;
+      if (!supplierVendor) return;
+
+      const mb = supplierVendor.marketBoostListing;
+      sup = await prisma.supplierProfile.upsert({
+        where: { slug: supplierVendor.slug },
+        create: {
+          vendorId: supplierVendor.id,
+          slug: supplierVendor.slug,
+          name: mb?.businessName || supplierVendor.businessName,
+          verified: supplierVendor.verificationStatus === "VERIFIED",
+          cacNumber: supplierVendor.cacNumber || null,
+          category: mb?.category || "General Wholesale",
+          location: `${mb?.baseCity || supplierVendor.baseCity || "Ikeja"}, ${mb?.baseState || supplierVendor.baseState || "Lagos"}`,
+          state: mb?.baseState || supplierVendor.baseState || "Lagos",
+          shippingScope: mb?.shippingScope || "LOCAL_STATE",
+          allowInterstate: mb?.allowInterstate ?? false,
+          coveredStates: mb?.coveredStates ?? toJson([mb?.baseState || "Lagos"]),
+          coveredLgas: mb?.coveredLgas ?? toJson([]),
+          phone: supplierVendor.whatsappPhone || "",
+          whatsapp: (supplierVendor.whatsappPhone || "").replace(/\D/g, ""),
+          subAccountCode: supplierVendor.monnifySubAccountCode || null,
+        },
+        update: {
+          vendorId: supplierVendor.id,
+          name: mb?.businessName || supplierVendor.businessName,
+        },
+      });
     }
+
+    const supplierId = sup.id;
 
     await prisma.resellerCatalogMirror.upsert({
       where: {

@@ -1,0 +1,1094 @@
+import crypto from "node:crypto";
+import { prisma } from "@caterlog/database";
+import type { EnvLike } from "@caterlog/integrations";
+import { CaterlogStage1Engine } from "../runtime-engine.ts";
+import { PrismaPersistenceStore } from "../persistence/prisma.ts";
+import type { RuntimeSupplierProfile } from "../runtime-types.ts";
+
+export type ProductionPlatformRole = "reseller" | "starter" | "growth" | "pro";
+
+export interface AuthenticatedTenantContext {
+  sessionId: string;
+  userId: string | null;
+  email: string;
+  fullName: string;
+  vendorId: string;
+  vendorSlug: string;
+  businessName: string;
+  role: ProductionPlatformRole;
+  expiresAt: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Password & Token Cryptography (Zero Native Dependencies — Vercel Safe)     */
+/* -------------------------------------------------------------------------- */
+
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEYLEN = 64;
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto
+    .scryptSync(password, salt, SCRYPT_KEYLEN, {
+      N: SCRYPT_N,
+      r: SCRYPT_R,
+      p: SCRYPT_P,
+    })
+    .toString("hex");
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split("$");
+  if (parts.length !== 6 || parts[0] !== "scrypt") {
+    return false;
+  }
+  const N = Number(parts[1]);
+  const r = Number(parts[2]);
+  const p = Number(parts[3]);
+  const salt = parts[4]!;
+  const expectedHex = parts[5]!;
+  try {
+    const derived = crypto.scryptSync(password, salt, expectedHex.length / 2, {
+      N,
+      r,
+      p,
+    });
+    const expected = Buffer.from(expectedHex, "hex");
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function generateRawSessionToken(): string {
+  return `cl_live_${crypto.randomBytes(32).toString("hex")}`;
+}
+
+export function hashSessionToken(rawToken: string): string {
+  return crypto.createHash("sha256").update(rawToken).digest("hex");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sliding-Window Rate Limiter (Per-IP & Per-Email Brute-Force Defense)       */
+/* -------------------------------------------------------------------------- */
+
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function checkAuthRateLimit(
+  key: string,
+  maxAttempts = 15,
+  windowMs = 15 * 60 * 1000
+): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const existing = rateLimitBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    rateLimitBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (existing.count >= maxAttempts) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+    };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Role & Slug Normalization Helpers                                          */
+/* -------------------------------------------------------------------------- */
+
+export function normalizePlatformRole(raw?: string): ProductionPlatformRole {
+  const val = (raw || "").trim().toLowerCase();
+  if (val === "reseller" || val === "dropshipper") return "reseller";
+  if (val === "starter") return "starter";
+  if (val === "pro" || val === "supplier" || val === "wholesale") return "pro";
+  return "growth";
+}
+
+export function getOnboardingLandingRoute(role: ProductionPlatformRole): {
+  view: string;
+  subTab?: string;
+} {
+  if (role === "reseller") {
+    return { view: "network", subTab: "find-suppliers" };
+  }
+  if (role === "pro") {
+    return { view: "market-boost", subTab: "setup" };
+  }
+  return { view: "products" };
+}
+
+export function normalizeSlug(raw: string): string {
+  const clean = raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  return clean || `store-${crypto.randomBytes(3).toString("hex")}`;
+}
+
+export function buildSessionCookieHeader(
+  rawToken: string,
+  isSecureRequest: boolean,
+  maxAgeSeconds = 7 * 86400
+): string {
+  if (isSecureRequest) {
+    return `caterlog_session=${rawToken}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${maxAgeSeconds}`;
+  }
+  return `caterlog_session=${rawToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+}
+
+export function buildClearSessionCookieHeader(isSecureRequest: boolean): string {
+  if (isSecureRequest) {
+    return "caterlog_session=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0";
+  }
+  return "caterlog_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+}
+
+/* -------------------------------------------------------------------------- */
+/* PostgreSQL Registration, Login, Session Verification & Revocation          */
+/* -------------------------------------------------------------------------- */
+
+export async function registerUserWithVendor(input: {
+  email: string;
+  password: string;
+  fullName?: string;
+  businessName: string;
+  slug?: string;
+  role?: string;
+  baseState?: string;
+  baseCity?: string;
+  phone?: string;
+  userAgent?: string;
+  ipAddress?: string;
+}): Promise<{
+  sessionToken: string;
+  context: AuthenticatedTenantContext;
+  onboardingLanding: { view: string; subTab?: string };
+}> {
+  const email = input.email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  }
+  if (!input.password || input.password.length < 8) {
+    throw Object.assign(
+      new Error("Password must be at least 8 characters long."),
+      { status: 400 }
+    );
+  }
+  const businessName = input.businessName.trim();
+  if (businessName.length < 2) {
+    throw Object.assign(
+      new Error("Please enter your business or store name (at least 2 characters)."),
+      { status: 400 }
+    );
+  }
+
+  const existingUser = await prisma.accountUser.findUnique({ where: { email } });
+  if (existingUser) {
+    throw Object.assign(
+      new Error("An account with this email already exists. Please sign in instead."),
+      { status: 409 }
+    );
+  }
+
+  const role = normalizePlatformRole(input.role);
+  const fullName = input.fullName?.trim() || businessName;
+  const baseState = input.baseState?.trim() || "Lagos";
+  const baseCity = input.baseCity?.trim() || "Ikeja";
+  const cleanPhone = input.phone?.trim()
+    ? input.phone.trim().replace(/\s+/g, "")
+    : null;
+
+  if (cleanPhone) {
+    const existingPhoneVendor = await prisma.vendor.findUnique({
+      where: { whatsappPhone: cleanPhone },
+    });
+    if (existingPhoneVendor) {
+      throw Object.assign(
+        new Error("This phone number is already linked to another store."),
+        { status: 409 }
+      );
+    }
+  }
+
+  let slug = normalizeSlug(input.slug || businessName);
+  const slugConflict = await prisma.vendor.findUnique({ where: { slug } });
+  if (slugConflict) {
+    slug = `${slug.slice(0, 24)}-${crypto.randomBytes(2).toString("hex")}`;
+  }
+
+  const passwordHash = hashPassword(input.password);
+  const rawToken = generateRawSessionToken();
+  const tokenHash = hashSessionToken(rawToken);
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+  const created = await prisma.$transaction(async (tx) => {
+    const vendor = await tx.vendor.create({
+      data: {
+        slug,
+        businessName,
+        role,
+        whatsappPhone: cleanPhone,
+        baseState,
+        baseCity,
+        copilotMode: "COPILOT",
+        copilotIdleSeconds: 60,
+        reservationTtlMinutes: 15,
+      },
+    });
+
+    // Seed a default local shipping zone matching the merchant's base state so checkout works immediately
+    await tx.shippingZone.create({
+      data: {
+        vendorId: vendor.id,
+        code: 1,
+        name: `${baseState} Local Delivery`,
+        feeKobo: 250000n,
+        isActive: true,
+      },
+    });
+
+    await tx.teamMember.create({
+      data: {
+        vendorId: vendor.id,
+        name: fullName,
+        email,
+        phone: cleanPhone || "",
+        role: "Owner",
+        status: "Active",
+        canManageOrders: true,
+        canManageInventory: true,
+        canViewPayouts: true,
+        canProcessRefunds: true,
+        canOverrideCopilot: true,
+      },
+    });
+
+    const user = await tx.accountUser.create({
+      data: {
+        email,
+        passwordHash,
+        fullName,
+        phone: cleanPhone,
+        primaryVendorId: vendor.id,
+        lastLoginAt: new Date(),
+      },
+    });
+
+    const session = await tx.vendorAuthSession.create({
+      data: {
+        vendorId: vendor.id,
+        userId: user.id,
+        token: tokenHash,
+        email,
+        phone: cleanPhone,
+        role,
+        userAgent: input.userAgent?.slice(0, 250),
+        ipAddress: input.ipAddress?.slice(0, 64),
+        expiresAt,
+      },
+    });
+
+    return { vendor, user, session };
+  });
+
+  const context: AuthenticatedTenantContext = {
+    sessionId: created.session.id,
+    userId: created.user.id,
+    email: created.user.email,
+    fullName: created.user.fullName,
+    vendorId: created.vendor.id,
+    vendorSlug: created.vendor.slug,
+    businessName: created.vendor.businessName,
+    role,
+    expiresAt: expiresAt.toISOString(),
+  };
+
+  return {
+    sessionToken: rawToken,
+    context,
+    onboardingLanding: getOnboardingLandingRoute(role),
+  };
+}
+
+export async function loginUserWithPassword(input: {
+  email: string;
+  password: string;
+  userAgent?: string;
+  ipAddress?: string;
+}): Promise<{
+  sessionToken: string;
+  context: AuthenticatedTenantContext;
+}> {
+  const email = input.email.trim().toLowerCase();
+  if (!email || !input.password) {
+    throw Object.assign(new Error("Email and password are required."), { status: 400 });
+  }
+
+  const user = await prisma.accountUser.findUnique({
+    where: { email },
+    include: { primaryVendor: true },
+  });
+
+  if (!user || !user.primaryVendor) {
+    throw Object.assign(new Error("Invalid email or password."), { status: 401 });
+  }
+
+  if (user.lockedUntil && user.lockedUntil > new Date()) {
+    const mins = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000));
+    throw Object.assign(
+      new Error(
+        `Too many failed login attempts. Account locked for ${mins} minute(s).`
+      ),
+      { status: 429 }
+    );
+  }
+
+  const valid = verifyPassword(input.password, user.passwordHash);
+  if (!valid) {
+    const nextAttempts = (user.failedLoginAttempts || 0) + 1;
+    const lockedUntil =
+      nextAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null;
+    await prisma.accountUser.update({
+      where: { id: user.id },
+      data: {
+        failedLoginAttempts: nextAttempts,
+        lockedUntil,
+      },
+    });
+    throw Object.assign(
+      new Error(
+        lockedUntil
+          ? "Too many failed login attempts. Account temporarily locked for 15 minutes."
+          : "Invalid email or password."
+      ),
+      { status: lockedUntil ? 429 : 401 }
+    );
+  }
+
+  const rawToken = generateRawSessionToken();
+  const tokenHash = hashSessionToken(rawToken);
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const role = normalizePlatformRole(user.primaryVendor.role);
+
+  const session = await prisma.$transaction(async (tx) => {
+    await tx.accountUser.update({
+      where: { id: user.id },
+      data: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastLoginAt: new Date(),
+      },
+    });
+
+    return tx.vendorAuthSession.create({
+      data: {
+        vendorId: user.primaryVendor!.id,
+        userId: user.id,
+        token: tokenHash,
+        email: user.email,
+        phone: user.phone,
+        role,
+        userAgent: input.userAgent?.slice(0, 250),
+        ipAddress: input.ipAddress?.slice(0, 64),
+        expiresAt,
+      },
+    });
+  });
+
+  return {
+    sessionToken: rawToken,
+    context: {
+      sessionId: session.id,
+      userId: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      vendorId: user.primaryVendor.id,
+      vendorSlug: user.primaryVendor.slug,
+      businessName: user.primaryVendor.businessName,
+      role,
+      expiresAt: expiresAt.toISOString(),
+    },
+  };
+}
+
+export async function resolveAuthenticatedSession(
+  rawToken: string
+): Promise<AuthenticatedTenantContext | null> {
+  if (!rawToken || rawToken.length < 16) return null;
+  const tokenHash = hashSessionToken(rawToken);
+
+  const session = await prisma.vendorAuthSession.findUnique({
+    where: { token: tokenHash },
+    include: {
+      vendor: true,
+      user: true,
+    },
+  });
+
+  if (!session || !session.vendor) return null;
+  if (session.revokedAt) return null;
+  if (session.expiresAt <= new Date()) return null;
+
+  return {
+    sessionId: session.id,
+    userId: session.userId,
+    email: session.user?.email || session.email || "",
+    fullName: session.user?.fullName || session.vendor.businessName,
+    vendorId: session.vendor.id,
+    vendorSlug: session.vendor.slug,
+    businessName: session.vendor.businessName,
+    role: normalizePlatformRole(session.vendor.role),
+    expiresAt: session.expiresAt.toISOString(),
+  };
+}
+
+export async function revokeAuthSession(rawToken: string): Promise<void> {
+  if (!rawToken) return;
+  const tokenHash = hashSessionToken(rawToken);
+  await prisma.vendorAuthSession
+    .updateMany({
+      where: { token: tokenHash, revokedAt: null },
+      data: { revokedAt: new Date() },
+    })
+    .catch(() => {});
+}
+
+export async function requestPasswordResetCode(emailInput: string): Promise<{
+  ok: true;
+  message: string;
+  expiresInSeconds: number;
+  devResetCode?: string;
+}> {
+  const email = emailInput.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  }
+
+  const user = await prisma.accountUser.findUnique({ where: { email } });
+  const genericResponse = {
+    ok: true as const,
+    message:
+      "If an account exists for that email address, a 6-digit password reset code has been sent.",
+    expiresInSeconds: 15 * 60,
+  };
+
+  if (!user) {
+    return genericResponse;
+  }
+
+  const rawCode = String(crypto.randomInt(100000, 999999));
+  const codeHash = hashSessionToken(`pwreset:${email}:${rawCode}`);
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+  await prisma.otpVerification.create({
+    data: {
+      vendorId: user.primaryVendorId,
+      phone: email,
+      code: codeHash,
+      purpose: "PASSWORD_RESET",
+      expiresAt,
+    },
+  });
+
+  // If Resend email API key is configured, dispatch real password reset email
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    const fromEmail = process.env.EMAIL_FROM?.trim() || "Caterlog Security <no-reply@caterlog.store>";
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [email],
+        subject: "Your Caterlog Password Reset Code",
+        html: `<p>Hi ${user.fullName},</p><p>Use this 6-digit code to reset your Caterlog password:</p><h2 style="letter-spacing:4px;font-family:monospace;">${rawCode}</h2><p>This code expires in 15 minutes. If you did not request this, ignore this email.</p>`,
+      }),
+    }).catch((err) => console.warn("[auth:forgot-password] Resend dispatch error:", err));
+    return genericResponse;
+  }
+
+  // When no email provider is configured yet, return devResetCode so testing works immediately
+  return {
+    ...genericResponse,
+    devResetCode: rawCode,
+  };
+}
+
+export async function confirmPasswordReset(input: {
+  email: string;
+  code: string;
+  newPassword: string;
+}): Promise<{ ok: true; message: string }> {
+  const email = input.email.trim().toLowerCase();
+  const cleanCode = input.code.trim().replace(/\D/g, "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  }
+  if (cleanCode.length !== 6) {
+    throw Object.assign(new Error("Please enter the 6-digit reset code."), { status: 400 });
+  }
+  if (!input.newPassword || input.newPassword.length < 8) {
+    throw Object.assign(
+      new Error("New password must be at least 8 characters long."),
+      { status: 400 }
+    );
+  }
+
+  const user = await prisma.accountUser.findUnique({ where: { email } });
+  if (!user) {
+    throw Object.assign(new Error("Invalid or expired reset code."), { status: 400 });
+  }
+
+  const latestOtp = await prisma.otpVerification.findFirst({
+    where: {
+      phone: email,
+      purpose: "PASSWORD_RESET",
+      consumedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (!latestOtp) {
+    throw Object.assign(
+      new Error("Reset code has expired or was already used. Please request a new code."),
+      { status: 400 }
+    );
+  }
+
+  const expectedHash = hashSessionToken(`pwreset:${email}:${cleanCode}`);
+  if (latestOtp.code !== expectedHash) {
+    throw Object.assign(new Error("Incorrect 6-digit reset code."), { status: 400 });
+  }
+
+  const nextPasswordHash = hashPassword(input.newPassword);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.otpVerification.update({
+      where: { id: latestOtp.id },
+      data: { consumedAt: new Date() },
+    });
+    await tx.accountUser.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: nextPasswordHash,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+    });
+    // Revoke all active sessions on password reset (strict production security)
+    await tx.vendorAuthSession.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  });
+
+  return {
+    ok: true,
+    message: "Your password has been reset successfully. Please sign in with your new password.",
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Cross-Tenant Published Wholesale Supplier Directory (Live PostgreSQL)      */
+/* -------------------------------------------------------------------------- */
+
+export async function listPublishedNetworkSuppliers(
+  excludeVendorId?: string
+): Promise<RuntimeSupplierProfile[]> {
+  try {
+    const listings = await prisma.marketBoostListing.findMany({
+      where: {
+        isPublished: true,
+        ...(excludeVendorId ? { vendorId: { not: excludeVendorId } } : {}),
+      },
+      include: {
+        vendor: {
+          include: {
+            products: {
+              where: { isActive: true },
+              orderBy: { createdAt: "desc" },
+              take: 50,
+            },
+          },
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 100,
+    });
+
+    const mapped: RuntimeSupplierProfile[] = listings.map((l) => {
+      const mirroredSet = new Set(
+        Array.isArray(l.mirroredProductSkus)
+          ? (l.mirroredProductSkus as string[]).map((s) => s.toUpperCase())
+          : []
+      );
+      const eligibleProducts =
+        mirroredSet.size > 0
+          ? l.vendor.products.filter((p) => mirroredSet.has(p.skuCode.toUpperCase()))
+          : l.vendor.products;
+
+      return {
+        id: l.vendor.id,
+        slug: l.vendor.slug,
+        name: l.businessName || l.vendor.businessName,
+        verified: l.vendor.verificationStatus === "VERIFIED",
+        cacNumber: l.vendor.cacNumber || "Registered",
+        category: l.category || "General Wholesale",
+        location: `${l.baseCity || l.vendor.baseCity || "Ikeja"}, ${l.baseState || l.vendor.baseState || "Lagos"}`,
+        state: l.baseState || l.vendor.baseState || "Lagos",
+        shippingScope:
+          (l.shippingScope as "LOCAL_STATE" | "SELECTED_STATES" | "NATIONWIDE") ||
+          "LOCAL_STATE",
+        allowInterstate: l.allowInterstate,
+        coveredStates: Array.isArray(l.coveredStates)
+          ? (l.coveredStates as string[])
+          : [l.baseState || "Lagos"],
+        coveredLgas: Array.isArray(l.coveredLgas) ? (l.coveredLgas as string[]) : [],
+        warehouseAddress: `${l.baseCity || "Ikeja"}, ${l.baseState || "Lagos"}`,
+        phone: l.vendor.whatsappPhone || "",
+        whatsapp: (l.vendor.whatsappPhone || "").replace(/\D/g, ""),
+        rating: 4.9,
+        totalFulfilled: 0,
+        subAccountCode: l.vendor.monnifySubAccountCode || "",
+        leadTime: l.fulfillmentMethod || "24h dispatch",
+        cutoffTime: "2:00 PM WAT",
+        wholesaleTerms: [
+          `MOQ: ${l.moq || "1 unit"}`,
+          l.deliveryNote || "Instant Monnify split settlement",
+        ],
+        catalogProducts: eligibleProducts.map((p) => {
+          const cf =
+            p.customFields && typeof p.customFields === "object" && !Array.isArray(p.customFields)
+              ? (p.customFields as Record<string, string>)
+              : {};
+          let resolvedImg = p.primaryImageUrl || "";
+          if (!resolvedImg || resolvedImg.includes("/api/v1/media/")) {
+            if (cf.galleryUrls) {
+              try {
+                const arr = JSON.parse(cf.galleryUrls);
+                if (Array.isArray(arr) && typeof arr[0] === "string") {
+                  resolvedImg = arr[0];
+                }
+              } catch {}
+            }
+          }
+          const ws = cf.wholesalePriceNaira ? Number(cf.wholesalePriceNaira) : 0;
+          const retail = Math.round(Number(p.basePriceKobo) / 100);
+          return {
+            sku: p.skuCode,
+            name: p.name,
+            wholesalePriceNaira: ws > 0 ? ws : retail,
+            suggestedRetailNaira: ws > 0 ? Math.max(retail, Math.round(ws * 1.25)) : Math.round(retail * 1.25),
+            stock: Math.max(0, p.stockTotal - p.stockReserved),
+            moq: 1,
+            category: p.category || l.category || "General",
+            imageUrl: resolvedImg || undefined,
+          };
+        }),
+      };
+    });
+
+    return mapped;
+  } catch (err) {
+    console.warn("[TenantRegistry] Failed to load published suppliers:", err);
+    return [];
+  }
+}
+
+export async function propagateSupplierProductUpdateToResellers(
+  supplierVendorId: string,
+  supplierSlug: string,
+  skuCode: string,
+  updates: {
+    name?: string;
+    primaryImageUrl?: string;
+    galleryUrls?: string;
+    stockTotal?: number;
+  },
+  tenantPool?: TenantEnginePool
+): Promise<number> {
+  try {
+    const cleanSku = skuCode.trim().toUpperCase();
+    // Find all downstream reseller vendors mirroring this supplier
+    const mirrors = await prisma.resellerCatalogMirror.findMany({
+      where: {
+        OR: [
+          { supplierId: supplierVendorId },
+          { supplier: { vendorId: supplierVendorId } },
+          { supplier: { slug: supplierSlug } },
+        ],
+      },
+      include: { resellerVendor: true },
+    });
+    if (mirrors.length === 0) return 0;
+
+    let updatedCount = 0;
+    const resellerIds = Array.from(new Set(mirrors.map((m) => m.resellerVendorId)));
+    const resellerProducts = await prisma.product.findMany({
+      where: { vendorId: { in: resellerIds } },
+    });
+
+    for (const rp of resellerProducts) {
+      const cf =
+        rp.customFields && typeof rp.customFields === "object" && !Array.isArray(rp.customFields)
+          ? { ...(rp.customFields as Record<string, string>) }
+          : {};
+      const matchesSku =
+        (cf.supplierSku || "").toUpperCase() === cleanSku ||
+        (cf.supplierSlug === supplierSlug && rp.skuCode.toUpperCase().includes(cleanSku));
+      if (!matchesSku) continue;
+
+      if (updates.galleryUrls) {
+        cf.galleryUrls = updates.galleryUrls;
+      } else if (updates.primaryImageUrl) {
+        cf.galleryUrls = JSON.stringify([updates.primaryImageUrl]);
+      }
+
+      await prisma.product.update({
+        where: { id: rp.id },
+        data: {
+          ...(updates.primaryImageUrl ? { primaryImageUrl: updates.primaryImageUrl } : {}),
+          ...(updates.stockTotal !== undefined ? { stockTotal: updates.stockTotal } : {}),
+          customFields: cf,
+        },
+      });
+      updatedCount += 1;
+    }
+
+    if (tenantPool && updatedCount > 0) {
+      for (const m of mirrors) {
+        if (m.resellerVendor?.slug) {
+          tenantPool.invalidateSlug(m.resellerVendor.slug);
+        }
+      }
+    }
+    return updatedCount;
+  } catch (err) {
+    console.warn("[TenantSync] Failed to propagate supplier product update:", err);
+    return 0;
+  }
+}
+
+export async function syncMirroredOrderStockWithSupplier(
+  resellerVendorId: string,
+  orderedItems: Array<{ productSku: string; quantity: number }>,
+  tenantPool?: TenantEnginePool
+): Promise<void> {
+  try {
+    if (!orderedItems || orderedItems.length === 0) return;
+    const resellerProducts = await prisma.product.findMany({
+      where: {
+        vendorId: resellerVendorId,
+        skuCode: { in: orderedItems.map((i) => i.productSku) },
+      },
+    });
+
+    for (const item of orderedItems) {
+      const rp = resellerProducts.find(
+        (p) => p.skuCode.toUpperCase() === item.productSku.toUpperCase()
+      );
+      if (!rp) continue;
+      const cf =
+        rp.customFields && typeof rp.customFields === "object" && !Array.isArray(rp.customFields)
+          ? (rp.customFields as Record<string, string>)
+          : {};
+      if (!cf.supplierSlug || !cf.supplierSku) continue;
+
+      const supplierVendor = await prisma.vendor.findUnique({
+        where: { slug: cf.supplierSlug },
+      });
+      if (!supplierVendor) continue;
+
+      const supplierProduct = await prisma.product.findFirst({
+        where: {
+          vendorId: supplierVendor.id,
+          skuCode: { equals: cf.supplierSku, mode: "insensitive" },
+        },
+      });
+      if (!supplierProduct) continue;
+
+      const nextReserved = supplierProduct.stockReserved + Math.max(1, item.quantity);
+      await prisma.product.update({
+        where: { id: supplierProduct.id },
+        data: { stockReserved: nextReserved },
+      });
+      tenantPool?.invalidateSlug(supplierVendor.slug);
+    }
+  } catch (err) {
+    console.warn("[TenantSync] Non-fatal mirrored stock sync error:", err);
+  }
+}
+
+export async function refreshMirroredProductsFromSuppliers(
+  engine: CaterlogStage1Engine
+): Promise<void> {
+  try {
+    const mirrored = engine.products.filter(
+      (p) => p.customFields?.supplierSlug && p.customFields?.supplierSku
+    );
+    if (mirrored.length === 0) return;
+
+    const supplierSlugs = Array.from(
+      new Set(mirrored.map((p) => p.customFields!.supplierSlug!))
+    );
+    const supplierVendors = await prisma.vendor.findMany({
+      where: { slug: { in: supplierSlugs } },
+      include: { products: true },
+    });
+    const bySlug = new Map(supplierVendors.map((v) => [v.slug, v]));
+
+    for (const p of mirrored) {
+      const sv = bySlug.get(p.customFields!.supplierSlug!);
+      if (!sv) continue;
+      const targetSku = p.customFields!.supplierSku!.toUpperCase();
+      const sp = sv.products.find((x) => x.skuCode.toUpperCase() === targetSku);
+      if (!sp) continue;
+
+      const cf =
+        sp.customFields && typeof sp.customFields === "object" && !Array.isArray(sp.customFields)
+          ? (sp.customFields as Record<string, string>)
+          : {};
+      let resolvedImg = sp.primaryImageUrl || "";
+      if (!resolvedImg || resolvedImg.includes("/api/v1/media/")) {
+        if (cf.galleryUrls) {
+          try {
+            const arr = JSON.parse(cf.galleryUrls);
+            if (Array.isArray(arr) && typeof arr[0] === "string") {
+              resolvedImg = arr[0];
+            }
+          } catch {}
+        }
+      }
+
+      p.stockTotal = sp.stockTotal;
+      p.stockReserved = sp.stockReserved;
+      if (resolvedImg) {
+        p.primaryImageUrl = resolvedImg;
+        p.customFields = {
+          ...(p.customFields ?? {}),
+          galleryUrls: JSON.stringify([resolvedImg]),
+        };
+      }
+    }
+  } catch (err) {
+    console.warn("[TenantSync] Non-fatal mirrored product refresh error:", err);
+  }
+}
+
+export async function listDownstreamResellersForSupplier(
+  supplierVendorId: string,
+  supplierSlug: string
+): Promise<import("../runtime-types.ts").RuntimeResellerMirror[]> {
+  try {
+    const mirrors = await prisma.resellerCatalogMirror.findMany({
+      where: {
+        OR: [
+          { supplierId: supplierVendorId },
+          { supplier: { vendorId: supplierVendorId } },
+          { supplier: { slug: supplierSlug } },
+        ],
+      },
+      include: {
+        resellerVendor: true,
+        supplier: true,
+      },
+      orderBy: { lastSyncedAt: "desc" },
+      take: 200,
+    });
+
+    const byResellerId = new Map<
+      string,
+      import("../runtime-types.ts").RuntimeResellerMirror
+    >();
+
+    for (const m of mirrors) {
+      byResellerId.set(m.resellerVendorId, {
+        id: m.id,
+        resellerVendorId: m.resellerVendorId,
+        supplierId: m.supplierId,
+        supplierSlug: m.resellerVendor?.slug || m.supplier?.slug || undefined,
+        supplierName:
+          m.resellerVendor?.businessName || m.supplier?.name || "Connected Reseller",
+        mirroredProductSkus: Array.isArray(m.mirroredProductSkus)
+          ? (m.mirroredProductSkus as string[])
+          : [],
+        defaultMarkupBps: m.defaultMarkupBps,
+        status: m.status === "PAUSED" ? "PAUSED" : "ACTIVE",
+        lastSyncedAt: m.lastSyncedAt,
+      });
+    }
+
+    // Also detect resellers from mirrored Product rows (`customFields.supplierSlug === supplierSlug`)
+    // so mirrors created prior to SupplierProfile auto-upsert still show up in real time.
+    const otherProducts = await prisma.product.findMany({
+      where: {
+        vendorId: { not: supplierVendorId },
+      },
+      include: { vendor: true },
+      take: 500,
+    });
+
+    for (const prod of otherProducts) {
+      const cf =
+        prod.customFields &&
+        typeof prod.customFields === "object" &&
+        !Array.isArray(prod.customFields)
+          ? (prod.customFields as Record<string, string>)
+          : {};
+      if (!cf.supplierSlug || cf.supplierSlug.toLowerCase() !== supplierSlug.toLowerCase()) {
+        continue;
+      }
+      const existing = byResellerId.get(prod.vendorId);
+      const sku = cf.supplierSku || prod.skuCode;
+      if (existing) {
+        if (!existing.mirroredProductSkus.includes(sku)) {
+          existing.mirroredProductSkus.push(sku);
+        }
+      } else {
+        byResellerId.set(prod.vendorId, {
+          id: `derived-${prod.vendorId}-${supplierVendorId}`,
+          resellerVendorId: prod.vendorId,
+          supplierId: supplierVendorId,
+          supplierSlug: prod.vendor?.slug || undefined,
+          supplierName: prod.vendor?.businessName || "Connected Reseller",
+          mirroredProductSkus: [sku],
+          defaultMarkupBps: 2000,
+          status: "ACTIVE",
+          lastSyncedAt: prod.updatedAt,
+        });
+      }
+    }
+
+    return Array.from(byResellerId.values());
+  } catch (err) {
+    console.warn("[TenantRegistry] Failed to load downstream resellers:", err);
+    return [];
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Multi-Tenant LRU Engine Pool (Isolated Per-Vendor State for 100k Users)    */
+/* -------------------------------------------------------------------------- */
+
+export class TenantEnginePool {
+  private readonly env: EnvLike;
+  private readonly maxEntries: number;
+  private readonly pool = new Map<
+    string,
+    { engine: CaterlogStage1Engine; lastAccessMs: number }
+  >();
+  private readonly inflightLoads = new Map<string, Promise<CaterlogStage1Engine>>();
+
+  constructor(env: EnvLike = process.env, maxEntries = 200) {
+    this.env = env;
+    this.maxEntries = maxEntries;
+  }
+
+  public async getOrLoadBySlug(
+    vendorSlug: string,
+    forceRefreshSuppliers = false
+  ): Promise<CaterlogStage1Engine | null> {
+    const cleanSlug = vendorSlug.trim().toLowerCase();
+    if (!cleanSlug) return null;
+
+    const cached = this.pool.get(cleanSlug);
+    if (cached) {
+      cached.lastAccessMs = Date.now();
+      await cached.engine.expireOverdueOrders().catch(() => {});
+      await refreshMirroredProductsFromSuppliers(cached.engine);
+      if (forceRefreshSuppliers) {
+        const [liveSuppliers, downstreamResellers] = await Promise.all([
+          listPublishedNetworkSuppliers(cached.engine.vendor.id),
+          listDownstreamResellersForSupplier(
+            cached.engine.vendor.id,
+            cached.engine.vendor.slug
+          ),
+        ]);
+        cached.engine.suppliers = liveSuppliers;
+        if (cached.engine.vendor.role === "pro" || downstreamResellers.length > 0) {
+          const downstreamIds = new Set(downstreamResellers.map((d) => d.resellerVendorId));
+          cached.engine.resellerMirrors = [
+            ...downstreamResellers,
+            ...cached.engine.resellerMirrors.filter(
+              (m) =>
+                m.resellerVendorId === cached.engine.vendor.id &&
+                !downstreamIds.has(m.resellerVendorId)
+            ),
+          ];
+        }
+      }
+      return cached.engine;
+    }
+
+    const pending = this.inflightLoads.get(cleanSlug);
+    if (pending) return pending;
+
+    const loader = (async () => {
+      const dbVendor = await prisma.vendor.findUnique({ where: { slug: cleanSlug } });
+      if (!dbVendor) return null;
+
+      const engine = new CaterlogStage1Engine(this.env);
+      const store = new PrismaPersistenceStore(cleanSlug);
+      await engine.attachPersistence(store, cleanSlug);
+
+      // Always expire overdue pending orders, refresh mirrored stock, and populate suppliers/resellers
+      await engine.expireOverdueOrders().catch(() => {});
+      await refreshMirroredProductsFromSuppliers(engine);
+      const [liveSuppliers, downstreamResellers] = await Promise.all([
+        listPublishedNetworkSuppliers(engine.vendor.id),
+        listDownstreamResellersForSupplier(engine.vendor.id, engine.vendor.slug),
+      ]);
+      engine.suppliers = liveSuppliers;
+      if (downstreamResellers.length > 0) {
+        engine.resellerMirrors = [
+          ...downstreamResellers,
+          ...engine.resellerMirrors.filter(
+            (m) => !downstreamResellers.some((d) => d.id === m.id)
+          ),
+        ];
+      }
+
+      // Evict oldest tenant if pool is full
+      if (this.pool.size >= this.maxEntries) {
+        let oldestKey: string | null = null;
+        let oldestTs = Infinity;
+        for (const [k, v] of this.pool.entries()) {
+          if (v.lastAccessMs < oldestTs) {
+            oldestTs = v.lastAccessMs;
+            oldestKey = k;
+          }
+        }
+        if (oldestKey) {
+          this.pool.delete(oldestKey);
+        }
+      }
+
+      this.pool.set(cleanSlug, { engine, lastAccessMs: Date.now() });
+      return engine;
+    })();
+
+    const wrapped = loader.then((res) => {
+      this.inflightLoads.delete(cleanSlug);
+      return res as CaterlogStage1Engine;
+    });
+    this.inflightLoads.set(cleanSlug, wrapped);
+    return loader;
+  }
+
+  public invalidateSlug(vendorSlug: string): void {
+    this.pool.delete(vendorSlug.trim().toLowerCase());
+  }
+}

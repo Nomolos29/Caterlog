@@ -20,7 +20,7 @@ import type {
   BookingCatalogRules,
 } from "@/lib/types";
 import { isResellerRole, isVendorRole } from "@/lib/types";
-import { api, buildStorefrontUrl } from "@/lib/api";
+import { api, buildStorefrontUrl, isSocialPluginsEnabled } from "@/lib/api";
 import { resolveVendorStorefrontConfig, type StorefrontConfig } from "@/lib/storefront-presets";
 import { BillingSubscriptionView } from "./billing-subscription-view";
 import { SocialSyncWizardModal } from "../modals/social-sync-wizard-modal";
@@ -355,15 +355,16 @@ export function SettingsView({
     }
   };
 
-  // Setup form states
-  const [copilotEnabled, setCopilotEnabled] = useState(true);
-  const [instagramConnected, setInstagramConnected] = useState(vendor.instagramConnected ?? true);
+  // Setup form states (strictly hydrated from live DB vendor state)
+  const whatsappConnected = Boolean(vendor.whatsappPhone && vendor.whatsappPhone.trim().length >= 7);
+  const [copilotEnabled, setCopilotEnabled] = useState(vendor.copilotMode !== "MANUAL");
+  const [instagramConnected, setInstagramConnected] = useState(Boolean(vendor.instagramConnected));
   const [instagramHandleInput, setInstagramHandleInput] = useState(
-    vendor.instagramHandle || `@${vendor.slug.replace(/[^a-z0-9]/gi, "")}`
+    vendor.instagramHandle || ""
   );
-  const [facebookConnected, setFacebookConnected] = useState(vendor.facebookConnected ?? true);
+  const [facebookConnected, setFacebookConnected] = useState(Boolean(vendor.facebookConnected));
   const [facebookPageInput, setFacebookPageInput] = useState(
-    vendor.facebookPageName || `${vendor.businessName} Official`
+    vendor.facebookPageName || ""
   );
   const [showIgModal, setShowIgModal] = useState(false);
   const [showFbModal, setShowFbModal] = useState(false);
@@ -385,8 +386,8 @@ export function SettingsView({
     marketBoostDiscoveryEnabled: vendor.featureFlags?.marketBoostDiscoveryEnabled ?? true,
     autoApproveResellerMirrors: vendor.featureFlags?.autoApproveResellerMirrors ?? true,
     interstateMirroringEnabled: vendor.featureFlags?.interstateMirroringEnabled ?? false,
-    requirePasskeyForWithdrawals: vendor.featureFlags?.requirePasskeyForWithdrawals ?? true,
-    requireSmsOtpOnNewDevice: vendor.featureFlags?.requireSmsOtpOnNewDevice ?? true,
+    requirePasskeyForWithdrawals: vendor.featureFlags?.requirePasskeyForWithdrawals ?? false,
+    requireSmsOtpOnNewDevice: vendor.featureFlags?.requireSmsOtpOnNewDevice ?? false,
   };
   const [featureFlags, setFeatureFlags] = useState<VendorFeatureFlags>(defaultFlags);
   const [featureConfirmModal, setFeatureConfirmModal] = useState<{
@@ -2809,7 +2810,7 @@ export function SettingsView({
               </p>
             </div>
             <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 self-start sm:self-center">
-              {[true, instagramConnected, facebookConnected].filter(Boolean).length} / 3 Channels Active
+              {[whatsappConnected, instagramConnected, facebookConnected].filter(Boolean).length} / 3 Channels Active
             </span>
           </div>
 
@@ -2834,20 +2835,48 @@ export function SettingsView({
             </button>
           </div>
 
+          {!isSocialPluginsEnabled() && (
+            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold flex items-center gap-1.5">
+                  <span>🔌</span> Social Channel Plugins in Standby Mode
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                  Plug-In Ready
+                </span>
+              </div>
+              <p className="text-[11px] text-amber-900/90 leading-relaxed">
+                Your core Storefront, Dropshipping Network, Inventory Reservations, Bookings, and Monnify Checkout are 100% live independently. Set <code className="font-mono bg-amber-100 px-1 rounded">SOCIAL_PLUGINS_ENABLED=true</code> and <code className="font-mono bg-amber-100 px-1 rounded">NEXT_PUBLIC_SOCIAL_PLUGINS_ENABLED=true</code> when Meta approves your app (or to plug in Telegram) to activate live social channel sync.
+              </p>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
             {/* 1. WhatsApp Business Cloud API */}
-            <div className="bg-[#f0fdf4] border border-emerald-200 rounded-xl p-4 flex flex-col justify-between space-y-3">
+            <div
+              className={`border rounded-xl p-4 flex flex-col justify-between space-y-3 ${
+                whatsappConnected
+                  ? "bg-[#f0fdf4] border-emerald-200"
+                  : "bg-gray-50 border-gray-200"
+              }`}
+            >
               <div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
                     <span>🟢</span> WhatsApp Business
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-200/70 text-emerald-900">
-                    Connected
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      whatsappConnected
+                        ? "bg-emerald-200/70 text-emerald-900"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {whatsappConnected ? "Connected" : "Not Connected"}
                   </span>
                 </div>
                 <div className="text-[11px] text-gray-600 font-mono mt-1.5">
-                  {vendor.whatsappPhone || "+234 803 123 4567"}
+                  {whatsappConnected ? vendor.whatsappPhone : "No WhatsApp number linked yet"}
                 </div>
                 <p className="text-[11px] text-gray-500 mt-1">
                   Cloud API + Status pHash photo matching &amp; dual-access vendor keywords.

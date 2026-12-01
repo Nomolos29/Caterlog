@@ -70,6 +70,15 @@ export function buildStorefrontUrl(slug?: string, query?: string): string {
 }
 
 /**
+ * Modular Social Plugins Gate (WhatsApp, Instagram, Facebook, Telegram).
+ * Defaults to false so Storefront, Dropshipping Network, Inventory, Checkout & Bookings
+ * run cleanly without Meta approval; set NEXT_PUBLIC_SOCIAL_PLUGINS_ENABLED=true to plug back in.
+ */
+export function isSocialPluginsEnabled(): boolean {
+  return (process.env.NEXT_PUBLIC_SOCIAL_PLUGINS_ENABLED || "").trim().toLowerCase() === "true";
+}
+
+/**
  * Normalizes image URLs so relative backend media endpoints (/api/v1/media/...)
  * resolve reliably both through Next.js rewrites and direct API paths.
  */
@@ -1406,6 +1415,86 @@ export const api = {
       setStoredSessionToken(res.token);
     }
     return res;
+  },
+
+  async registerAccount(input: {
+    email: string;
+    password: string;
+    fullName?: string;
+    businessName: string;
+    slug?: string;
+    role: PlatformRole;
+    baseState?: string;
+    baseCity?: string;
+    phone?: string;
+  }): Promise<{
+    authenticated: boolean;
+    token: string;
+    sessionToken: string;
+    user: { id: string; email: string; fullName: string };
+    vendor: { id: string; slug: string; businessName: string; role: PlatformRole };
+    onboardingLanding: { view: string; subTab?: string };
+    state: VendorState;
+  }> {
+    const res = await request<{
+      authenticated: boolean;
+      token: string;
+      sessionToken: string;
+      user: { id: string; email: string; fullName: string };
+      vendor: { id: string; slug: string; businessName: string; role: PlatformRole };
+      onboardingLanding: { view: string; subTab?: string };
+      state: VendorState;
+    }>("/api/v1/auth/register", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+    if (res.sessionToken || res.token) {
+      setStoredSessionToken(res.sessionToken || res.token);
+    }
+    return res;
+  },
+
+  async getCurrentSessionMe(): Promise<{
+    authenticated: boolean;
+    user: { id: string; email: string; fullName: string };
+    vendor: { id: string; slug: string; businessName: string; role: PlatformRole };
+    expiresAt: string;
+  }> {
+    return request("/api/v1/auth/me", { method: "GET" });
+  },
+
+  async logoutAccount(): Promise<void> {
+    try {
+      await request("/api/v1/auth/logout", { method: "POST" });
+    } finally {
+      setStoredSessionToken(null);
+    }
+  },
+
+  requestPasswordReset(email: string): Promise<{
+    ok: boolean;
+    message: string;
+    expiresInSeconds: number;
+    devResetCode?: string;
+  }> {
+    return request("/api/v1/auth/forgot-password", {
+      method: "POST",
+      ...jsonBody({ email }),
+    });
+  },
+
+  confirmPasswordReset(input: {
+    email: string;
+    code: string;
+    newPassword: string;
+  }): Promise<{
+    ok: boolean;
+    message: string;
+  }> {
+    return request("/api/v1/auth/reset-password", {
+      method: "POST",
+      ...jsonBody(input),
+    });
   },
 };
 

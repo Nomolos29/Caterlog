@@ -6793,12 +6793,14 @@ export class CaterlogStage1Engine {
         category: sp.category || supplier.category,
         basePriceKobo: nairaToKobo(retailNaira),
         stockTotal: sp.stock || 20,
+        primaryImageUrl: sp.imageUrl || undefined,
         description: `${sp.name} — Fulfilled via ${supplier.name} (${supplier.location})`,
         customFields: {
           supplierName: supplier.name,
           supplierSlug: supplier.slug,
           supplierSku: sp.sku,
           wholesalePriceNaira: String(wholesaleNaira || Math.round(retailNaira * 0.8)),
+          ...(sp.imageUrl ? { galleryUrls: JSON.stringify([sp.imageUrl]) } : {}),
         },
       });
       mirroredProducts.push(created);
@@ -7351,24 +7353,39 @@ export class CaterlogStage1Engine {
         discountsGivenFormatted: formatNaira(b.discountsGivenKobo),
         netProductRevenueFormatted: formatNaira(b.netProductRevenueKobo),
       },
-      products: this.products.map((p) => ({
-        ...p,
-        basePriceNaira: koboToNaira(p.basePriceKobo),
-        basePriceFormatted: formatNaira(p.basePriceKobo),
-        availableStock: Math.max(0, p.stockTotal - p.stockReserved),
-        variants: p.variants?.map((v) => ({
-          id: v.id,
-          name: v.name,
-          sku: v.skuCode,
-          skuCode: v.skuCode,
-          priceNaira: v.priceKobo !== undefined ? koboToNaira(v.priceKobo) : koboToNaira(p.basePriceKobo),
-          priceFormatted: v.priceKobo !== undefined ? formatNaira(v.priceKobo) : formatNaira(p.basePriceKobo),
-          stock: v.stockTotal,
-          stockTotal: v.stockTotal,
-          stockReserved: v.stockReserved,
-          availableStock: Math.max(0, v.stockTotal - v.stockReserved),
-        })),
-      })),
+      products: this.products.map((p) => {
+        let resolvedImage = p.primaryImageUrl || "";
+        if (!resolvedImage || resolvedImage.includes("/api/v1/media/")) {
+          const rawGallery = p.customFields?.galleryUrls;
+          if (rawGallery) {
+            try {
+              const parsed = JSON.parse(rawGallery);
+              if (Array.isArray(parsed) && typeof parsed[0] === "string" && parsed[0].trim()) {
+                resolvedImage = parsed[0];
+              }
+            } catch {}
+          }
+        }
+        return {
+          ...p,
+          primaryImageUrl: resolvedImage,
+          basePriceNaira: koboToNaira(p.basePriceKobo),
+          basePriceFormatted: formatNaira(p.basePriceKobo),
+          availableStock: Math.max(0, p.stockTotal - p.stockReserved),
+          variants: p.variants?.map((v) => ({
+            id: v.id,
+            name: v.name,
+            sku: v.skuCode,
+            skuCode: v.skuCode,
+            priceNaira: v.priceKobo !== undefined ? koboToNaira(v.priceKobo) : koboToNaira(p.basePriceKobo),
+            priceFormatted: v.priceKobo !== undefined ? formatNaira(v.priceKobo) : formatNaira(p.basePriceKobo),
+            stock: v.stockTotal,
+            stockTotal: v.stockTotal,
+            stockReserved: v.stockReserved,
+            availableStock: Math.max(0, v.stockTotal - v.stockReserved),
+          })),
+        };
+      }),
       shippingZones: this.shippingZones
         .filter((z) => z.isActive)
         .map((z) => ({
@@ -7575,6 +7592,7 @@ export class CaterlogStage1Engine {
         baseCity: this.vendor.baseCity ?? "Ikeja",
         reservationTtlMinutes: this.vendor.reservationTtlMinutes,
         subscriptionPlanId: this.vendor.subscription?.planId ?? "GROWTH",
+        vacationModeEnabled: Boolean(this.vendor.featureFlags?.vacationModeEnabled),
       },
       canUseFullWebsite: canUseFullWebsiteMode(roleOrPlan),
       storefrontConfig,

@@ -496,11 +496,13 @@ export class OrderPaymentService {
         text: `✅ *Payment Confirmed!* (${formatNaira(decision.newAmountPaidKobo)})\n🧾 Receipt: *${order.shortCode}*\n🏪 Vendor: *${order.vendor.businessName}*\n\nYour order is now being packed for dispatch!${overpayNote}`,
       });
 
-      await this.messagingPort.sendTextMessage({
-        toPhone: order.vendor.whatsappPhone,
-        vendorPhoneId: order.vendor.whatsappPhoneId,
-        text: `🔔 *PAID ORDER ${order.shortCode}!*\n💰 Received: *${formatNaira(decision.newAmountPaidKobo)}* from ${verified.payerName ?? order.customer.whatsappPhone}\n📦 Item: ${order.items.map((i) => `${i.productNameSnap} x${i.quantity}`).join(", ")}\n\nReply *dispatch ${order.shortCode} <riderPhone>* when handed to rider.${overpayNote}`,
-      });
+      if (order.vendor.whatsappPhone) {
+        await this.messagingPort.sendTextMessage({
+          toPhone: order.vendor.whatsappPhone,
+          vendorPhoneId: order.vendor.whatsappPhoneId,
+          text: `🔔 *PAID ORDER ${order.shortCode}!*\n💰 Received: *${formatNaira(decision.newAmountPaidKobo)}* from ${verified.payerName ?? order.customer.whatsappPhone}\n📦 Item: ${order.items.map((i) => `${i.productNameSnap} x${i.quantity}`).join(", ")}\n\nReply *dispatch ${order.shortCode} <riderPhone>* when handed to rider.${overpayNote}`,
+        });
+      }
 
       await this.eventBus.publish({
         eventType: "PAYMENT_FULLY_VERIFIED",

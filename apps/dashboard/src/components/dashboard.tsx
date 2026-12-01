@@ -33,6 +33,7 @@ import { StorefrontView } from "./views/storefront-view";
 import { AuthView } from "./views/auth-view";
 import { ChatDrawer } from "./chat-drawer";
 import { PlatformTourGuide } from "./platform-tour";
+import { TwoFactorSetupModal } from "./modals/two-factor-setup-modal";
 import type { SubscriptionPlanId, BillingCycle } from "@/lib/types";
 
 export function Dashboard() {
@@ -41,22 +42,17 @@ export function Dashboard() {
   const [authSession, setAuthSession] = useState<{
     email: string;
     businessName: string;
-  } | null>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("caterlog_auth");
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {}
-      }
-    }
-    return {
-      email: "owner@niastores.example",
-      businessName: "Nia Stores",
-    };
-  });
+    role?: PlatformRole;
+  } | null>(null);
+  const [authVerifying, setAuthVerifying] = useState<boolean>(true);
   const [state, setState] = useState<VendorState | null>(null);
   const [currentView, setCurrentView] = useState<NavView>("overview");
+  const [networkInitialTab, setNetworkInitialTab] = useState<
+    "my-suppliers" | "find-suppliers" | "supplier-catalog" | "my-resellers" | undefined
+  >(undefined);
+  const [marketBoostInitialTab, setMarketBoostInitialTab] = useState<
+    "visibility" | "setup" | "subscription" | undefined
+  >(undefined);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("setup");
   const [profileTab, setProfileTab] = useState<ProfileTabId>("profile");
   const [productsTab, setProductsTab] = useState<
@@ -196,6 +192,10 @@ export function Dashboard() {
     null,
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [twoFactorPrompt, setTwoFactorPrompt] = useState<
+    "FIRST_PRODUCT" | "FIRST_MIRROR" | null
+  >(null);
+  const [twoFactorPromptDismissed, setTwoFactorPromptDismissed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -245,19 +245,13 @@ export function Dashboard() {
       setError(null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        try {
-          const demo = await api.requestDemoSession();
-          if (demo?.state) {
-            setState(demo.state);
-            setError(null);
-            return;
-          }
-        } catch {
-          // If auto-recovery fails, clear session
-        }
         setAuthSession(null);
         setStoredSessionToken(null);
-        localStorage.removeItem("caterlog_auth");
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("caterlog_auth");
+        }
+        setState(null);
+        return;
       }
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -265,8 +259,48 @@ export function Dashboard() {
     }
   }, []);
 
+  // Strict production session check on mount (`GET /api/v1/auth/me`)
   useEffect(() => {
-    void loadState();
+    let active = true;
+    void (async () => {
+      try {
+        const me = await api.getCurrentSessionMe();
+        if (!active) return;
+        if (me.authenticated && me.vendor) {
+          const nextAuth = {
+            email: me.user.email,
+            businessName: me.vendor.businessName,
+            role: me.vendor.role,
+          };
+          setAuthSession(nextAuth);
+          setActiveWorkspace(me.vendor.role);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("caterlog_auth", JSON.stringify(nextAuth));
+          }
+          await loadState();
+        } else {
+          setAuthSession(null);
+          setStoredSessionToken(null);
+          if (typeof window !== "undefined") {
+            localStorage.removeItem("caterlog_auth");
+          }
+          setLoading(false);
+        }
+      } catch {
+        if (!active) return;
+        setAuthSession(null);
+        setStoredSessionToken(null);
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("caterlog_auth");
+        }
+        setLoading(false);
+      } finally {
+        if (active) setAuthVerifying(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [loadState]);
 
   // Check URL for 1-tap WhatsApp Magic Link Token (?token=...)
@@ -380,6 +414,19 @@ export function Dashboard() {
     };
   }, [state?.vendor?.id, loadState]);
 
+  if (authVerifying) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4">
+        <div className="w-12 h-12 rounded-2xl bg-[#0d5c3a] text-white flex items-center justify-center font-black text-xl shadow-lg">
+          C
+        </div>
+        <div className="text-sm font-bold text-gray-900 mt-4">
+          Verifying your session...
+        </div>
+      </div>
+    );
+  }
+
   if (!authSession) {
     return (
       <AuthView
@@ -389,18 +436,32 @@ export function Dashboard() {
           if (typeof window !== "undefined") {
             localStorage.setItem("caterlog_auth", JSON.stringify(user));
           }
-          if (user.role) {
-            const roleMap: Record<string, PlatformRole> = {
-              reseller: "reseller",
-              starter: "starter",
-              growth: "growth",
-              pro: "pro",
-              vendor: "growth",
-              supplier: "growth",
-            };
-            const target = roleMap[user.role] || "growth";
-            setActiveWorkspace(target);
+          const roleMap: Record<string, PlatformRole> = {
+            reseller: "reseller",
+            starter: "starter",
+            growth: "growth",
+            pro: "pro",
+            vendor: "growth",
+            supplier: "pro",
+          };
+          const targetRole = roleMap[user.role] || "growth";
+          setActiveWorkspace(targetRole);
+
+          // Role-based smart onboarding landing for newly registered accounts
+          if (user.isNewUser) {
+            if (targetRole === "reseller") {
+              setNetworkInitialTab("find-suppliers");
+              setCurrentView("network");
+            } else if (targetRole === "pro") {
+              setMarketBoostInitialTab("setup");
+              setCurrentView("market-boost");
+            } else {
+              setCurrentView("products");
+            }
+          } else {
+            setCurrentView("overview");
           }
+          setLoading(true);
           void loadState();
         }}
       />
@@ -436,6 +497,7 @@ export function Dashboard() {
     customFields?: Record<string, string>;
   }) => {
     try {
+      const wasFirstProduct = (state?.products?.length ?? 0) === 0;
       const next = await api.addProduct({
         skuCode: input.skuCode || undefined,
         name: input.name,
@@ -448,6 +510,13 @@ export function Dashboard() {
         customFields: input.customFields,
       });
       setState(next);
+      if (
+        wasFirstProduct &&
+        !twoFactorPromptDismissed &&
+        !next.vendor.totpEnabled
+      ) {
+        setTwoFactorPrompt("FIRST_PRODUCT");
+      }
       return true;
     } catch (err) {
       alert(err instanceof Error ? err.message : String(err));
@@ -645,11 +714,21 @@ export function Dashboard() {
     supplierIdOrSlug: string,
     productSkus?: string[],
   ) => {
+    const wasFirstMirror = (state?.resellerMirrors?.length ?? 0) === 0;
     const res = await api.mirrorSupplierCatalog({
       supplierIdOrSlug,
       productSkus,
     });
-    if (res.state) setState(res.state);
+    if (res.state) {
+      setState(res.state);
+      if (
+        wasFirstMirror &&
+        !twoFactorPromptDismissed &&
+        !res.state.vendor.totpEnabled
+      ) {
+        setTwoFactorPrompt("FIRST_MIRROR");
+      }
+    }
   };
 
   const handleCreatePaymentLink = async (input: {
@@ -987,7 +1066,9 @@ export function Dashboard() {
             }
           }}
           onSignOut={() => {
+            void api.logoutAccount();
             setAuthSession(null);
+            setState(null);
             setStoredSessionToken(null);
             if (typeof window !== "undefined") {
               localStorage.removeItem("caterlog_auth");
@@ -1164,6 +1245,7 @@ export function Dashboard() {
 
           {currentView === "network" && (
             <NetworkView
+              initialTab={networkInitialTab}
               workspaceRole={activeWorkspace}
               suppliers={state.suppliers}
               resellerMirrors={state.resellerMirrors}
@@ -1218,6 +1300,7 @@ export function Dashboard() {
 
           {currentView === "market-boost" && (
             <MarketBoostView
+              initialTab={marketBoostInitialTab}
               vendorName={state.vendor.businessName}
               listing={state.marketBoostListing}
               products={state.products}
@@ -1406,6 +1489,18 @@ export function Dashboard() {
         onNavigate={(view) => setCurrentView(view)}
         onOpenSimulator={() => setSimulatorOpen(true)}
         initialChapter={tourInitialChapter}
+      />
+
+      {/* Post-First-Product / Post-First-Mirror 2-Step Verification Prompt */}
+      <TwoFactorSetupModal
+        isOpen={Boolean(twoFactorPrompt)}
+        triggerReason={twoFactorPrompt || "FIRST_PRODUCT"}
+        vendor={state.vendor}
+        onClose={() => {
+          setTwoFactorPrompt(null);
+          setTwoFactorPromptDismissed(true);
+        }}
+        onStateChange={setState}
       />
     </div>
   );

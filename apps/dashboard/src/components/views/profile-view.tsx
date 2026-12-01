@@ -103,14 +103,14 @@ export function ProfileView({
 
   const activeTier: TrustTierInfo = trustTier ||
     vendor.trustTier || {
-      currentTier: 1,
-      tierName: "Level 1: Dispatch Payouts",
-      settlementSpeed: "50% at Courier Pickup, 50% at Delivery",
-      dailyPayoutLimitNaira: 2000000,
-      completedCleanOrders: 14,
-      requiredOrdersForNextTier: 20,
-      isKycVerified: true,
-      isCacVerified: false,
+      currentTier: 0,
+      tierName: "Level 0: Delivery Escrow",
+      settlementSpeed: "Released upon confirmed delivery",
+      dailyPayoutLimitNaira: 500000,
+      completedCleanOrders: 0,
+      requiredOrdersForNextTier: 10,
+      isKycVerified: vendor.verificationStatus === "VERIFIED",
+      isCacVerified: Boolean(vendor.cacNumber),
       disputeRatePercent: 0.0,
       canFastTrackLevel2: true,
     };

@@ -58,7 +58,7 @@ async function main() {
       policyVersion: "v1.0",
       granted: true,
       channel: "WHATSAPP",
-      ipOrPhoneRef: vendor.whatsappPhone,
+      ipOrPhoneRef: vendor.whatsappPhone ?? "+2348091234567",
     },
   });
 
@@ -370,7 +370,7 @@ async function main() {
           chatSessionId: chatSession.id,
           channel: "BUYER_SHOP_WA",
           sender: "CATERLOG_BOT",
-          fromPhone: vendor.whatsappPhone,
+          fromPhone: vendor.whatsappPhone ?? "+2348091234567",
           text: "✅ Yes! Zara Block Heel (Gold) is in stock (₦25,000). Reserved 1 unit under ORD-882 with dedicated Moniepoint account 8092341102.",
         },
       ],

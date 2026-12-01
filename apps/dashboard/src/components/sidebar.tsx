@@ -370,77 +370,27 @@ export function Sidebar({
             </button>
           </div>
 
-          {/* 4-Role Interactive Switcher Pills */}
-          <div
-            className="pt-2 border-t border-gray-200/80"
-            data-tour="sidebar-role-pills"
-          >
-            <div className="text-[10px] uppercase font-bold text-gray-400 mb-1.5 flex items-center justify-between">
-              <span>Platform Role</span>
-              <span className="font-normal text-[9px] text-gray-400">
-                1-tap switch
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1 text-[11px]">
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectRole
-                    ? onSelectRole("reseller")
-                    : onToggleWorkspace?.()
-                }
-                className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all cursor-pointer ${
-                  activeWorkspace === "reseller"
-                    ? "bg-blue-600 text-white shadow-2xs"
-                    : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
-                }`}
-                title="Reseller / Dropshipper ($5/mo)"
-              >
-                Reseller ($5)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectRole ? onSelectRole("starter") : onToggleWorkspace?.()
-                }
-                className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all cursor-pointer ${
-                  activeWorkspace === "starter"
-                    ? "bg-amber-600 text-white shadow-2xs"
-                    : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
-                }`}
-                title="Starter Vendor ($10/mo)"
-              >
-                Starter ($10)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectRole ? onSelectRole("growth") : onToggleWorkspace?.()
-                }
-                className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all cursor-pointer ${
-                  activeWorkspace === "growth"
-                    ? "bg-emerald-700 text-white shadow-2xs"
-                    : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
-                }`}
-                title="Growth Vendor ($15/mo)"
-              >
-                Growth ($15)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectRole ? onSelectRole("pro") : onToggleWorkspace?.()
-                }
-                className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all cursor-pointer ${
-                  activeWorkspace === "pro"
-                    ? "bg-purple-700 text-white shadow-2xs"
-                    : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
-                }`}
-                title="Pro Concierge Vendor ($20/mo)"
-              >
-                Pro ($20)
-              </button>
-            </div>
+          {/* Account Plan Badge (Production — Upgrades via Plans & Billing) */}
+          <div className="pt-2 border-t border-gray-200/80 flex items-center justify-between text-[11px]">
+            <span className="text-[10px] uppercase font-bold text-gray-400">
+              Account Role
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectView("subscriptions");
+                if (onCloseMobile) onCloseMobile();
+              }}
+              className="font-bold text-emerald-700 hover:underline cursor-pointer"
+            >
+              {activeWorkspace === "reseller"
+                ? "Dropshipper"
+                : activeWorkspace === "starter"
+                  ? "Starter Vendor"
+                  : activeWorkspace === "pro"
+                    ? "Wholesale Supplier"
+                    : "Retail Vendor"}
+            </button>
           </div>
         </div>
 

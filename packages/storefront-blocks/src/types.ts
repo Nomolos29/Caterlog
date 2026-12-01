@@ -119,6 +119,7 @@ export interface StorefrontVendorSummary {
   baseCity?: string;
   reservationTtlMinutes: number;
   subscriptionPlanId?: string;
+  vacationModeEnabled?: boolean;
 }
 
 export interface PublicStorefrontPayload {

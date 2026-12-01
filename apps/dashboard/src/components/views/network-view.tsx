@@ -396,10 +396,23 @@ export function NetworkView({
   const showResellersTab = isPro || isGrowth;
   const showSuppliersTabs = !isPro; // Starter, Growth, and Reseller have Suppliers
 
-  // Default tab based on role
+  // Default tab based on role (Dropshippers default to Find Suppliers when they have no mirrors yet)
   const [activeTab, setActiveTab] = useState<
     "my-suppliers" | "find-suppliers" | "supplier-catalog" | "my-resellers"
-  >(initialTab || (isPro ? "my-resellers" : "my-suppliers"));
+  >(
+    initialTab ||
+      (isPro
+        ? "my-resellers"
+        : isReseller && resellerMirrors.length === 0
+          ? "find-suppliers"
+          : "my-suppliers")
+  );
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   useEffect(() => {
     if (isPro && activeTab !== "my-resellers") {
@@ -758,7 +771,7 @@ export function NetworkView({
                 : "border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300"
             }`}
           >
-            My Resellers ({isVendor ? "8 Active" : "Network"})
+            My Resellers ({resellerMirrors.length})
           </button>
         )}
 

@@ -82,9 +82,30 @@ export function MarketBoostView({
       "Everyday drinkware, kitchen essentials and storage for independent shops. Live inventory, clear wholesale costs and supplier-managed fulfillment."
   );
   const [moq, setMoq] = useState(listing?.moq || "1 unit");
+  const autoWholesaleMinNaira = useMemo(() => {
+    const prices = products
+      .map((p) => {
+        const ws = p.customFields?.wholesalePriceNaira
+          ? Number(p.customFields.wholesalePriceNaira)
+          : 0;
+        return ws > 0 ? ws : p.basePriceNaira || 0;
+      })
+      .filter((v) => v > 0);
+    return prices.length > 0 ? Math.min(...prices) : 0;
+  }, [products]);
+
   const [startingPrice, setStartingPrice] = useState(
-    listing?.startingPriceFormatted || "₦3,000"
+    listing?.startingPriceFormatted ||
+      (autoWholesaleMinNaira > 0
+        ? `₦${autoWholesaleMinNaira.toLocaleString()}`
+        : "₦0")
   );
+
+  useEffect(() => {
+    if (!listing?.startingPriceFormatted && autoWholesaleMinNaira > 0) {
+      setStartingPrice(`₦${autoWholesaleMinNaira.toLocaleString()}`);
+    }
+  }, [autoWholesaleMinNaira, listing?.startingPriceFormatted]);
   const [fulfillment, setFulfillment] = useState(
     listing?.fulfillmentMethod || "Pickup or merchant-arranged delivery"
   );

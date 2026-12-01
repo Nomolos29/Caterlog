@@ -55,12 +55,33 @@ enum DiscountType {
 // 1. VENDOR & COMPLIANCE
 // ---------------------------------------------------------
 
+model AccountUser {
+  id                  String              @id @default(uuid()) @db.Uuid
+  email               String              @unique
+  passwordHash        String
+  fullName            String
+  phone               String?
+  primaryVendorId     String?             @db.Uuid
+  failedLoginAttempts Int                 @default(0)
+  lockedUntil         DateTime?
+  emailVerifiedAt     DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  primaryVendor       Vendor?             @relation("UserPrimaryVendor", fields: [primaryVendorId], references: [id], onDelete: SetNull)
+  authSessions        VendorAuthSession[]
+
+  @@index([email])
+  @@index([primaryVendorId])
+}
+
 model Vendor {
   id                     String             @id @default(uuid()) @db.Uuid
   slug                   String             @unique
   businessName           String
-  role                   String             @default("reseller") // "reseller" | "supplier"
-  whatsappPhone          String             @unique
+  role                   String             @default("reseller") // "reseller" | "starter" | "growth" | "pro"
+  whatsappPhone          String?            @unique
   whatsappPhoneId        String?            @unique
   wabaId                 String?
   metaCatalogId          String?
@@ -93,6 +114,7 @@ model Vendor {
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 
+  owners                 AccountUser[]      @relation("UserPrimaryVendor")
   consents               VendorConsent[]
   products               Product[]
   shippingZones          ShippingZone[]
@@ -501,17 +523,23 @@ model OtpVerification {
 model VendorAuthSession {
   id          String    @id @default(uuid()) @db.Uuid
   vendorId    String    @db.Uuid
-  token       String    @unique
+  userId      String?   @db.Uuid
+  token       String    @unique // Stores SHA-256 hash of raw bearer/cookie token
   email       String?
   phone       String?
+  role        String?
   userAgent   String?
+  ipAddress   String?
   expiresAt   DateTime
   usedAt      DateTime?
+  revokedAt   DateTime?
   createdAt   DateTime  @default(now())
 
-  vendor      Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vendor      Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  user        AccountUser? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([vendorId, expiresAt])
+  @@index([userId, expiresAt])
 }
 
 // ---------------------------------------------------------

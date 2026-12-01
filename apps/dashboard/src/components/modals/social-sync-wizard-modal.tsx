@@ -180,6 +180,10 @@ export function SocialSyncWizardModal({
 
   const handleCommitSyncToDatabase = async () => {
     setErrorMsg(null);
+    if (!handleOrPhone.trim()) {
+      setErrorMsg(`Please enter your ${meta.inputLabel.toLowerCase()} before syncing.`);
+      return;
+    }
     setSyncing(true);
     try {
       const res = await api.syncSocialAccount({
@@ -201,7 +205,25 @@ export function SocialSyncWizardModal({
       });
       setActivePopup("POPUP_SYNC_CELEBRATION");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to sync social business account.");
+      const raw = err instanceof Error ? err.message : "";
+      if (/401|auth|session|sign in/i.test(raw)) {
+        setErrorMsg(
+          "Your session could not be verified. Please refresh or sign in again, then retry connecting your social account."
+        );
+      } else if (/unique|already|conflict|409/i.test(raw)) {
+        setErrorMsg(
+          `That ${meta.shortName} number or handle is already linked to another Caterlog store. Use a different business account or disconnect it from the other store first.`
+        );
+      } else if (/network|fetch|timeout|failed to fetch/i.test(raw)) {
+        setErrorMsg(
+          "Could not reach the Caterlog server. Check your internet connection and tap Retry, or skip for now and connect later in Settings."
+        );
+      } else {
+        setErrorMsg(
+          raw ||
+            `Could not link ${meta.shortName} right now. You can retry or skip for now — your storefront works without social linking.`
+        );
+      }
     } finally {
       setSyncing(false);
     }
@@ -517,13 +539,35 @@ export function SocialSyncWizardModal({
             ))}
           </div>
 
+          {errorMsg && (
+            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 space-y-2">
+              <div className="flex items-start gap-2">
+                <span className="shrink-0 mt-0.5">⚠️</span>
+                <div className="text-[11px] font-medium leading-relaxed">{errorMsg}</div>
+              </div>
+              <div className="flex items-center justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                >
+                  Skip for now
+                </button>
+              </div>
+            </div>
+          )}
+
           <button
             type="button"
             disabled={syncing}
             onClick={handleCommitSyncToDatabase}
             className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-lg shadow-emerald-600/25 transition-all active:scale-98 cursor-pointer disabled:opacity-50"
           >
-            {syncing ? "Syncing with PostgreSQL..." : `Finish & Sync ${meta.shortName} →`}
+            {syncing
+              ? "Syncing with PostgreSQL..."
+              : errorMsg
+                ? `Retry Syncing ${meta.shortName} →`
+                : `Finish & Sync ${meta.shortName} →`}
           </button>
         </div>
       </div>

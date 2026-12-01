@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import type { ReactNode } from "react";
 import "./globals.css";
 
@@ -58,11 +59,11 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: EXTENSION_ERROR_GUARD }} />
-      </head>
+    <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen antialiased" suppressHydrationWarning>
+        <Script id="extension-error-guard" strategy="beforeInteractive">
+          {EXTENSION_ERROR_GUARD}
+        </Script>
         {children}
       </body>
     </html>

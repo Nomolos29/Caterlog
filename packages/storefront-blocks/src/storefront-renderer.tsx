@@ -73,6 +73,34 @@ export function StorefrontRenderer({
   const cardRadius = resolveRadiusClass(config.theme.borderRadius, "card");
   const isVerified = vendor.verificationStatus === "VERIFIED";
 
+  // Enforce Storefront Maintenance / Vacation Mode on live customer-facing storefronts
+  if (vendor.vacationModeEnabled && !isStudioMode) {
+    return (
+      <div
+        className="min-h-screen w-full flex items-center justify-center p-6"
+        style={{ backgroundColor: palette.pageBg, color: palette.textPrimary }}
+      >
+        <div
+          className={`max-w-md w-full p-8 text-center space-y-4 border shadow-lg ${cardRadius}`}
+          style={{ backgroundColor: palette.cardSurfaceBg, borderColor: palette.borderSubtle }}
+        >
+          <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center text-3xl mx-auto">
+            🛠️
+          </div>
+          <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+            Maintenance Mode
+          </span>
+          <h1 className="text-xl font-extrabold tracking-tight">
+            {vendor.businessName} is temporarily paused
+          </h1>
+          <p className="text-xs leading-relaxed opacity-80">
+            We&apos;re updating our catalog and inventory right now. Please check back shortly — checkout and browsing will reopen automatically once maintenance is complete.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const defaultPage: StorefrontActivePage =
     initialPage ?? (config.mode === "FULL_WEBSITE" ? "home" : "shop");
 

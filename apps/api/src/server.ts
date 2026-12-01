@@ -8,6 +8,22 @@ import type { StaffPermissionKey, VendorSession } from "./runtime-types.ts";
 import { createEngineFromEnv } from "./bootstrap.ts";
 import { renderDynamicProductOgSvg } from "./og-card.ts";
 import { mediaStore } from "./media/media-store.ts";
+import { createDefaultSocialPluginRegistry } from "@caterlog/integrations";
+import {
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  checkAuthRateLimit,
+  confirmPasswordReset,
+  listPublishedNetworkSuppliers,
+  loginUserWithPassword,
+  propagateSupplierProductUpdateToResellers,
+  registerUserWithVendor,
+  requestPasswordResetCode,
+  resolveAuthenticatedSession,
+  revokeAuthSession,
+  syncMirroredOrderStockWithSupplier,
+  TenantEnginePool,
+} from "./auth/production-auth.ts";
 import {
   checkNeonAuthStatus,
   checkNeonPostgresPool,
@@ -221,13 +237,14 @@ function resolveRouteRbacPermission(
   return null;
 }
 
-export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
+export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine()) {
   const sseClients = new Set<http.ServerResponse>();
+  const tenantPool = new TenantEnginePool(process.env);
 
   // Broadcast live state updates over Server-Sent Events (SSE) to connected Web Dashboards
-  engine.eventBus.on("*", () => {
+  defaultEngine.eventBus.on("*", () => {
     const payload = `data: ${JSON.stringify(
-      engine.serializeState(),
+      defaultEngine.serializeState(),
       (_k, v) => (typeof v === "bigint" ? v.toString() : v)
     )}\n\n`;
     for (const res of sseClients) {
@@ -247,8 +264,59 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
 
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     const path = url.pathname;
+    let engine = defaultEngine;
+    const isSecureRequest =
+      req.headers["x-forwarded-proto"] === "https" ||
+      process.env.NODE_ENV === "production";
+    const clientIp =
+      (Array.isArray(req.headers["x-forwarded-for"])
+        ? req.headers["x-forwarded-for"][0]
+        : req.headers["x-forwarded-for"]?.split(",")[0]?.trim()) ||
+      req.socket.remoteAddress ||
+      "unknown";
 
     try {
+      // Multi-Tenant Per-Request Resolution (Production 100k-User Isolation)
+      const isDatabaseMode = defaultEngine.getDataMode() === "database";
+      const isPublicRoute =
+        path === "/" ||
+        path === "/dashboard" ||
+        path === "/health" ||
+        path.startsWith("/api/v1/auth/") ||
+        path.startsWith("/api/v1/public/") ||
+        path.startsWith("/api/v1/webhooks/") ||
+        path.startsWith("/api/v1/media/") ||
+        path.startsWith("/api/v1/integrations/status") ||
+        path.startsWith("/api/v1/neon/");
+
+      // Resolve tenant by authenticated Bearer/Cookie session in PostgreSQL
+      const requestToken = getSessionToken(req);
+      let authenticatedTenant: Awaited<ReturnType<typeof resolveAuthenticatedSession>> = null;
+      if (isDatabaseMode && requestToken) {
+        authenticatedTenant = await resolveAuthenticatedSession(requestToken);
+        if (authenticatedTenant) {
+          const tenantEngine = await tenantPool.getOrLoadBySlug(
+            authenticatedTenant.vendorSlug,
+            path === "/api/v1/vendor/state"
+          );
+          if (tenantEngine) {
+            engine = tenantEngine;
+          }
+        }
+      }
+
+      // Strict Session Gate: block unauthenticated access to protected vendor routes in database mode
+      if (isDatabaseMode && !isPublicRoute && !authenticatedTenant) {
+        const legacySession = requestToken
+          ? defaultEngine.authenticateVendorSession(requestToken)
+          : null;
+        if (!legacySession) {
+          throw new HttpError(
+            401,
+            "Authentication required. Please sign in to access your store."
+          );
+        }
+      }
       // 0. Redirect the API root to the Next.js Vendor Dashboard
       if (req.method === "GET" && (path === "/" || path === "/dashboard")) {
         const dashboardUrl = process.env.DASHBOARD_URL ?? "http://localhost:3000";
@@ -278,7 +346,15 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
         });
       }
 
-      // 1b. Integration Modes & Credential Readiness (redacted)
+      // 1b. Integration Modes & Social Plugin Registry Status (redacted)
+      if (req.method === "GET" && path === "/api/v1/social-plugins/status") {
+        const registry = createDefaultSocialPluginRegistry(engine.whatsapp, process.env);
+        return sendJson(res, 200, {
+          enabled: registry.isEnabled(),
+          plugins: registry.listStatuses(),
+        });
+      }
+
       if (req.method === "GET" && path === "/api/v1/integrations/status") {
         return sendJson(res, 200, {
           integrations: engine.getIntegrationStatus(),
@@ -447,7 +523,191 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
         });
       }
 
-      // 1c-login. Secure Email+Password or 6-Digit Passkey Login (`POST /api/v1/auth/login`)
+      // 1c-register. Production Multi-Tenant Account & Store Registration (`POST /api/v1/auth/register`)
+      if (req.method === "POST" && path === "/api/v1/auth/register") {
+        const rl = checkAuthRateLimit(`register:${clientIp}`, 12, 15 * 60 * 1000);
+        if (!rl.allowed) {
+          throw new HttpError(
+            429,
+            `Too many registration attempts. Please try again in ${rl.retryAfterSec} seconds.`
+          );
+        }
+        const rawBody = await readRawBody(req);
+        const body = (rawBody ? JSON.parse(rawBody) : {}) as {
+          email?: string;
+          password?: string;
+          fullName?: string;
+          businessName?: string;
+          slug?: string;
+          role?: string;
+          baseState?: string;
+          baseCity?: string;
+          phone?: string;
+        };
+
+        try {
+          const registered = await registerUserWithVendor({
+            email: body.email || "",
+            password: body.password || "",
+            fullName: body.fullName,
+            businessName: body.businessName || "",
+            slug: body.slug,
+            role: body.role,
+            baseState: body.baseState,
+            baseCity: body.baseCity,
+            phone: body.phone,
+            userAgent: req.headers["user-agent"],
+            ipAddress: clientIp,
+          });
+
+          const tenantEngine =
+            (await tenantPool.getOrLoadBySlug(registered.context.vendorSlug, true)) ||
+            engine;
+
+          res.setHeader(
+            "Set-Cookie",
+            buildSessionCookieHeader(registered.sessionToken, isSecureRequest)
+          );
+
+          return sendJson(res, 201, {
+            authenticated: true,
+            token: registered.sessionToken,
+            sessionToken: registered.sessionToken,
+            user: {
+              id: registered.context.userId,
+              email: registered.context.email,
+              fullName: registered.context.fullName,
+            },
+            vendor: {
+              id: registered.context.vendorId,
+              slug: registered.context.vendorSlug,
+              businessName: registered.context.businessName,
+              role: registered.context.role,
+            },
+            onboardingLanding: registered.onboardingLanding,
+            state: tenantEngine.serializeState(),
+          });
+        } catch (err) {
+          const status = (err as { status?: number })?.status || 400;
+          throw new HttpError(
+            status,
+            err instanceof Error ? err.message : "Registration failed."
+          );
+        }
+      }
+
+      // 1c-me. Strict Session Identity Check (`GET /api/v1/auth/me`)
+      if (req.method === "GET" && path === "/api/v1/auth/me") {
+        if (isDatabaseMode) {
+          if (!authenticatedTenant) {
+            throw new HttpError(401, "Not authenticated.");
+          }
+          return sendJson(res, 200, {
+            authenticated: true,
+            user: {
+              id: authenticatedTenant.userId,
+              email: authenticatedTenant.email,
+              fullName: authenticatedTenant.fullName,
+            },
+            vendor: {
+              id: authenticatedTenant.vendorId,
+              slug: authenticatedTenant.vendorSlug,
+              businessName: authenticatedTenant.businessName,
+              role: authenticatedTenant.role,
+            },
+            expiresAt: authenticatedTenant.expiresAt,
+          });
+        }
+        const session = requestToken ? engine.authenticateVendorSession(requestToken) : null;
+        if (!session) {
+          throw new HttpError(401, "Not authenticated.");
+        }
+        return sendJson(res, 200, {
+          authenticated: true,
+          user: { id: engine.vendor.id, email: session.email, fullName: engine.vendor.businessName },
+          vendor: {
+            id: engine.vendor.id,
+            slug: engine.vendor.slug,
+            businessName: engine.vendor.businessName,
+            role: engine.vendor.role ?? "growth",
+          },
+          expiresAt: session.expiresAt,
+        });
+      }
+
+      // 1c-logout. Revoke Session in PostgreSQL & Clear Cookie (`POST /api/v1/auth/logout`)
+      if (req.method === "POST" && path === "/api/v1/auth/logout") {
+        if (requestToken && isDatabaseMode) {
+          await revokeAuthSession(requestToken);
+        }
+        res.setHeader("Set-Cookie", buildClearSessionCookieHeader(isSecureRequest));
+        return sendJson(res, 200, { ok: true, authenticated: false });
+      }
+
+      // 1c-forgot. Request 6-Digit Password Reset Code (`POST /api/v1/auth/forgot-password`)
+      if (req.method === "POST" && path === "/api/v1/auth/forgot-password") {
+        const rawBody = await readRawBody(req);
+        const body = (rawBody ? JSON.parse(rawBody) : {}) as { email?: string };
+        const rl = checkAuthRateLimit(
+          `forgot:${clientIp}:${(body.email || "").trim().toLowerCase()}`,
+          8,
+          15 * 60 * 1000
+        );
+        if (!rl.allowed) {
+          throw new HttpError(
+            429,
+            `Too many reset requests. Please try again in ${rl.retryAfterSec} seconds.`
+          );
+        }
+        try {
+          const result = await requestPasswordResetCode(body.email || "");
+          return sendJson(res, 200, result);
+        } catch (err) {
+          const status = (err as { status?: number })?.status || 400;
+          throw new HttpError(
+            status,
+            err instanceof Error ? err.message : "Could not process password reset request."
+          );
+        }
+      }
+
+      // 1c-reset. Confirm 6-Digit Code & Reset Password (`POST /api/v1/auth/reset-password`)
+      if (req.method === "POST" && path === "/api/v1/auth/reset-password") {
+        const rawBody = await readRawBody(req);
+        const body = (rawBody ? JSON.parse(rawBody) : {}) as {
+          email?: string;
+          code?: string;
+          newPassword?: string;
+        };
+        const rl = checkAuthRateLimit(
+          `reset:${clientIp}:${(body.email || "").trim().toLowerCase()}`,
+          10,
+          15 * 60 * 1000
+        );
+        if (!rl.allowed) {
+          throw new HttpError(
+            429,
+            `Too many reset attempts. Please wait ${rl.retryAfterSec} seconds.`
+          );
+        }
+        try {
+          const result = await confirmPasswordReset({
+            email: body.email || "",
+            code: body.code || "",
+            newPassword: body.newPassword || "",
+          });
+          res.setHeader("Set-Cookie", buildClearSessionCookieHeader(isSecureRequest));
+          return sendJson(res, 200, result);
+        } catch (err) {
+          const status = (err as { status?: number })?.status || 400;
+          throw new HttpError(
+            status,
+            err instanceof Error ? err.message : "Could not reset password."
+          );
+        }
+      }
+
+      // 1c-login. Secure Email+Password Login (`POST /api/v1/auth/login`)
       if (req.method === "POST" && path === "/api/v1/auth/login") {
         const rawBody = await readRawBody(req);
         const body = (rawBody ? JSON.parse(rawBody) : {}) as {
@@ -456,20 +716,74 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
           password?: string;
           passkeyPin?: string;
         };
+
+        const rlKey = `login:${clientIp}:${(body.email || body.phone || "").trim().toLowerCase()}`;
+        const rl = checkAuthRateLimit(rlKey, 15, 15 * 60 * 1000);
+        if (!rl.allowed) {
+          throw new HttpError(
+            429,
+            `Too many login attempts. Please wait ${rl.retryAfterSec} seconds.`
+          );
+        }
+
+        if (isDatabaseMode && body.email && body.password) {
+          try {
+            const loggedIn = await loginUserWithPassword({
+              email: body.email,
+              password: body.password,
+              userAgent: req.headers["user-agent"],
+              ipAddress: clientIp,
+            });
+            const tenantEngine =
+              (await tenantPool.getOrLoadBySlug(loggedIn.context.vendorSlug, true)) ||
+              engine;
+
+            res.setHeader(
+              "Set-Cookie",
+              buildSessionCookieHeader(loggedIn.sessionToken, isSecureRequest)
+            );
+
+            return sendJson(res, 200, {
+              authenticated: true,
+              token: loggedIn.sessionToken,
+              sessionToken: loggedIn.sessionToken,
+              user: {
+                id: loggedIn.context.userId,
+                email: loggedIn.context.email,
+                fullName: loggedIn.context.fullName,
+              },
+              vendor: {
+                id: loggedIn.context.vendorId,
+                slug: loggedIn.context.vendorSlug,
+                businessName: loggedIn.context.businessName,
+                email: loggedIn.context.email,
+                role: loggedIn.context.role,
+              },
+              state: tenantEngine.serializeState(),
+            });
+          } catch (err) {
+            const status = (err as { status?: number })?.status || 401;
+            throw new HttpError(
+              status,
+              err instanceof Error ? err.message : "Invalid email or password."
+            );
+          }
+        }
+
         const result = await engine.verifyEmailOrPasskeyLogin(body);
         await engine.flushPersistence();
 
         const sessionResult = engine.createVendorSession({
           phone: result.vendor.whatsappPhone,
           email: body.email?.trim() || result.vendor.email || `${result.vendor.slug}@caterlog.store`,
-          ipAddress: req.socket.remoteAddress,
+          ipAddress: clientIp,
           userAgent: req.headers["user-agent"],
         });
         const token = sessionResult.token;
 
         res.setHeader(
           "Set-Cookie",
-          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`
+          buildSessionCookieHeader(token, isSecureRequest)
         );
 
         return sendJson(res, 200, {
@@ -680,6 +994,9 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
 
       // 1c1-b. Demo Session Activation for Local Testing (`POST /api/v1/auth/demo-session`)
       if (req.method === "POST" && path === "/api/v1/auth/demo-session") {
+        if (process.env.NODE_ENV === "production") {
+          throw new HttpError(403, "Demo sessions are disabled in production.");
+        }
         const sessionResult = engine.createVendorSession({
           phone: engine.vendor.whatsappPhone,
           email: "owner@niastores.example",
@@ -752,7 +1069,9 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
 
       // 1c1-c. Transaction PIN Setup (`POST /api/v1/auth/pin/setup`)
       if (req.method === "POST" && path === "/api/v1/auth/pin/setup") {
-        requireVendorSession(engine, req);
+        if (!authenticatedTenant) {
+          requireVendorSession(engine, req);
+        }
         const rawBody = await readRawBody(req);
         const body = (rawBody ? JSON.parse(rawBody) : {}) as {
           pin: string;
@@ -772,7 +1091,9 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
 
       // 1c1-d. Transaction PIN Verification (`POST /api/v1/auth/pin/verify`)
       if (req.method === "POST" && path === "/api/v1/auth/pin/verify") {
-        requireVendorSession(engine, req);
+        if (!authenticatedTenant) {
+          requireVendorSession(engine, req);
+        }
         const rawBody = await readRawBody(req);
         const body = (rawBody ? JSON.parse(rawBody) : {}) as { pin: string };
         if (!body.pin) {
@@ -1332,13 +1653,16 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
 
       // -----------------------------------------------------------------------
       // AUTHENTICATION & RBAC GUARD: All /api/v1/vendor/* endpoints require an active session
+      // (either PostgreSQL-backed `authenticatedTenant` or legacy in-memory session)
       // and enforce role-based permissions for staff sub-accounts.
       // -----------------------------------------------------------------------
       if (path.startsWith("/api/v1/vendor/")) {
         const rbacRule = resolveRouteRbacPermission(req.method, path);
-        requireVendorSession(engine, req, rbacRule?.permission, rbacRule?.label);
-        if (rbacRule) {
-          enforceStaffPermission(engine, req, rbacRule.permission, rbacRule.label);
+        if (!authenticatedTenant) {
+          requireVendorSession(engine, req, rbacRule?.permission, rbacRule?.label);
+          if (rbacRule) {
+            enforceStaffPermission(engine, req, rbacRule.permission, rbacRule.label);
+          }
         }
       }
 
@@ -1871,12 +2195,12 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
         let primaryImageUrl = body.primaryImageUrl;
         let imagePhash: string | undefined = undefined;
         if (primaryImageUrl && primaryImageUrl.startsWith("data:")) {
-          const saved = await mediaStore.saveDataUrl(primaryImageUrl);
+          const saved = await mediaStore.saveDataUrl(primaryImageUrl).catch(() => null);
           if (saved) {
-            const apiBase = process.env.API_BASE_URL || "http://localhost:4000";
-            primaryImageUrl = `${apiBase}/api/v1/media/${encodeURIComponent(saved.mediaId)}`;
             imagePhash = saved.phash;
           }
+          // Keep data URL directly in PostgreSQL so product images render reliably across
+          // Vercel serverless cold starts and cross-origin Dashboard / Storefront deployments.
         }
 
         engine.addProduct({
@@ -1920,12 +2244,12 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
         let primaryImageUrl = body.primaryImageUrl;
         let imagePhash: string | undefined = undefined;
         if (primaryImageUrl && primaryImageUrl.startsWith("data:")) {
-          const saved = await mediaStore.saveDataUrl(primaryImageUrl);
+          const saved = await mediaStore.saveDataUrl(primaryImageUrl).catch(() => null);
           if (saved) {
-            const apiBase = process.env.API_BASE_URL || "http://localhost:4000";
-            primaryImageUrl = `${apiBase}/api/v1/media/${encodeURIComponent(saved.mediaId)}`;
             imagePhash = saved.phash;
           }
+          // Keep data URL directly in PostgreSQL so product images render reliably across
+          // Vercel serverless cold starts and cross-origin Dashboard / Storefront deployments.
         }
 
         const mappedVariants = body.variants?.map((v) => ({
@@ -1952,6 +2276,20 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
           throw new HttpError(404, `Product SKU "${sku}" not found.`);
         }
         await engine.flushPersistence();
+        if (isDatabaseMode) {
+          void propagateSupplierProductUpdateToResellers(
+            engine.vendor.id,
+            engine.vendor.slug,
+            sku,
+            {
+              name: updated.name,
+              primaryImageUrl: updated.primaryImageUrl,
+              galleryUrls: updated.customFields?.galleryUrls,
+              stockTotal: updated.stockTotal,
+            },
+            tenantPool
+          );
+        }
         return sendJson(res, 200, engine.serializeState());
       }
 
@@ -1970,6 +2308,20 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
           throw new HttpError(404, `Product SKU "${sku}" not found.`);
         }
         await engine.flushPersistence();
+        if (isDatabaseMode) {
+          void propagateSupplierProductUpdateToResellers(
+            engine.vendor.id,
+            engine.vendor.slug,
+            sku,
+            {
+              name: updated.name,
+              primaryImageUrl: updated.primaryImageUrl,
+              galleryUrls: updated.customFields?.galleryUrls,
+              stockTotal: updated.stockTotal,
+            },
+            tenantPool
+          );
+        }
         return sendJson(res, 200, engine.serializeState());
       }
 
@@ -2372,18 +2724,33 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
       if (
         req.method === "GET" &&
         (path === "/api/v1/public/storefront" ||
-          (path.startsWith("/api/v1/public/storefront/") && !path.endsWith("/checkout")))
+          (path.startsWith("/api/v1/public/storefront/") &&
+            !path.endsWith("/checkout") &&
+            !path.endsWith("/bookings")))
       ) {
+        let storefrontEngine = engine;
+        if (isDatabaseMode && path.startsWith("/api/v1/public/storefront/")) {
+          const slugParam = decodeURIComponent(
+            path.slice("/api/v1/public/storefront/".length).split("/")[0] || ""
+          ).trim();
+          if (slugParam) {
+            const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+            if (!loaded) {
+              throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+            }
+            storefrontEngine = loaded;
+          }
+        }
         if (
           url.searchParams.get("refresh") === "true" ||
           url.searchParams.get("sync") === "true"
         ) {
-          await engine.syncFromDatabase();
+          await storefrontEngine.syncFromDatabase();
         } else {
-          await engine.flushPersistence();
+          await storefrontEngine.flushPersistence();
         }
         const tierOverride = url.searchParams.get("tier") ?? undefined;
-        return sendJson(res, 200, engine.getPublicStorefrontData(tierOverride));
+        return sendJson(res, 200, storefrontEngine.getPublicStorefrontData(tierOverride));
       }
 
       // 15g-sf2. Public Storefront Instant Checkout (`POST /api/v1/public/storefront/checkout` & `POST /api/v1/public/storefront/:slug/checkout`)
@@ -2392,16 +2759,91 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
         (path === "/api/v1/public/storefront/checkout" ||
           (path.startsWith("/api/v1/public/storefront/") && path.endsWith("/checkout")))
       ) {
+        let storefrontEngine = engine;
+        if (isDatabaseMode && path.startsWith("/api/v1/public/storefront/")) {
+          const parts = path.slice("/api/v1/public/storefront/".length).split("/");
+          const slugParam = parts.length >= 2 ? decodeURIComponent(parts[0] || "").trim() : "";
+          if (slugParam) {
+            const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+            if (!loaded) {
+              throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+            }
+            storefrontEngine = loaded;
+          }
+        }
         const body = JSON.parse((await readRawBody(req)) || "{}") as Parameters<
-          typeof engine.createPublicStorefrontOrder
+          typeof storefrontEngine.createPublicStorefrontOrder
         >[0];
-        const created = await engine.createPublicStorefrontOrder(body);
-        await engine.flushPersistence();
+        const created = await storefrontEngine.createPublicStorefrontOrder(body);
+        await storefrontEngine.flushPersistence();
+        if (isDatabaseMode && Array.isArray(body.items) && body.items.length > 0) {
+          void syncMirroredOrderStockWithSupplier(
+            storefrontEngine.vendor.id,
+            body.items
+              .filter((it) => Boolean(it.productSku))
+              .map((it) => ({
+                productSku: it.productSku!,
+                quantity: Math.max(1, Number(it.quantity) || 1),
+              })),
+            tenantPool
+          );
+        }
         return sendJson(res, 201, {
           status: "created",
           orderShortCode: created.orderShortCode,
           receipt: created.receipt,
           state: created.state,
+        });
+      }
+
+      // 15g-sf2b. Public Storefront Bookable Product Request (`POST /api/v1/public/storefront/:slug/bookings`)
+      if (
+        req.method === "POST" &&
+        (path === "/api/v1/public/storefront/bookings" ||
+          (path.startsWith("/api/v1/public/storefront/") && path.endsWith("/bookings")))
+      ) {
+        let storefrontEngine = engine;
+        if (isDatabaseMode && path.startsWith("/api/v1/public/storefront/")) {
+          const parts = path.slice("/api/v1/public/storefront/".length).split("/");
+          const slugParam = parts.length >= 2 ? decodeURIComponent(parts[0] || "").trim() : "";
+          if (slugParam) {
+            const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+            if (!loaded) {
+              throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+            }
+            storefrontEngine = loaded;
+          }
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          clientName: string;
+          clientOrganization?: string;
+          clientPhone: string;
+          clientType?: "WHOLESALER" | "RESELLER_NETWORK" | "RETAIL_CHAIN" | "VIP_BUYER" | "CORPORATE";
+          productSku: string;
+          quantity: number;
+          targetDeliveryDate?: string;
+          notes?: string;
+        };
+        if (!body.clientName?.trim() || !body.clientPhone?.trim() || !body.productSku?.trim()) {
+          throw new HttpError(400, "clientName, clientPhone, and productSku are required.");
+        }
+        const created = storefrontEngine.saveWholesaleBooking({
+          clientName: body.clientName.trim(),
+          clientOrganization: body.clientOrganization?.trim(),
+          clientPhone: body.clientPhone.trim(),
+          clientType: body.clientType || "VIP_BUYER",
+          channel: "PORTAL",
+          productSku: body.productSku.trim(),
+          quantity: Math.max(1, Number(body.quantity) || 1),
+          targetDeliveryDate:
+            body.targetDeliveryDate ||
+            new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+          notes: body.notes?.trim() || "Submitted via Storefront",
+        });
+        await storefrontEngine.flushPersistence();
+        return sendJson(res, 201, {
+          status: "created",
+          booking: created,
         });
       }
 
@@ -2759,7 +3201,7 @@ export function createCaterlogApiServer(engine = new CaterlogStage1Engine()) {
     }
   });
 
-  return { server, engine };
+  return { server, engine: defaultEngine };
 }
 
 const MAX_BODY_BYTES = 25 * 1024 * 1024; // 25 MB allows high-resolution mobile camera uploads
