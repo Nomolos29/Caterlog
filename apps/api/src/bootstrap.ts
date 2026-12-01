@@ -83,12 +83,30 @@ export async function createEngineFromEnv(
         "DATA_MODE=database requires DATABASE_URL (e.g. a Neon/Supabase PostgreSQL connection string)."
       );
     }
+    const explicitVendorSlug =
+      options.vendorSlug?.trim() || env.PERSISTENCE_VENDOR_SLUG?.trim() || "";
     const { createPrismaPersistence } = await import("./persistence/prisma.ts");
-    const store = createPrismaPersistence(vendorSlug);
-    await engine.attachPersistence(store, vendorSlug);
-    console.log(
-      `[caterlog] DATA_MODE=database — hydrated vendor "${vendorSlug}" from PostgreSQL.`
-    );
+    if (explicitVendorSlug) {
+      const store = createPrismaPersistence(explicitVendorSlug);
+      const snapshot = await store.loadSnapshot(explicitVendorSlug);
+      if (snapshot) {
+        await engine.attachPersistence(store, explicitVendorSlug);
+        console.log(
+          `[caterlog] DATA_MODE=database — hydrated vendor "${explicitVendorSlug}" from PostgreSQL.`
+        );
+      } else {
+        engine.attachDatabaseStandby(store);
+        console.log(
+          `[caterlog] DATA_MODE=database — vendor "${explicitVendorSlug}" not found; started in clean multi-tenant standby mode (zero seed data).`
+        );
+      }
+    } else {
+      const store = createPrismaPersistence("__standby__");
+      engine.attachDatabaseStandby(store);
+      console.log(
+        `[caterlog] DATA_MODE=database — started in clean multi-tenant standby mode (zero seed data required).`
+      );
+    }
   } else {
     const { createMemoryPersistence } = await import("./persistence/memory.ts");
     const store = createMemoryPersistence();

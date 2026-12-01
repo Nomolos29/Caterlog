@@ -1241,7 +1241,11 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             typeof v === "bigint" ? v.toString() : v
           )}\n\n`
         );
-        sseClients.add(res);
+        // Only register in the shared single-tenant SSE broadcast pool in memory mode.
+        // In multi-tenant database mode, never broadcast one tenant's updates to another.
+        if (!isDatabaseMode) {
+          sseClients.add(res);
+        }
         const heartbeat = setInterval(() => {
           res.write(": keep-alive\n\n");
         }, 25_000);
@@ -2729,17 +2733,20 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             !path.endsWith("/bookings")))
       ) {
         let storefrontEngine = engine;
-        if (isDatabaseMode && path.startsWith("/api/v1/public/storefront/")) {
-          const slugParam = decodeURIComponent(
-            path.slice("/api/v1/public/storefront/".length).split("/")[0] || ""
-          ).trim();
-          if (slugParam) {
-            const loaded = await tenantPool.getOrLoadBySlug(slugParam);
-            if (!loaded) {
-              throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
-            }
-            storefrontEngine = loaded;
+        if (isDatabaseMode) {
+          const slugParam = path.startsWith("/api/v1/public/storefront/")
+            ? decodeURIComponent(
+                path.slice("/api/v1/public/storefront/".length).split("/")[0] || ""
+              ).trim()
+            : "";
+          if (!slugParam) {
+            throw new HttpError(404, "Storefront slug is required.");
           }
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          if (!loaded) {
+            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+          }
+          storefrontEngine = loaded;
         }
         if (
           url.searchParams.get("refresh") === "true" ||

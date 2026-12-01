@@ -1020,6 +1020,52 @@ export class CaterlogStage1Engine {
   }
 
   /**
+   * Attaches a PostgreSQL persistence store in zero-seed multi-tenant standby mode.
+   *
+   * Used when booting `DATA_MODE=database` against a fresh/empty database (or when
+   * no `PERSISTENCE_VENDOR_SLUG` is configured). Wipes all built-in Stage 1 demo/seed
+   * data from memory so no demo vendor ("amaka-shoes") can ever leak across tenants.
+   */
+  public attachDatabaseStandby(store: PersistenceStore): void {
+    this.persistence = store;
+    this.vendor = {
+      ...this.vendor,
+      id: "",
+      slug: "",
+      businessName: "",
+      whatsappPhone: "",
+      whatsappPhoneId: "",
+      instagramHandle: undefined,
+      facebookPageName: undefined,
+      cacNumber: undefined,
+      bankName: undefined,
+      bankAccountNumber: undefined,
+      bankAccountName: undefined,
+      storefrontConfig: undefined,
+    };
+    this.products = [];
+    this.shippingZones = [];
+    this.discounts = [];
+    this.orders = [];
+    this.allocatedOrderCodes.clear();
+    this.highestOrderSeq = 0;
+    this.processedTxRefs.clear();
+    this.chatMessages = [];
+    this.buyerSessions.clear();
+    this.marketBoostListing = null;
+    this.suppliers = [];
+    this.resellerMirrors = [];
+    this.paymentLinks = [];
+    this.payoutWithdrawals = [];
+    this.settlementSplitRules = [];
+    this.kycSubmissions = [];
+    this.teamMembers = [];
+    this.notifications = [];
+    this.customers = [];
+    this.commerceEvents = [];
+  }
+
+  /**
    * Re-hydrates the in-memory engine state directly from the durable database
    * snapshot (after flushing any queued writes) so the Dashboard and PostgreSQL
    * are guaranteed 100% in sync.

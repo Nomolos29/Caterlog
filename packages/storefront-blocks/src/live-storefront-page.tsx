@@ -84,81 +84,27 @@ export function LiveStorefrontPageClient({
     void loadStorefront(true);
   }, [loadStorefront]);
 
-  // Real-Time Synchronization via Server-Sent Events (SSE) + BroadcastChannel
+  // Real-Time Synchronization via Slug-Scoped BroadcastChannel + Polling
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    // 1. Server-Sent Events from the backend API (local dev only). Vercel serverless functions
-    //    cannot hold long-lived SSE connections, so deployed storefronts poll instead.
-    const host = window.location.hostname;
-    const isLocalHost = host === "localhost" || host === "127.0.0.1";
-    let source: EventSource | null = null;
-    let pollTimer: number | null = null;
-    if (isLocalHost && "EventSource" in window) {
-      source = new EventSource(`${getApiHost()}/api/v1/events`);
-      source.onopen = () => setLiveConnected(true);
-      source.onerror = () => setLiveConnected(false);
-      source.onmessage = (event) => {
-        try {
-          const snapshot = JSON.parse(event.data);
-          if (snapshot?.vendor) {
-            const v = snapshot.vendor;
-            const roleOrPlan =
-              tierOverride ||
-              snapshot.subscription?.planId ||
-              v.subscription?.planId ||
-              v.role;
-            setVendor((prev) => ({
-              id: v.id,
-              slug: v.slug,
-              businessName: v.businessName,
-              role: v.role,
-              whatsappPhone: v.whatsappPhone,
-              verificationStatus: v.verificationStatus,
-              cacNumber: v.cacNumber,
-              instagramHandle: v.instagramHandle,
-              facebookPageName: v.facebookPageName,
-              baseState: v.baseState ?? prev?.baseState ?? "Lagos",
-              baseCity: v.baseCity ?? prev?.baseCity ?? "Ikeja",
-              reservationTtlMinutes: v.reservationTtlMinutes ?? 15,
-              subscriptionPlanId: roleOrPlan,
-            }));
-            setConfig(
-              resolveVendorStorefrontConfig(
-                snapshot.storefrontConfig ?? v.storefrontConfig,
-                roleOrPlan,
-                v.businessName
-              )
-            );
-          }
-          if (Array.isArray(snapshot?.products)) {
-            setProducts(snapshot.products);
-          }
-          if (Array.isArray(snapshot?.shippingZones)) {
-            setShippingZones(snapshot.shippingZones);
-          }
-          if (Array.isArray(snapshot?.discounts)) {
-            setDiscounts(snapshot.discounts);
-          }
-          setLiveConnected(true);
-        } catch {
-          // Ignore malformed SSE frame
-        }
-      };
-    }
+    // Poll the slug-scoped public storefront endpoint (strictly tenant-isolated;
+    // never subscribes to the legacy global /api/v1/events stream).
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadStorefront(false);
+    }, 15000);
+    setLiveConnected(true);
 
-    if (!isLocalHost) {
-      pollTimer = window.setInterval(() => {
-        if (document.visibilityState === "visible") void loadStorefront(false);
-      }, 15000);
-    }
-
-    // 2. Same-Browser Instant Draft & Publish BroadcastChannel from Dashboard Studio
+    // Same-Browser Instant Draft & Publish BroadcastChannel from Dashboard Studio
     let bc: BroadcastChannel | null = null;
     if ("BroadcastChannel" in window) {
       bc = new BroadcastChannel("caterlog_realtime_sync");
       bc.onmessage = (ev) => {
-        if (ev.data?.type === "STOREFRONT_CONFIG_DRAFT" && ev.data?.config) {
+        if (
+          ev.data?.type === "STOREFRONT_CONFIG_DRAFT" &&
+          ev.data?.config &&
+          (!ev.data?.slug || ev.data.slug === slug)
+        ) {
           setConfig(ev.data.config);
         } else {
           void loadStorefront(false);
@@ -175,13 +121,12 @@ export function LiveStorefrontPageClient({
     document.addEventListener("visibilitychange", handleFocus);
 
     return () => {
-      if (source) source.close();
-      if (pollTimer !== null) window.clearInterval(pollTimer);
+      window.clearInterval(pollTimer);
       if (bc) bc.close();
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleFocus);
     };
-  }, [getApiHost, loadStorefront, tierOverride]);
+  }, [loadStorefront, slug]);
 
   if (loading) {
     return (
