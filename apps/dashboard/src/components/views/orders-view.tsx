@@ -317,7 +317,7 @@ export function OrdersView({
                 hour: "2-digit",
                 minute: "2-digit",
               })}{" "}
-              · Sold by Nia Stores
+              · Sold by {vendor?.businessName || "My Store"}
             </p>
             <div className="flex flex-wrap items-center gap-2 mt-2">
               <span
@@ -998,7 +998,7 @@ export function OrdersView({
                   {waybillData?.waybillNumber || `WB-${selectedOrder.shortCode}`} · CATERLOG WAYBILL
                 </div>
                 <div className="text-center text-[10px] text-gray-500">
-                  {waybillData?.vendorName || "Nia Stores"} · Order #{selectedOrder.shortCode}
+                  {waybillData?.vendorName || vendor?.businessName || "My Store"} · Order #{selectedOrder.shortCode}
                 </div>
                 <div className="border-t border-dashed my-2" />
                 <div>

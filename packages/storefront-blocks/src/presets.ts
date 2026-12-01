@@ -148,6 +148,7 @@ export interface StorefrontPoliciesAndPixels {
   returnPolicyText?: string;
   shippingSlaText?: string;
   pickupInstructionsText?: string;
+  termsOfSaleText?: string;
 }
 
 export interface StorefrontConfig {

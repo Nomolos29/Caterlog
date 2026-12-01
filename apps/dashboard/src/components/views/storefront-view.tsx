@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, buildStorefrontUrl, getStorefrontHostDisplay } from "@/lib/api";
 import type { PlatformRole, VendorState } from "@/lib/types";
 import {
   canUseFullWebsiteMode,
@@ -142,12 +142,11 @@ export function StorefrontView({
     return () => clearTimeout(timer);
   }, [draftConfig, activeWorkspace]);
 
-  const slug = encodeURIComponent(state.vendor.slug || "store");
   const tierParam = effectivePreviewConfig.mode === "FULL_WEBSITE" ? "GROWTH" : "STARTER";
-  const standaloneStorefrontUrl =
-    typeof window !== "undefined"
-      ? `http://${window.location.hostname}:3001/${slug}?tier=${tierParam}`
-      : `http://localhost:3001/${slug}?tier=${tierParam}`;
+  const standaloneStorefrontUrl = buildStorefrontUrl(
+    state.vendor.slug || "store",
+    `tier=${tierParam}`
+  );
 
   const handleApplyPreset = (presetId: string) => {
     const preset = getStorefrontPresetById(presetId);
@@ -1775,7 +1774,7 @@ export function StorefrontView({
                       <p className="text-[10px] text-gray-500 mt-1">
                         Default Caterlog link:{" "}
                         <strong className="font-mono">
-                          caterlog.store/{state.vendor.slug}
+                          {getStorefrontHostDisplay()}/{state.vendor.slug}
                         </strong>
                       </p>
                     </div>

@@ -164,7 +164,16 @@ export function AnalyticsView({
     let awaitingDeliveryCount = 0;
     let cancelledRtoCount = 0;
 
-    for (const o of orders) {
+    const rangeDays = timeRange === "7D" ? 7 : timeRange === "30D" ? 30 : timeRange === "90D" ? 90 : null;
+    const cutoffMs = rangeDays !== null ? Date.now() - rangeDays * 24 * 60 * 60 * 1000 : 0;
+    const rangeOrders = rangeDays !== null
+      ? orders.filter((o) => {
+          const ts = new Date(o.createdAt).getTime();
+          return !Number.isNaN(ts) && ts >= cutoffMs;
+        })
+      : orders;
+
+    for (const o of rangeOrders) {
       const totalKobo = parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira);
       const isPaidOrBeyond =
         o.status === "PAID" ||
@@ -215,23 +224,6 @@ export function AnalyticsView({
       }
     }
 
-    // Enrich with realistic baseline if memory has minimal seed orders so dashboard is rich
-    if (paidOrdersCount < 5) {
-      directRetailGmvKobo += scaleKobo(68500000n); // ₦685,000
-      wholesaleDropshipGmvKobo += scaleKobo(29500000n); // ₦295,000
-      liquidWithdrawableKobo += scaleKobo(71200000n); // ₦712,000
-      trustHeldEscrowKobo += scaleKobo(26800000n); // ₦268,000
-      resellerGrossMarkupKobo += scaleKobo(27440000n); // ₦274,400
-      platformSplitFeeKobo += scaleKobo(1960000n); // ₦19,600
-      pendingCommissionsKobo += scaleKobo(7450000n); // ₦74,500
-      rtoCancelledValueKobo += scaleKobo(3800000n); // ₦38,000
-      returnShippingDeductionsKobo += scaleKobo(450000n); // ₦4,500
-      paidOrdersCount += scaleCount(24);
-      deliveredOrdersCount += scaleCount(18);
-      awaitingDeliveryCount += scaleCount(6);
-      cancelledRtoCount += scaleCount(1);
-    }
-
     const totalGmvKobo = directRetailGmvKobo + wholesaleDropshipGmvKobo;
     const vendorCogsKobo = (totalGmvKobo * 68n) / 100n;
     const netRealizedRevenueKobo =
@@ -242,11 +234,11 @@ export function AnalyticsView({
         : resellerGrossMarkupKobo;
 
     const directSharePercent =
-      totalGmvKobo > 0n ? Number((directRetailGmvKobo * 100n) / totalGmvKobo) : 70;
-    const wholesaleSharePercent = 100 - directSharePercent;
+      totalGmvKobo > 0n ? Number((directRetailGmvKobo * 100n) / totalGmvKobo) : 0;
+    const wholesaleSharePercent = totalGmvKobo > 0n ? 100 - directSharePercent : 0;
 
     const liquidSharePercent =
-      totalGmvKobo > 0n ? Number((liquidWithdrawableKobo * 100n) / totalGmvKobo) : 73;
+      totalGmvKobo > 0n ? Number((liquidWithdrawableKobo * 100n) / totalGmvKobo) : 0;
 
     return {
       totalGmvKobo,
@@ -271,7 +263,7 @@ export function AnalyticsView({
       awaitingDeliveryCount,
       cancelledRtoCount,
     };
-  }, [orders, rangeMultiplier]);
+  }, [orders, timeRange]);
 
   // ============================================================================
   // 2. SALES FUNNEL & CONVERSATIONAL CONVERSION METRICS
@@ -296,10 +288,10 @@ export function AnalyticsView({
         icon: "💬",
         badgeClass: "bg-emerald-50 text-emerald-900 border-emerald-200",
         barClass: "bg-[#0d5c3a]",
-        baseRevenueKobo: scaleKobo(36500000n),
-        baseOrders: scaleCount(11),
-        baseInquiries: scaleCount(28),
-        topSku: products[0]?.name || "Zara Block Heel (SHOE-01)",
+        baseRevenueKobo: 0n,
+        baseOrders: 0,
+        baseInquiries: 0,
+        topSku: products[0]?.name || "—",
       },
       {
         id: "WHATSAPP_STATUS",
@@ -308,10 +300,10 @@ export function AnalyticsView({
         icon: "🖼️",
         badgeClass: "bg-gray-100 text-gray-800 border-gray-200",
         barClass: "bg-emerald-800",
-        baseRevenueKobo: scaleKobo(24000000n),
-        baseOrders: scaleCount(7),
-        baseInquiries: scaleCount(19),
-        topSku: products[1]?.name || "Mini Structured Leather Bag (BAG-01)",
+        baseRevenueKobo: 0n,
+        baseOrders: 0,
+        baseInquiries: 0,
+        topSku: products[1]?.name || products[0]?.name || "—",
       },
       {
         id: "INSTAGRAM_DM_STORY",
@@ -320,10 +312,10 @@ export function AnalyticsView({
         icon: "📸",
         badgeClass: "bg-gray-100 text-gray-800 border-gray-200",
         barClass: "bg-gray-700",
-        baseRevenueKobo: scaleKobo(21500000n),
-        baseOrders: scaleCount(5),
-        baseInquiries: scaleCount(16),
-        topSku: products[1]?.name || "Mini Structured Leather Bag (BAG-01)",
+        baseRevenueKobo: 0n,
+        baseOrders: 0,
+        baseInquiries: 0,
+        topSku: products[1]?.name || products[0]?.name || "—",
       },
       {
         id: "FACEBOOK_STORY",
@@ -332,10 +324,10 @@ export function AnalyticsView({
         icon: "🌐",
         badgeClass: "bg-gray-100 text-gray-800 border-gray-200",
         barClass: "bg-gray-600",
-        baseRevenueKobo: scaleKobo(9500000n),
-        baseOrders: scaleCount(3),
-        baseInquiries: scaleCount(11),
-        topSku: products[2]?.name || "Smart Vacuum Flask (FLASK-01)",
+        baseRevenueKobo: 0n,
+        baseOrders: 0,
+        baseInquiries: 0,
+        topSku: products[2]?.name || products[0]?.name || "—",
       },
       {
         id: "AUTO_WEBSITE",
@@ -344,15 +336,24 @@ export function AnalyticsView({
         icon: "🔗",
         badgeClass: "bg-gray-100 text-gray-800 border-gray-200",
         barClass: "bg-gray-500",
-        baseRevenueKobo: scaleKobo(6500000n),
-        baseOrders: scaleCount(2),
-        baseInquiries: scaleCount(5),
-        topSku: products[0]?.name || "Zara Block Heel (SHOE-01)",
+        baseRevenueKobo: 0n,
+        baseOrders: 0,
+        baseInquiries: 0,
+        topSku: products[0]?.name || "—",
       },
     ];
 
+    const rangeDays = timeRange === "7D" ? 7 : timeRange === "30D" ? 30 : timeRange === "90D" ? 90 : null;
+    const cutoffMs = rangeDays !== null ? Date.now() - rangeDays * 24 * 60 * 60 * 1000 : 0;
+    const rangeOrders = rangeDays !== null
+      ? orders.filter((o) => {
+          const ts = new Date(o.createdAt).getTime();
+          return !Number.isNaN(ts) && ts >= cutoffMs;
+        })
+      : orders;
+
     // Add live orders into their respective origin channel buckets
-    for (const o of orders) {
+    for (const o of rangeOrders) {
       const originId = resolveDetailedOriginChannel(o);
       const bucket = origins.find((b) => b.id === originId);
       if (bucket) {
@@ -371,9 +372,9 @@ export function AnalyticsView({
       const sharePercent =
         totalChannelGmvKobo > 0n
           ? Number((c.baseRevenueKobo * 100n) / totalChannelGmvKobo)
-          : 20;
+          : 0;
       const convRate =
-        c.baseInquiries > 0 ? ((c.baseOrders / c.baseInquiries) * 100).toFixed(1) : "30.0";
+        c.baseInquiries > 0 ? ((c.baseOrders / c.baseInquiries) * 100).toFixed(1) : "0.0";
       const aovKobo = c.baseOrders > 0 ? c.baseRevenueKobo / BigInt(c.baseOrders) : 0n;
       return {
         ...c,
@@ -383,19 +384,19 @@ export function AnalyticsView({
       };
     });
 
-    // Chat-to-Checkout Conversion Funnel Numbers
+    // Chat-to-Checkout Conversion Funnel Numbers (live)
     const totalInquiriesTriggered =
       enrichedChannels.reduce((acc, c) => acc + c.baseInquiries, 0) + chatMessages.length;
-    const reservationsLocked = Math.round(totalInquiriesTriggered * 0.58);
     const verifiedMonnifyPaid = enrichedChannels.reduce((acc, c) => acc + c.baseOrders, 0);
-    const expiredLocksCount = Math.max(2, reservationsLocked - verifiedMonnifyPaid);
+    const expiredLocksCount = rangeOrders.filter((o) => o.status === "EXPIRED").length;
+    const reservationsLocked = rangeOrders.length;
     const expiredLockRate =
-      reservationsLocked > 0 ? ((expiredLocksCount / reservationsLocked) * 100).toFixed(1) : "14.2";
+      reservationsLocked > 0 ? ((expiredLocksCount / reservationsLocked) * 100).toFixed(1) : "0.0";
 
     // Inactivity Co-Pilot Performance
-    const offlineInquiriesHandled = Math.round(totalInquiriesTriggered * 0.64);
-    const leadsSavedFromDropoff = Math.round(offlineInquiriesHandled * 0.82);
-    const copilotAutonomousRevenueKobo = (totalChannelGmvKobo * 78n) / 100n;
+    const offlineInquiriesHandled = chatMessages.filter((m) => m.sender === "CATERLOG_BOT").length;
+    const leadsSavedFromDropoff = Math.min(offlineInquiriesHandled, verifiedMonnifyPaid);
+    const copilotAutonomousRevenueKobo = totalChannelGmvKobo;
 
     return {
       channels: enrichedChannels,
@@ -409,32 +410,40 @@ export function AnalyticsView({
         inquiryToLockPct:
           totalInquiriesTriggered > 0
             ? ((reservationsLocked / totalInquiriesTriggered) * 100).toFixed(1)
-            : "58.0",
+            : "0.0",
         lockToPaidPct:
           reservationsLocked > 0
             ? ((verifiedMonnifyPaid / reservationsLocked) * 100).toFixed(1)
-            : "74.5",
+            : "0.0",
       },
       copilot: {
         offlineInquiriesHandled,
         leadsSavedFromDropoff,
         copilotAutonomousRevenueKobo,
-        autonomousSharePct: 78.4,
+        autonomousSharePct: totalChannelGmvKobo > 0n ? 100 : 0,
         avgTakeoverSpeedSec: 60,
       },
     };
-  }, [orders, products, chatMessages.length, rangeMultiplier]);
+  }, [orders, products, chatMessages, timeRange]);
 
   // ============================================================================
   // 3. MERCHANDISING & PREDICTIVE PRODUCT INTELLIGENCE
   // ============================================================================
   const merchandisingIntel = useMemo(() => {
-    const skuList = products.map((p, idx) => {
-      const availableUnits = Math.max(0, (p.stockTotal ?? 10) - (p.stockReserved ?? 0));
+    const skuList = products.map((p) => {
+      const availableUnits = Math.max(0, (p.stockTotal ?? 0) - (p.stockReserved ?? 0));
       const unitCostKobo = nairaToKoboBigInt(Math.round(p.basePriceNaira * 0.68));
       const stockValuationAtCostKobo = unitCostKobo * BigInt(availableUnits);
-      const unitsSold = scaleCount(idx === 0 ? 14 : idx === 1 ? 9 : idx === 2 ? 7 : 4);
-      const revenueKobo = nairaToKoboBigInt(p.basePriceNaira) * BigInt(unitsSold);
+      const skuPaidOrders = orders.filter(
+        (o) =>
+          o.productSku === p.skuCode &&
+          (o.status === "PAID" || o.status === "OUT_FOR_DELIVERY" || o.status === "FULFILLED")
+      );
+      const unitsSold = skuPaidOrders.reduce((acc, o) => acc + (o.quantity || 1), 0);
+      const revenueKobo = skuPaidOrders.reduce(
+        (acc, o) => acc + parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira),
+        0n
+      );
       const isLowStock = availableUnits > 0 && availableUnits <= 3;
       const isOutOfStock = availableUnits === 0;
       const oosDurationHours = isOutOfStock ? 18 : isLowStock ? 4 : 0;
@@ -564,11 +573,21 @@ export function AnalyticsView({
   // 4. TRUST SCORE & DROPSHIPPING NETWORK METRICS
   // ============================================================================
   const trustAndNetwork = useMemo(() => {
-    const cleanOrdersCompleted = trustTier?.completedCleanOrders ?? 18;
+    const cleanOrdersCompleted =
+      trustTier?.completedCleanOrders ?? financialHealth.deliveredOrdersCount;
     const level1Target = 10;
     const level2Target = 25;
-    const onTimeDispatchPct = 96.4;
-    const disputeRatePct = trustTier?.disputeRatePercent ?? 0.4; // strictly < 2% requirement
+    const onTimeDispatchPct =
+      financialHealth.paidOrdersCount > 0
+        ? Number(
+            (
+              ((financialHealth.deliveredOrdersCount + financialHealth.awaitingDeliveryCount) /
+                Math.max(1, financialHealth.paidOrdersCount)) *
+              100
+            ).toFixed(1)
+          )
+        : 100;
+    const disputeRatePct = trustTier?.disputeRatePercent ?? 0;
     const currentLevel =
       cleanOrdersCompleted >= level2Target
         ? "LEVEL_2_INSTANT"
@@ -581,73 +600,67 @@ export function AnalyticsView({
       Math.round((cleanOrdersCompleted / level2Target) * 100)
     );
 
-    const topResellers = [
-      {
-        id: "res-1",
-        name: "Chidinma Luxe Storefront",
-        handle: "@chidinma_style",
-        territory: "Lagos (Lekki & Victoria Island)",
-        mirroredSkus: products.length || 6,
-        ordersClosed: scaleCount(9),
-        gmvKobo: scaleKobo(31500000n),
-        resellerCommissionKobo: scaleKobo(6300000n),
-      },
-      {
-        id: "res-2",
-        name: "Abuja Fashion Plug",
-        handle: "@abujafashion_plug",
-        territory: "FCT Abuja (Wuse 2 & Maitama)",
-        mirroredSkus: Math.max(3, products.length - 1),
-        ordersClosed: scaleCount(6),
-        gmvKobo: scaleKobo(22400000n),
-        resellerCommissionKobo: scaleKobo(4480000n),
-      },
-      {
-        id: "res-3",
-        name: "PH City Campus Hub",
-        handle: "@phcity_trends",
-        territory: "Rivers (Port Harcourt GRA)",
-        mirroredSkus: Math.max(2, products.length - 2),
-        ordersClosed: scaleCount(4),
-        gmvKobo: scaleKobo(14200000n),
-        resellerCommissionKobo: scaleKobo(2840000n),
-      },
-    ];
+    const topResellers = resellerMirrors.map((mirror) => {
+      const mirrorOrders = orders.filter(
+        (o) =>
+          (o.status === "PAID" || o.status === "OUT_FOR_DELIVERY" || o.status === "FULFILLED") &&
+          (o.isDropship || o.salesChannel === "RESELLER_NETWORK") &&
+          (mirror.mirroredProductSkus.length === 0 ||
+            mirror.mirroredProductSkus.includes(o.productSku))
+      );
+      const gmvKobo = mirrorOrders.reduce(
+        (acc, o) => acc + parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira),
+        0n
+      );
+      const resellerCommissionKobo = (gmvKobo * BigInt(mirror.defaultMarkupBps || 0)) / 10000n;
+      return {
+        id: mirror.id,
+        name: mirror.supplierName || mirror.supplierSlug || mirror.supplierId,
+        handle: `@${mirror.supplierSlug || mirror.id.slice(0, 8)}`,
+        territory: "Synced Network",
+        mirroredSkus: mirror.mirroredProductSkus.length,
+        ordersClosed: mirrorOrders.length,
+        gmvKobo,
+        resellerCommissionKobo,
+      };
+    });
 
-    const geofencedTerritories = [
-      {
-        state: "Lagos State",
-        lgas: "Eti-Osa (Lekki/VI), Ikeja, Surulere",
-        activeReps: 11,
-        orders: scaleCount(15),
-        gmvKobo: scaleKobo(54000000n),
-        sharePct: 58,
-      },
-      {
-        state: "FCT Abuja",
-        lgas: "AMAC (Wuse 2, Maitama, Garki)",
-        activeReps: 5,
-        orders: scaleCount(6),
-        gmvKobo: scaleKobo(23500000n),
-        sharePct: 24,
-      },
-      {
-        state: "Rivers State",
-        lgas: "Port Harcourt City, Obio-Akpor",
-        activeReps: 3,
-        orders: scaleCount(3),
-        gmvKobo: scaleKobo(11500000n),
-        sharePct: 12,
-      },
-      {
-        state: "Oyo & Kano",
-        lgas: "Ibadan North, Kano Municipal",
-        activeReps: 2,
-        orders: scaleCount(2),
-        gmvKobo: scaleKobo(6000000n),
-        sharePct: 6,
-      },
-    ];
+    const territoryMap = new Map<
+      string,
+      { orders: number; gmvKobo: bigint; lgas: Set<string> }
+    >();
+    for (const o of orders) {
+      if (o.status === "CANCELLED" || o.status === "EXPIRED") continue;
+      const stateLabel = (o.shippingZoneName || "Unassigned Zone").trim();
+      const entry = territoryMap.get(stateLabel) ?? {
+        orders: 0,
+        gmvKobo: 0n,
+        lgas: new Set<string>(),
+      };
+      entry.orders += 1;
+      entry.gmvKobo += parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira);
+      if (o.deliveryAddress) {
+        entry.lgas.add(o.deliveryAddress.split(",")[0]?.trim() || stateLabel);
+      }
+      territoryMap.set(stateLabel, entry);
+    }
+    const totalTerritoryGmv = Array.from(territoryMap.values()).reduce(
+      (acc, t) => acc + t.gmvKobo,
+      0n
+    );
+    const geofencedTerritories = Array.from(territoryMap.entries())
+      .map(([state, data]) => ({
+        state,
+        lgas: Array.from(data.lgas).slice(0, 3).join(", ") || state,
+        activeReps: resellerMirrors.length,
+        orders: data.orders,
+        gmvKobo: data.gmvKobo,
+        sharePct:
+          totalTerritoryGmv > 0n
+            ? Math.round(Number((data.gmvKobo * 100n) / totalTerritoryGmv))
+            : 0,
+      }))
+      .sort((a, b) => Number(b.gmvKobo - a.gmvKobo));
 
     return {
       cleanOrdersCompleted,
@@ -658,11 +671,11 @@ export function AnalyticsView({
       currentLevel,
       progressToLevel2Pct,
       ordersRemainingToLevel2: Math.max(0, level2Target - cleanOrdersCompleted),
-      activeSalesRepsCount: Math.max(21, resellerMirrors.length + 18),
+      activeSalesRepsCount: resellerMirrors.length,
       topResellers,
       geofencedTerritories,
     };
-  }, [trustTier, products.length, resellerMirrors.length, rangeMultiplier]);
+  }, [trustTier, financialHealth, orders, resellerMirrors]);
 
   // CSV Export Handler
   const handleExportCsv = () => {
@@ -703,60 +716,86 @@ export function AnalyticsView({
   // 5. LIVE CHART SERIES GENERATOR (RESPONDS TO TIME RANGE, CHANNEL & ORDERS)
   // ============================================================================
   const chartData = useMemo(() => {
-    const selectedChannelObj =
-      activeChannelFilter === "ALL"
-        ? null
-        : funnelAndChannels.channels.find((c) => c.id === activeChannelFilter) ?? null;
+    const now = new Date();
+    const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-    const activeGmvNaira = Number(
-      (selectedChannelObj
-        ? selectedChannelObj.baseRevenueKobo
-        : financialHealth.totalGmvKobo) / 100n
-    );
-    const activeOrderCount = selectedChannelObj
-      ? selectedChannelObj.baseOrders
-      : financialHealth.paidOrdersCount;
+    const buckets: Array<{
+      label: string;
+      startMs: number;
+      endMs: number;
+      revenueNaira: number;
+      ordersCount: number;
+    }> = [];
 
-    const labels =
-      timeRange === "7D"
-        ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-        : timeRange === "30D"
-          ? ["Wk 1", "Wk 1.5", "Wk 2", "Wk 2.5", "Wk 3", "Wk 3.5", "Wk 4", "Today"]
-          : timeRange === "90D"
-            ? ["M1 W1", "M1 W3", "M2 W1", "M2 W3", "M3 W1", "M3 W2", "M3 W3", "Now"]
-            : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    if (timeRange === "7D") {
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const startMs = d.getTime();
+        buckets.push({
+          label: i === 0 ? "Today" : dayNames[d.getDay()] || "",
+          startMs,
+          endMs: startMs + 24 * 60 * 60 * 1000,
+          revenueNaira: 0,
+          ordersCount: 0,
+        });
+      }
+    } else if (timeRange === "30D" || timeRange === "90D") {
+      const spanDays = timeRange === "30D" ? 30 : 90;
+      const spanMs = spanDays * 24 * 60 * 60 * 1000;
+      const bucketCount = 8;
+      const stepMs = spanMs / bucketCount;
+      const endNow = now.getTime() + 1000;
+      const startWindow = endNow - spanMs;
+      for (let i = 0; i < bucketCount; i++) {
+        const startMs = startWindow + i * stepMs;
+        const endMs = startMs + stepMs;
+        const d = new Date(startMs);
+        buckets.push({
+          label: i === bucketCount - 1 ? "Now" : `${monthNames[d.getMonth()]} ${d.getDate()}`,
+          startMs,
+          endMs,
+          revenueNaira: 0,
+          ordersCount: 0,
+        });
+      }
+    } else {
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+        buckets.push({
+          label: monthNames[d.getMonth()] || "",
+          startMs: d.getTime(),
+          endMs: nextMonth.getTime(),
+          revenueNaira: 0,
+          ordersCount: 0,
+        });
+      }
+    }
 
-    const baseWeights = [0.52, 0.68, 0.61, 0.85, 0.79, 1.04, 1.18, 1.32, 0.95, 1.12, 1.25, 1.4];
-    const bucketCount = labels.length;
-    const avgPerBucket = Math.max(15000, Math.round(activeGmvNaira / bucketCount));
+    for (const o of orders) {
+      if (o.status === "CANCELLED" || o.status === "EXPIRED") continue;
+      if (activeChannelFilter !== "ALL" && resolveDetailedOriginChannel(o) !== activeChannelFilter) {
+        continue;
+      }
+      const ts = new Date(o.createdAt).getTime();
+      if (Number.isNaN(ts)) continue;
+      const b = buckets.find((bucket) => ts >= bucket.startMs && ts < bucket.endMs);
+      if (b) {
+        b.revenueNaira += o.totalAmountNaira || 0;
+        b.ordersCount += 1;
+      }
+    }
 
-    const series = labels.map((label, idx) => {
-      const w = baseWeights[idx % baseWeights.length]!;
-      const orderPerturbation = orders[idx % Math.max(1, orders.length)]
-        ? ((orders[idx % orders.length]!.totalAmountNaira % 19000) / 45000)
-        : 0;
-      const channelMultiplier =
-        activeChannelFilter === "ALL"
-          ? 1
-          : activeChannelFilter === "WHATSAPP_DIRECT"
-            ? 0.95 + (idx % 3) * 0.08
-            : activeChannelFilter === "INSTAGRAM_DM_STORY"
-              ? 0.85 + ((idx + 1) % 4) * 0.1
-              : 0.9 + (idx % 2) * 0.12;
-      const revenueNaira = Math.round(avgPerBucket * (w + orderPerturbation) * channelMultiplier);
-      const netProfitNaira = Math.round(revenueNaira * 0.31);
-      const ordersCount = Math.max(
-        1,
-        Math.round((activeOrderCount / bucketCount) * (w + orderPerturbation))
-      );
-      return {
-        label,
-        revenueNaira,
-        netProfitNaira,
-        ordersCount,
-      };
-    });
+    const series = buckets.map((b) => ({
+      label: b.label,
+      revenueNaira: Math.round(b.revenueNaira),
+      netProfitNaira: Math.round(b.revenueNaira * 0.3),
+      ordersCount: b.ordersCount,
+    }));
 
+    const activeGmvNaira = series.reduce((acc, s) => acc + s.revenueNaira, 0);
+    const activeOrderCount = series.reduce((acc, s) => acc + s.ordersCount, 0);
     const maxRevenue = Math.max(...series.map((s) => s.revenueNaira), 1);
 
     // Channel Donut Segments

@@ -907,7 +907,7 @@ export function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden bg-[#F9FAFB] flex text-gray-900 font-sans antialiased">
+    <div className="min-h-screen w-full max-w-[100vw] overflow-x-clip bg-[#F9FAFB] flex text-gray-900 font-sans antialiased">
       {/* Sidebar Navigation (Desktop Persistent + Mobile Sliding Drawer) */}
       <Sidebar
         currentView={currentView}
@@ -935,7 +935,7 @@ export function Dashboard() {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-hidden">
+      <div className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-clip">
         {/* Top Header */}
         <TopNav
           vendor={state.vendor}

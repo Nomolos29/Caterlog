@@ -7,6 +7,7 @@ import type {
   DiscountItem,
   VendorState,
 } from "@/lib/types";
+import { getStorefrontBaseUrl } from "@/lib/api";
 import { ManualOrderCreatorModal } from "../modals/manual-order-creator-modal";
 import { TableActionMenu } from "../ui/table-action-menu";
 
@@ -69,7 +70,7 @@ export function PaymentLinksView({
   const previewFormatted = `₦${previewAmount.toLocaleString()}`;
   const checkoutUrl =
     lastCreatedUrl ||
-    `https://caterlog.store/pay/${encodeURIComponent(vendorName.toLowerCase().replace(/\s+/g, "-"))}?amt=${previewAmount || 10000}`;
+    `${getStorefrontBaseUrl()}/pay/${encodeURIComponent(vendorName.toLowerCase().replace(/\s+/g, "-"))}?amt=${previewAmount || 10000}`;
 
   const handleCopyLink = async () => {
     let targetUrl = checkoutUrl;

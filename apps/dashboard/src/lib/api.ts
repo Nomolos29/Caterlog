@@ -42,6 +42,34 @@ export const API_BASE_URL = (
 ).replace(/\/+$/, "");
 
 /**
+ * Resolves the live Storefront base URL from NEXT_PUBLIC_STOREFRONT_URL (stripping trailing slashes),
+ * falling back to localhost:3001 only during local development when unset.
+ */
+export function getStorefrontBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_STOREFRONT_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  if (
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+  ) {
+    return `http://${window.location.hostname}:3001`;
+  }
+  return "https://caterlog-storefront.vercel.app";
+}
+
+export function getStorefrontHostDisplay(): string {
+  return getStorefrontBaseUrl().replace(/^https?:\/\//, "");
+}
+
+export function buildStorefrontUrl(slug?: string, query?: string): string {
+  const base = getStorefrontBaseUrl();
+  const cleanSlug = encodeURIComponent(slug || "store");
+  return query ? `${base}/${cleanSlug}?${query}` : `${base}/${cleanSlug}`;
+}
+
+/**
  * Normalizes image URLs so relative backend media endpoints (/api/v1/media/...)
  * resolve reliably both through Next.js rewrites and direct API paths.
  */

@@ -5242,9 +5242,14 @@ export class CaterlogStage1Engine {
 
     if (currentAttempts >= 3) {
       this.vendor.pinLockedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h lockout
+      const appBaseUrl = (
+        process.env.STOREFRONT_URL ||
+        process.env.DASHBOARD_URL ||
+        "https://caterlog-storefront.vercel.app"
+      ).replace(/\/+$/, "");
       await this.whatsapp.sendTextMessage({
         toPhone: this.vendor.whatsappPhone,
-        text: `⚠️ *Security Alert:* 3 incorrect Transaction PIN attempts detected. Financial operations on your store have been locked for 24 hours. If this was not you, lock your store immediately: https://caterlog.store/security/freeze`,
+        text: `⚠️ *Security Alert:* 3 incorrect Transaction PIN attempts detected. Financial operations on your store have been locked for 24 hours. If this was not you, lock your store immediately: ${appBaseUrl}/security/freeze`,
         vendorPhoneId: this.vendor.whatsappPhoneId,
       }).catch(console.error);
       throw new Error("Incorrect transaction PIN. Account security locked for 24 hours.");
@@ -5336,7 +5341,12 @@ export class CaterlogStage1Engine {
     // Blast notification across WhatsApp with panic killswitch
     const maskedOld = this.vendor.bankAccountNumber.slice(-4);
     const maskedNew = cleanAccount.slice(-4);
-    const panicUrl = `https://caterlog.store/security/freeze?token=${cancelToken}`;
+    const appBaseUrl = (
+      process.env.STOREFRONT_URL ||
+      process.env.DASHBOARD_URL ||
+      "https://caterlog-storefront.vercel.app"
+    ).replace(/\/+$/, "");
+    const panicUrl = `${appBaseUrl}/security/freeze?token=${cancelToken}`;
 
     await this.whatsapp.sendTextMessage({
       toPhone: this.vendor.whatsappPhone,
@@ -8207,7 +8217,12 @@ export class CaterlogStage1Engine {
       recipientPhones = [{ phone: "+2348099887766", name: "Valued Customer" }];
     }
 
-    const storeLink = `https://caterlog.store/${this.vendor.slug}`;
+    const storefrontBase = (
+      process.env.STOREFRONT_URL ||
+      process.env.DASHBOARD_URL ||
+      "https://caterlog-storefront.vercel.app"
+    ).replace(/\/+$/, "");
+    const storeLink = `${storefrontBase}/${this.vendor.slug}`;
     const promoLine = input.includePromoCode?.trim()
       ? `\n🎁 *Use Promo Code:* \`${input.includePromoCode.trim().toUpperCase()}\` at checkout!`
       : "";
@@ -8276,51 +8291,8 @@ export class CaterlogStage1Engine {
   // -------------------------------------------------------------------------
 
   public getWholesaleBookings(): import("./runtime-types.ts").RuntimeWholesaleBooking[] {
-    if (!this.vendor.wholesaleBookings || this.vendor.wholesaleBookings.length === 0) {
-      this.vendor.wholesaleBookings = [
-        {
-          id: "bkg-1",
-          reference: "BKG-7801",
-          clientName: "Alhaji Musa Garba",
-          clientOrganization: "Kano Central Distributors Ltd",
-          clientPhone: "+2348031122334",
-          clientType: "WHOLESALER",
-          channel: "WHATSAPP",
-          productSku: this.products[0]?.skuCode || "SHOE-01",
-          productName: this.products[0]?.name || "Zara Block Heel (Assorted 38-41)",
-          quantity: 25,
-          unitPriceNaira: 22000,
-          totalAmountNaira: 550000,
-          depositRequiredNaira: 165000,
-          depositPaidNaira: 165000,
-          depositStatus: "PAID",
-          targetDeliveryDate: "2026-12-10",
-          requestedAt: "2026-11-18 14:20",
-          status: "DEPOSIT_PAID",
-          notes: "Requires solid carton packaging for haulage to Sabon Gari Market, Kano.",
-        },
-        {
-          id: "bkg-2",
-          reference: "BKG-7802",
-          clientName: "Folashade Balogun",
-          clientOrganization: "Lekki Luxe Reseller Network",
-          clientPhone: "+2348129988776",
-          clientType: "RESELLER_NETWORK",
-          channel: "INSTAGRAM",
-          productSku: this.products[1]?.skuCode || "BAG-01",
-          productName: this.products[1]?.name || "Mini Structured Leather Bag",
-          quantity: 12,
-          unitPriceNaira: 32000,
-          totalAmountNaira: 384000,
-          depositRequiredNaira: 115200,
-          depositPaidNaira: 0,
-          depositStatus: "UNPAID",
-          targetDeliveryDate: "2026-12-12",
-          requestedAt: "2026-11-19 09:15",
-          status: "REQUESTED",
-          notes: "Requested via Instagram DM. Wants delivery directly to Lekki Phase 1 hub.",
-        },
-      ];
+    if (!this.vendor.wholesaleBookings) {
+      this.vendor.wholesaleBookings = [];
     }
     return this.vendor.wholesaleBookings;
   }

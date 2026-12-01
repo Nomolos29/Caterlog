@@ -421,7 +421,7 @@ export function ProductsView({
   const [customerNotified, setCustomerNotified] = useState(false);
   const [supplierMsgModal, setSupplierMsgModal] = useState(false);
   const [supplierMsgText, setSupplierMsgText] = useState(
-    "Hi Aroko Wholesale, can you confirm if same-day delivery to Lekki before 4pm is feasible for Order CT-1042?",
+    "Hello, please confirm current dispatch availability and lead time for our latest catalog order.",
   );
   const [supplierMsgSent, setSupplierMsgSent] = useState(false);
   const [internalNote, setInternalNote] = useState(

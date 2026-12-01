@@ -20,7 +20,7 @@ import type {
   BookingCatalogRules,
 } from "@/lib/types";
 import { isResellerRole, isVendorRole } from "@/lib/types";
-import { api } from "@/lib/api";
+import { api, buildStorefrontUrl } from "@/lib/api";
 import { resolveVendorStorefrontConfig, type StorefrontConfig } from "@/lib/storefront-presets";
 import { BillingSubscriptionView } from "./billing-subscription-view";
 import { SocialSyncWizardModal } from "../modals/social-sync-wizard-modal";
@@ -465,9 +465,11 @@ export function SettingsView({
   const [maxDiscount, setMaxDiscount] = useState("0% · No discounts");
   const [minSellingPrice, setMinSellingPrice] = useState("10000");
   const [promiseDeliveryDate, setPromiseDeliveryDate] = useState(false);
-  const [primaryContact, setPrimaryContact] = useState("Nia · Shop owner");
-  const [notifyPhone, setNotifyPhone] = useState("+234 800 000 0142");
-  const [backupEmail, setBackupEmail] = useState("owner@nia.example");
+  const [primaryContact, setPrimaryContact] = useState(
+    vendor.businessName ? `${vendor.businessName} · Store Owner` : "Store Owner"
+  );
+  const [notifyPhone, setNotifyPhone] = useState(vendor.whatsappPhone || "");
+  const [backupEmail, setBackupEmail] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
 
   // Conversations filters
@@ -559,7 +561,8 @@ export function SettingsView({
       "Same-day dispatch within Lagos for orders paid before 2:00 PM WAT. Interstate orders ship within 24–48 hours via verified courier partners."
   );
   const [legalTermsOfSale, setLegalTermsOfSale] = useState(
-    "All payments are processed via dedicated Monnify virtual bank accounts or verified card checkout. Stock is reserved for your configured checkout hold window upon invoice generation. Wholesale advance bookings require the configured escrow deposit percentage prior to bulk production or allocation."
+    resolvedSfConfig.policiesAndPixels?.termsOfSaleText ||
+      "All payments are processed via dedicated Monnify virtual bank accounts or verified card checkout. Stock is reserved for your configured checkout hold window upon invoice generation. Wholesale advance bookings require the configured escrow deposit percentage prior to bulk production or allocation."
   );
   const [savingLegal, setSavingLegal] = useState(false);
   const [legalToast, setLegalToast] = useState<string | null>(null);
@@ -589,6 +592,7 @@ export function SettingsView({
           ...(resolvedSfConfig.policiesAndPixels ?? {}),
           returnPolicyText: legalReturnPolicy.trim(),
           shippingSlaText: legalShippingSla.trim(),
+          termsOfSaleText: legalTermsOfSale.trim(),
         },
       };
       const sfRes = await api.saveStorefrontConfig(nextStorefrontConfig, workspaceRole);
@@ -612,9 +616,30 @@ export function SettingsView({
     setHoldMinutes(vendor.reservationTtlMinutes);
   }, [vendor.copilotMode, vendor.copilotIdleSeconds, vendor.reservationTtlMinutes]);
 
-  const handleSaveSetup = () => {
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 3000);
+  const handleSaveSetup = async () => {
+    setSavingSettings(true);
+    try {
+      const parsedMinutes = parseInt(startReplyingAfter, 10);
+      const nextIdleSeconds = Number.isFinite(parsedMinutes) && parsedMinutes > 0 ? parsedMinutes * 60 : idleSeconds;
+      const nextCopilotMode = awayNow ? "FULL_AUTO" : copilotMode;
+      if (onUpdateSettings) {
+        await onUpdateSettings({
+          copilotMode: nextCopilotMode,
+          copilotIdleSeconds: nextIdleSeconds,
+          reservationTtlMinutes: holdMinutes,
+        });
+      }
+      await api.updateFeatureFlags({
+        whatsappCopilotEnabled: nextCopilotMode !== "MANUAL",
+        autoHoldStockOnChatCheckout: requireLiveInventory,
+      });
+    } catch {
+      // Surface notice even if offline
+    } finally {
+      setSavingSettings(false);
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 3000);
+    }
   };
 
   const handleSaveGeneral = async () => {
@@ -2053,6 +2078,20 @@ export function SettingsView({
   /* Screen 3: Settings · Sales co-pilot conversation detail                     */
   /* -------------------------------------------------------------------------- */
   if (activeTab === "detail") {
+    const linkedOrder =
+      orders.find(
+        (o) =>
+          activeBuyerSession?.buyerPhone &&
+          o.customerPhone === activeBuyerSession.buyerPhone
+      ) || orders[0] || null;
+    const threadIdLabel = activeBuyerSession?.buyerPhone
+      ? `WA-${activeBuyerSession.buyerPhone.slice(-4)}`
+      : "WA-LIVE";
+    const threadCustomerName =
+      linkedOrder?.customerName ||
+      activeBuyerSession?.buyerPhone ||
+      "Customer Conversation";
+
     if (messages.length === 0) {
       return (
         <div className="space-y-6 max-w-6xl mx-auto pb-16">
@@ -2087,11 +2126,12 @@ export function SettingsView({
                 ← Back to conversations
               </button>
               <span>/</span>
-              <span>WA-0882</span>
+              <span>{threadIdLabel}</span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900">Oluchi Adeyemi</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-gray-900">{threadCustomerName}</h1>
             <p className="text-xs text-gray-500 mt-0.5">
-              WhatsApp · WA-0882 · Linked order CT-1042
+              WhatsApp · {threadIdLabel}
+              {linkedOrder ? ` · Linked order ${linkedOrder.shortCode}` : ""}
             </p>
             <div className="flex flex-wrap items-center gap-2 mt-2">
               <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -2315,42 +2355,46 @@ export function SettingsView({
             {/* Order Context card */}
             <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-3 text-xs">
               <h3 className="text-xs font-bold text-gray-900">Order context</h3>
-              <div className="divide-y divide-gray-100">
-                <div className="py-2 flex justify-between">
-                  <span className="text-gray-500">Order</span>
-                  <span className="font-semibold text-gray-900">CT-1042</span>
-                </div>
-                <div className="py-2 flex justify-between">
-                  <span className="text-gray-500">Customer paid</span>
-                  <span className="font-semibold text-gray-900">₦20,000</span>
-                </div>
-                <div className="py-2 flex justify-between">
-                  <span className="text-gray-500">Supplier cost</span>
-                  <span className="font-semibold text-gray-900">₦16,000</span>
-                </div>
-                <div className="py-2 flex justify-between">
-                  <span className="text-gray-500">Net rep earnings</span>
-                  <span className="font-semibold text-emerald-700 font-bold">₦3,700</span>
-                </div>
-                <div className="py-2 flex justify-between">
-                  <span className="text-gray-500">Fulfillment</span>
-                  <span className="font-semibold text-amber-700">Preparing for pickup</span>
-                </div>
-              </div>
+              {linkedOrder ? (
+                <>
+                  <div className="divide-y divide-gray-100">
+                    <div className="py-2 flex justify-between">
+                      <span className="text-gray-500">Order</span>
+                      <span className="font-semibold text-gray-900">{linkedOrder.shortCode}</span>
+                    </div>
+                    <div className="py-2 flex justify-between">
+                      <span className="text-gray-500">Customer total</span>
+                      <span className="font-semibold text-gray-900">{linkedOrder.totalAmountFormatted}</span>
+                    </div>
+                    <div className="py-2 flex justify-between">
+                      <span className="text-gray-500">Payment status</span>
+                      <span className="font-semibold text-gray-900">{linkedOrder.status.replace(/_/g, " ")}</span>
+                    </div>
+                    <div className="py-2 flex justify-between">
+                      <span className="text-gray-500">Channel</span>
+                      <span className="font-semibold text-emerald-700">{linkedOrder.salesChannel || "WHATSAPP"}</span>
+                    </div>
+                  </div>
 
-              <button
-                onClick={() => {
-                  if (onNavigateToOrder) onNavigateToOrder("CT-1042");
-                }}
-                className="w-full py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium rounded-lg transition-colors"
-              >
-                Open order →
-              </button>
+                  <button
+                    onClick={() => {
+                      if (onNavigateToOrder) onNavigateToOrder(linkedOrder.shortCode);
+                    }}
+                    className="w-full py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                  >
+                    Open order →
+                  </button>
+                </>
+              ) : (
+                <p className="text-[11px] text-gray-500">
+                  No order linked to this conversation yet. When the customer confirms an item, it will appear here automatically.
+                </p>
+              )}
             </div>
 
-            {/* Reply as Nia */}
+            {/* Reply as Store */}
             <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-3">
-              <h3 className="text-xs font-bold text-gray-900">Reply as Nia</h3>
+              <h3 className="text-xs font-bold text-gray-900">Reply as {vendor.businessName || "Store"}</h3>
               <form onSubmit={handleSendReply} className="space-y-3">
                 <textarea
                   value={merchantReplyText}
@@ -2812,7 +2856,7 @@ export function SettingsView({
               <div className="pt-2 border-t border-emerald-200/60 flex items-center justify-between gap-2 text-[11px]">
                 <button
                   onClick={() => {
-                    navigator.clipboard?.writeText(`https://caterlog.store/${vendor.slug}?src=wa_chat`);
+                    navigator.clipboard?.writeText(buildStorefrontUrl(vendor.slug, "src=wa_chat"));
                     setChannelToast("✓ Copied WhatsApp attribution link (?src=wa_chat)");
                     setTimeout(() => setChannelToast(null), 3000);
                   }}
@@ -2862,7 +2906,7 @@ export function SettingsView({
               <div className="pt-2 border-t border-pink-200/60 flex items-center justify-between gap-2 text-[11px]">
                 <button
                   onClick={() => {
-                    navigator.clipboard?.writeText(`https://caterlog.store/${vendor.slug}?src=ig_dm`);
+                    navigator.clipboard?.writeText(buildStorefrontUrl(vendor.slug, "src=ig_dm"));
                     setChannelToast("✓ Copied Instagram Bio/DM attribution link (?src=ig_dm)");
                     setTimeout(() => setChannelToast(null), 3000);
                   }}
@@ -2912,7 +2956,7 @@ export function SettingsView({
               <div className="pt-2 border-t border-blue-200/60 flex items-center justify-between gap-2 text-[11px]">
                 <button
                   onClick={() => {
-                    navigator.clipboard?.writeText(`https://caterlog.store/${vendor.slug}?src=fb_msg`);
+                    navigator.clipboard?.writeText(buildStorefrontUrl(vendor.slug, "src=fb_msg"));
                     setChannelToast("✓ Copied Facebook Page attribution link (?src=fb_msg)");
                     setTimeout(() => setChannelToast(null), 3000);
                   }}
@@ -3192,7 +3236,7 @@ export function SettingsView({
               </span>
 
               <div className="bg-[#ecfdf5] border border-emerald-100 rounded-xl p-3.5 text-xs text-gray-800 leading-relaxed">
-                Thanks for messaging Nia Stores. I&apos;m the shop&apos;s automated assistant. I can check live availability and share a secure payment link. Nia will help with delivery arrangements.
+                Thanks for messaging {vendor.businessName || "our store"}. I&apos;m the shop&apos;s automated assistant. I can check live availability and share a secure payment link. Our team will help with delivery arrangements.
               </div>
 
               <div className="divide-y divide-gray-100 text-xs">
@@ -3239,7 +3283,7 @@ export function SettingsView({
               <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 space-y-1.5">
                 <div className="font-semibold text-gray-800 text-[11px]">Smart Bio &amp; Story Attribution Link</div>
                 <div className="font-mono text-[11px] text-pink-700 break-all">
-                  https://caterlog.store/{vendor.slug}?src=ig_dm
+                  {buildStorefrontUrl(vendor.slug, "src=ig_dm")}
                 </div>
               </div>
               <div className="flex items-center justify-between pt-2 gap-2">
@@ -3306,7 +3350,7 @@ export function SettingsView({
               <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 space-y-1.5">
                 <div className="font-semibold text-gray-800 text-[11px]">Click-to-Messenger &amp; Ad Attribution Link</div>
                 <div className="font-mono text-[11px] text-blue-700 break-all">
-                  https://caterlog.store/{vendor.slug}?src=fb_msg
+                  {buildStorefrontUrl(vendor.slug, "src=fb_msg")}
                 </div>
               </div>
               <div className="flex items-center justify-between pt-2 gap-2">

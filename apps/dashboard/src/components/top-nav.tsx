@@ -71,20 +71,34 @@ export function TopNav({
         .filter(Boolean)
         .slice(0, 2)
         .map((w) => w[0]?.toUpperCase() || "")
-        .join("") || (activeWorkspace === "reseller" ? "NS" : "AW")
-    : activeWorkspace === "reseller"
-      ? "NS"
-      : "AW";
+        .join("") || "CL"
+    : "CL";
 
   // Search Palette State
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Notifications State (dynamically derived from live orders and catalog)
+  // Notifications State (dynamically derived from live orders and catalog; read state persisted per store)
+  const notifStorageKey = `caterlog_read_notifs_${vendor.id || "default"}`;
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [readNotifIds, setReadNotifIds] = useState<Set<string>>(
-    () => new Set(),
-  );
+  const [readNotifIds, setReadNotifIds] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    try {
+      const raw = window.localStorage.getItem(`caterlog_read_notifs_${vendor.id || "default"}`);
+      return raw ? new Set(JSON.parse(raw) as string[]) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(notifStorageKey, JSON.stringify(Array.from(readNotifIds)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [readNotifIds, notifStorageKey]);
 
   const notifications = useMemo<NotificationItem[]>(() => {
     const list: NotificationItem[] = [];

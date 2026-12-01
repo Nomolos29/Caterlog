@@ -363,84 +363,130 @@ export function OverviewView({
             </div>
           ) : (
             (() => {
-              const bucketCount = period === "7D" ? 7 : period === "30D" ? 8 : 12;
-              const baseTotal = orders.reduce((acc, o) => acc + (o.totalAmountNaira || 0), 0);
-              const weights =
-                period === "7D"
-                  ? [0.42, 0.58, 0.51, 0.74, 0.68, 0.89, 1.0]
-                  : period === "30D"
-                    ? [0.35, 0.48, 0.44, 0.62, 0.59, 0.78, 0.85, 1.0]
-                    : [0.22, 0.3, 0.28, 0.4, 0.45, 0.52, 0.61, 0.58, 0.74, 0.82, 0.91, 1.0];
-              const labels =
-                period === "7D"
-                  ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-                  : period === "30D"
-                    ? ["W1", "W1.5", "W2", "W2.5", "W3", "W3.5", "W4", "Today"]
-                    : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-              const pts = weights.slice(0, bucketCount).map((w, idx) => {
-                const orderSlice = orders[idx % orders.length];
-                const dynamicBoost = orderSlice ? (orderSlice.totalAmountNaira % 17000) / 30000 : 0;
-                const val = Math.round((baseTotal / bucketCount) * (w + dynamicBoost));
-                return { label: labels[idx] || `P${idx + 1}`, val };
-              });
+              const now = new Date();
+              const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+              const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+              const buckets: Array<{ label: string; startMs: number; endMs: number; val: number }> = [];
+              if (period === "7D") {
+                for (let i = 6; i >= 0; i--) {
+                  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+                  const startMs = d.getTime();
+                  const endMs = startMs + 24 * 60 * 60 * 1000;
+                  buckets.push({
+                    label: i === 0 ? "Today" : dayNames[d.getDay()] || "",
+                    startMs,
+                    endMs,
+                    val: 0,
+                  });
+                }
+              } else if (period === "30D") {
+                const spanMs = 30 * 24 * 60 * 60 * 1000;
+                const bucketCount = 8;
+                const stepMs = spanMs / bucketCount;
+                const endNow = now.getTime() + 1000;
+                const startWindow = endNow - spanMs;
+                for (let i = 0; i < bucketCount; i++) {
+                  const startMs = startWindow + i * stepMs;
+                  const endMs = startMs + stepMs;
+                  const labelDate = new Date(startMs);
+                  buckets.push({
+                    label:
+                      i === bucketCount - 1
+                        ? "Today"
+                        : `${monthNames[labelDate.getMonth()]} ${labelDate.getDate()}`,
+                    startMs,
+                    endMs,
+                    val: 0,
+                  });
+                }
+              } else {
+                for (let i = 11; i >= 0; i--) {
+                  const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                  const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+                  buckets.push({
+                    label: monthNames[d.getMonth()] || "",
+                    startMs: d.getTime(),
+                    endMs: nextMonth.getTime(),
+                    val: 0,
+                  });
+                }
+              }
+
+              for (const o of orders) {
+                if (o.status === "CANCELLED" || o.status === "EXPIRED") continue;
+                const ts = new Date(o.createdAt).getTime();
+                if (Number.isNaN(ts)) continue;
+                const b = buckets.find((bucket) => ts >= bucket.startMs && ts < bucket.endMs);
+                if (b) {
+                  b.val += o.totalAmountNaira || 0;
+                }
+              }
+
+              const pts = buckets.map((b) => ({ label: b.label, val: Math.round(b.val) }));
               const maxVal = Math.max(...pts.map((p) => p.val), 1);
               const coords = pts.map((p, idx) => {
-                const x = Math.round((idx / Math.max(1, pts.length - 1)) * 480) + 10;
-                const y = Math.round(135 - (p.val / maxVal) * 105);
-                return { ...p, x, y };
+                const pctX = (idx / Math.max(1, pts.length - 1)) * 100;
+                const x = Math.round(pctX * 10);
+                const y = Math.round(145 - (p.val / maxVal) * 125);
+                const pctY = (y / 160) * 100;
+                return { ...p, x, y, pctX, pctY };
               });
               const linePath = coords
                 .map((c, i) => `${i === 0 ? "M" : "L"} ${c.x} ${c.y}`)
                 .join(" ");
-              const areaPath = `${linePath} L ${coords[coords.length - 1]?.x ?? 490} 145 L ${coords[0]?.x ?? 10} 145 Z`;
+              const areaPath = `${linePath} L ${coords[coords.length - 1]?.x ?? 1000} 160 L ${coords[0]?.x ?? 0} 160 Z`;
 
               return (
-                <div className="my-5 relative">
-                  <div className="h-44 w-full flex items-end">
-                    <svg className="w-full h-full overflow-visible" viewBox="0 0 500 150" fill="none">
+                <div className="my-5 relative w-full">
+                  <div className="h-44 w-full relative">
+                    <svg
+                      className="w-full h-full block"
+                      viewBox="0 0 1000 160"
+                      preserveAspectRatio="none"
+                      fill="none"
+                    >
                       <defs>
                         <linearGradient id="overviewRevGrad" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor="#0d5c3a" stopOpacity="0.26" />
                           <stop offset="100%" stopColor="#10B981" stopOpacity="0.0" />
                         </linearGradient>
                       </defs>
-                      {[30, 70, 110].map((gy) => (
+                      {[30, 75, 120].map((gy) => (
                         <line
                           key={gy}
-                          x1="10"
+                          x1="0"
                           y1={gy}
-                          x2="490"
+                          x2="1000"
                           y2={gy}
                           stroke="#F1F5F9"
-                          strokeDasharray="4 4"
+                          strokeDasharray="6 6"
+                          vectorEffect="non-scaling-stroke"
                         />
                       ))}
                       <path d={areaPath} fill="url(#overviewRevGrad)" />
                       <path
                         d={linePath}
                         stroke="#0d5c3a"
-                        strokeWidth="3.5"
+                        strokeWidth="3"
                         strokeLinecap="round"
                         strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
                       />
-                      {coords.map((c, idx) => (
-                        <g key={idx} className="group">
-                          <circle
-                            cx={c.x}
-                            cy={c.y}
-                            r="4.5"
-                            fill="#ffffff"
-                            stroke="#0d5c3a"
-                            strokeWidth="2.5"
-                          />
-                          <title>{`${c.label}: ₦${c.val.toLocaleString()}`}</title>
-                        </g>
-                      ))}
                     </svg>
+                    {/* Crisp non-distorted dot markers aligned edge-to-edge */}
+                    {coords.map((c, idx) => (
+                      <div
+                        key={idx}
+                        title={`${c.label}: ₦${c.val.toLocaleString()}`}
+                        style={{ left: `${c.pctX}%`, top: `${c.pctY}%` }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-white border-2 border-[#0d5c3a] shadow-2xs hover:scale-125 transition-transform cursor-pointer"
+                      />
+                    ))}
                   </div>
 
                   {/* X-axis date labels */}
-                  <div className="flex justify-between text-[10px] font-semibold text-gray-400 mt-3 px-1">
+                  <div className="flex justify-between text-[10px] font-semibold text-gray-400 mt-3">
                     {coords.map((c, idx) => (
                       <span key={idx}>{c.label}</span>
                     ))}

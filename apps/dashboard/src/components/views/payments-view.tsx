@@ -336,7 +336,7 @@ export function PaymentsView({
       // update transaction status in memory
       setTransactions((prev) =>
         prev.map((tx) =>
-          tx.orderCode === (currentOrder?.shortCode || "CT-1042")
+          currentOrder && tx.orderCode === currentOrder.shortCode
             ? { ...tx, repSettlement: "Settled" }
             : tx
         )
@@ -487,8 +487,10 @@ export function PaymentsView({
                   <tbody className="divide-y divide-gray-100 text-gray-700">
                     <tr>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-gray-900">Aroko Wholesale</div>
-                        <div className="text-[11px] text-gray-400 font-mono">SUB-AW-001</div>
+                        <div className="font-semibold text-gray-900">Supplier Fulfillment Share</div>
+                        <div className="text-[11px] text-gray-400 font-mono">
+                          {settlementSplitRules[0]?.supplierSubAccountCode || "SUPPLIER-SPLIT"}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-medium">₦{currentOrderSupplier.toLocaleString()}</td>
                       <td className="px-4 py-3 text-gray-400">₦0</td>
@@ -498,8 +500,10 @@ export function PaymentsView({
                     </tr>
                     <tr>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-gray-900">Nia Stores</div>
-                        <div className="text-[11px] text-gray-400 font-mono">SUB-NS-001</div>
+                        <div className="font-semibold text-gray-900">{vendor?.businessName || "My Store"}</div>
+                        <div className="text-[11px] text-gray-400 font-mono">
+                          {vendor?.monnifySubAccountCode || "PENDING-SUBACCOUNT"}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-medium">₦{currentOrderRepGross.toLocaleString()}</td>
                       <td className="px-4 py-3 text-rose-600 font-medium">-₦{currentOrderFee.toLocaleString()}</td>
@@ -510,7 +514,7 @@ export function PaymentsView({
                     <tr className="bg-gray-50/50">
                       <td className="px-4 py-3 font-medium text-gray-500">Gateway fee</td>
                       <td className="px-4 py-3 text-gray-400">Included above</td>
-                      <td className="px-4 py-3 text-gray-400">From Nia gross</td>
+                      <td className="px-4 py-3 text-gray-400">From store gross</td>
                       <td className="px-4 py-3 text-right font-medium text-gray-700">
                         ₦{currentOrderFee.toLocaleString()} retained
                       </td>
@@ -551,7 +555,7 @@ export function PaymentsView({
                     <span>Payout retry dispatched</span>
                   </div>
                   <p className="text-[11px] text-emerald-800 leading-relaxed">
-                    Transfer PAY-NS-{currentOrder.shortCode}-R1 re-queued to Nia Stores. Monnify gateway is awaiting bank confirmation.
+                    Transfer PAY-{currentOrder.shortCode}-R1 re-queued to {vendor?.businessName || "My Store"}. Monnify gateway is awaiting bank confirmation.
                   </p>
                 </div>
               )}
@@ -559,7 +563,9 @@ export function PaymentsView({
               <div className="divide-y divide-gray-100">
                 <div className="py-2 flex justify-between">
                   <span className="text-gray-500">Beneficiary</span>
-                  <span className="font-semibold text-gray-900">Nia Stores · •••• {currentOrder.accountNumber ? currentOrder.accountNumber.slice(-4) : "0142"}</span>
+                  <span className="font-semibold text-gray-900">
+                    {vendor?.businessName || "My Store"} · {vendor?.bankAccountNumber ? `•••• ${vendor.bankAccountNumber.slice(-4)}` : currentOrder.accountNumber ? `•••• ${currentOrder.accountNumber.slice(-4)}` : "Not linked"}
+                  </span>
                 </div>
                 <div className="py-2 flex justify-between">
                   <span className="text-gray-500">Net Allocation Amount</span>
@@ -827,36 +833,54 @@ export function PaymentsView({
 
         {/* 2 Column Grid for Supplier and Reseller */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Supplier · Aroko Wholesale */}
+          {/* Supplier · Primary Split Counterparty */}
           <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-4 text-xs">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-gray-900">Supplier · Aroko Wholesale</h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                Ready
+              <h3 className="text-sm font-bold text-gray-900">
+                Supplier · {settlementSplitRules[0]?.name || "Connected Network Supplier"}
+              </h3>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                  settlementSplitRules.length > 0
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-gray-100 text-gray-600"
+                }`}
+              >
+                {settlementSplitRules.length > 0 ? "Ready" : "No split rule"}
               </span>
             </div>
 
             <div className="divide-y divide-gray-100">
               <div className="py-2.5 flex justify-between">
                 <span className="text-gray-500">Business identity</span>
-                <span className="font-semibold text-gray-900">Verified</span>
+                <span className="font-semibold text-gray-900">
+                  {settlementSplitRules.length > 0 ? "Verified Partner" : "Pending supplier link"}
+                </span>
               </div>
               <div className="py-2.5 flex justify-between">
-                <span className="text-gray-500">Account name</span>
-                <span className="font-semibold text-gray-900">Aroko Wholesale</span>
+                <span className="text-gray-500">Rule name</span>
+                <span className="font-semibold text-gray-900">
+                  {settlementSplitRules[0]?.name || "—"}
+                </span>
               </div>
               <div className="py-2.5 flex justify-between">
-                <span className="text-gray-500">Bank account</span>
-                <span className="font-semibold text-gray-900">Example bank · •••• 4201</span>
+                <span className="text-gray-500">Split Allocation</span>
+                <span className="font-semibold text-gray-900">
+                  {settlementSplitRules[0]
+                    ? `${(settlementSplitRules[0].supplierShareBps / 100).toFixed(0)}% Supplier / ${(settlementSplitRules[0].resellerShareBps / 100).toFixed(0)}% Store`
+                    : "Not configured"}
+                </span>
               </div>
               <div className="py-2.5 flex justify-between">
                 <span className="text-gray-500">Gateway subaccount</span>
-                <span className="font-mono font-semibold text-gray-900">SUB-AW-001 · Active</span>
+                <span className="font-mono font-semibold text-gray-900">
+                  {settlementSplitRules[0]?.supplierSubAccountCode || "Not provisioned"}
+                </span>
               </div>
             </div>
 
             <p className="text-[11px] text-gray-400">
-              Supplier payout details are managed by Aroko. You cannot change their beneficiary.
+              Supplier payout beneficiaries are verified and managed directly by the connected wholesale partner.
             </p>
 
             <button
@@ -951,9 +975,15 @@ export function PaymentsView({
             </div>
 
             <p className="text-[11px] text-gray-400">
-              Active account: {vendor?.bankName || "Moniepoint MFB"} ••••{" "}
-              {vendor?.bankAccountNumber ? vendor.bankAccountNumber.slice(-4) : "4567"}{" "}
-              (Subaccount: <span className="font-mono font-bold text-gray-600">{vendor?.monnifySubAccountCode || "SUB-NS-001"}</span>) receives instant split disbursements.
+              Active account:{" "}
+              {vendor?.bankAccountNumber
+                ? `${vendor.bankName || "Linked Bank"} •••• ${vendor.bankAccountNumber.slice(-4)}`
+                : "No settlement bank linked yet"}{" "}
+              (Subaccount:{" "}
+              <span className="font-mono font-bold text-gray-600">
+                {vendor?.monnifySubAccountCode || "Pending"}
+              </span>
+              ) receives instant split disbursements.
             </p>
 
             <button
@@ -1062,7 +1092,7 @@ export function PaymentsView({
                   <span>Gateway subaccount ready</span>
                 </div>
                 <p className="text-[11px] text-emerald-800 leading-relaxed">
-                  {vendor?.monnifySubAccountCode || "SUB-NS-002"} provisioned and linked to Monnify escrow split router.
+                  {vendor?.monnifySubAccountCode || "Store subaccount"} provisioned and linked to Monnify escrow split router.
                 </p>
               </div>
             )}
@@ -1086,7 +1116,9 @@ export function PaymentsView({
           <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
               <div className="flex justify-between items-center">
-                <h3 className="font-bold text-gray-900 text-sm">Aroko Wholesale · Verification</h3>
+                <h3 className="font-bold text-gray-900 text-sm">
+                  {settlementSplitRules[0]?.name || vendor?.businessName || "Store"} · Verification
+                </h3>
                 <button
                   onClick={() => setShowVerificationModal(false)}
                   className="text-gray-400 hover:text-gray-600"
@@ -1095,10 +1127,10 @@ export function PaymentsView({
                 </button>
               </div>
               <div className="text-xs space-y-2 text-gray-700">
-                <p><strong>CAC Registration:</strong> RC-982341 (Active)</p>
-                <p><strong>TIN:</strong> 21980324-0001</p>
-                <p><strong>Settlement NUBAN:</strong> Example bank (•••• 4201)</p>
-                <p><strong>Monnify Subaccount:</strong> SUB-AW-001 (Automated splits enabled)</p>
+                <p><strong>Verified Legal Name:</strong> {vendor?.verifiedLegalName || vendor?.businessName || "Pending KYC"}</p>
+                <p><strong>Settlement Bank:</strong> {vendor?.bankName || "Not linked"} {vendor?.bankAccountNumber ? `(•••• ${vendor.bankAccountNumber.slice(-4)})` : ""}</p>
+                <p><strong>Monnify Subaccount:</strong> {settlementSplitRules[0]?.supplierSubAccountCode || vendor?.monnifySubAccountCode || "Not provisioned"}</p>
+                <p><strong>Split Routing:</strong> {settlementSplitRules.length > 0 ? `${settlementSplitRules.length} active split rule(s)` : "Standard direct settlement"}</p>
               </div>
               <button
                 onClick={() => setShowVerificationModal(false)}

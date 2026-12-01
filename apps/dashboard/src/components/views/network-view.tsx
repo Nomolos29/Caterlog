@@ -305,17 +305,21 @@ export function NetworkView({
 }: NetworkViewProps) {
   const isVendor = isVendorRole(workspaceRole);
   const isReseller = isResellerRole(workspaceRole);
-  // Connected suppliers list & wholesale directory
+  // Connected suppliers list & wholesale directory (hydrated strictly from PostgreSQL)
   const [connectedSuppliers, setConnectedSuppliers] = useState<
     SupplierProfile[]
-  >([SUPPLIERS_DATA[0]]);
+  >([]);
   const [directorySuppliers, setDirectorySuppliers] =
-    useState<SupplierProfile[]>(SUPPLIERS_DATA);
+    useState<SupplierProfile[]>([]);
   const [selectedSupplier, setSelectedSupplier] =
     useState<SupplierProfile | null>(null);
 
   useEffect(() => {
-    if (!dbSuppliers || dbSuppliers.length === 0) return;
+    if (!dbSuppliers || dbSuppliers.length === 0) {
+      setDirectorySuppliers([]);
+      setConnectedSuppliers([]);
+      return;
+    }
     const mapped: SupplierProfile[] = dbSuppliers.map((sup) => ({
       id: sup.id,
       name: sup.name,
@@ -384,11 +388,7 @@ export function NetworkView({
     const connected = mapped.filter(
       (s) => mirroredIds.has(s.id) || mirroredIds.has(s.slug),
     );
-    if (connected.length > 0) {
-      setConnectedSuppliers(connected);
-    } else if (mapped.length > 0) {
-      setConnectedSuppliers([mapped[0]]);
-    }
+    setConnectedSuppliers(connected);
   }, [dbSuppliers, resellerMirrors]);
 
   const isPro = workspaceRole === "pro";
@@ -866,7 +866,7 @@ export function NetworkView({
                     <div className="flex items-center gap-2 self-start sm:self-center">
                       <a
                         href={`https://wa.me/${sup.whatsapp}?text=${encodeURIComponent(
-                          `Hello ${sup.name}, reaching out from Nia Stores regarding our wholesale partnership on Caterlog.`,
+                          `Hello ${sup.name}, reaching out regarding our wholesale partnership on Caterlog.`,
                         )}`}
                         target="_blank"
                         rel="noreferrer"

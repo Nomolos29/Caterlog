@@ -27,93 +27,6 @@ interface BookingsViewProps {
   onOpenTour?: () => void;
 }
 
-const INITIAL_BOOKINGS: WholesaleBookingItem[] = [
-  {
-    id: "bkg-1",
-    reference: "BKG-7801",
-    clientName: "Alhaji Musa Garba",
-    clientOrganization: "Kano Central Distributors Ltd",
-    clientPhone: "+2348031122334",
-    clientType: "WHOLESALER",
-    channel: "WHATSAPP",
-    productSku: "SHOE-01",
-    productName: "Zara Block Heel (Assorted 38-41)",
-    quantity: 25,
-    unitPriceNaira: 22000,
-    totalAmountNaira: 550000,
-    depositRequiredNaira: 165000,
-    depositPaidNaira: 165000,
-    depositStatus: "PAID",
-    targetDeliveryDate: "2026-11-28",
-    requestedAt: "2026-11-18 14:20",
-    status: "DEPOSIT_PAID",
-    notes: "Requires solid carton packaging for haulage to Sabon Gari Market, Kano.",
-  },
-  {
-    id: "bkg-2",
-    reference: "BKG-7802",
-    clientName: "Folashade Balogun",
-    clientOrganization: "Lekki Luxe Reseller Network",
-    clientPhone: "+2348129988776",
-    clientType: "RESELLER_NETWORK",
-    channel: "INSTAGRAM",
-    productSku: "BAG-01",
-    productName: "Mini Structured Leather Bag",
-    quantity: 12,
-    unitPriceNaira: 32000,
-    totalAmountNaira: 384000,
-    depositRequiredNaira: 115200,
-    depositPaidNaira: 0,
-    depositStatus: "UNPAID",
-    targetDeliveryDate: "2026-12-02",
-    requestedAt: "2026-11-19 09:15",
-    status: "REQUESTED",
-    notes: "Requested via Instagram DM. Wants delivery directly to Lekki Phase 1 hub.",
-  },
-  {
-    id: "bkg-3",
-    reference: "BKG-7803",
-    clientName: "Chidi & Sons Trading",
-    clientOrganization: "Mainland Retail Outlets",
-    clientPhone: "+2348023344556",
-    clientType: "WHOLESALER",
-    channel: "WHATSAPP",
-    productSku: "FLASK-01",
-    productName: "Smart Vacuum Temperature Flask",
-    quantity: 50,
-    unitPriceNaira: 8500,
-    totalAmountNaira: 425000,
-    depositRequiredNaira: 127500,
-    depositPaidNaira: 127500,
-    depositStatus: "PAID",
-    targetDeliveryDate: "2026-11-24",
-    requestedAt: "2026-11-17 11:00",
-    status: "READY_FOR_DISPATCH",
-    notes: "Stock packed and ready for GIG Logistics pickup.",
-  },
-  {
-    id: "bkg-4",
-    reference: "BKG-7804",
-    clientName: "Amina Corporate Gifts",
-    clientOrganization: "Abuja Enterprise Suppliers",
-    clientPhone: "+2348095566778",
-    clientType: "CORPORATE",
-    channel: "FACEBOOK",
-    productSku: "BAG-01",
-    productName: "Mini Structured Leather Bag (Black)",
-    quantity: 20,
-    unitPriceNaira: 31000,
-    totalAmountNaira: 620000,
-    depositRequiredNaira: 310000,
-    depositPaidNaira: 310000,
-    depositStatus: "PAID",
-    targetDeliveryDate: "2026-11-20",
-    requestedAt: "2026-11-15 16:45",
-    status: "FULFILLED",
-    notes: "End-of-year corporate retreat order. Balance cleared via Monnify transfer.",
-  },
-];
-
 export function BookingsView({
   products,
   dbBookings,
@@ -123,7 +36,7 @@ export function BookingsView({
   onOpenTour,
 }: BookingsViewProps) {
   const [bookings, setBookings] = useState<WholesaleBookingItem[]>(
-    dbBookings && dbBookings.length > 0 ? dbBookings : INITIAL_BOOKINGS
+    dbBookings ?? []
   );
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -131,9 +44,7 @@ export function BookingsView({
   const defaultDepositPercent = bookingCatalogRules?.defaultDepositPercent ?? 30;
 
   useEffect(() => {
-    if (dbBookings && dbBookings.length > 0) {
-      setBookings(dbBookings);
-    }
+    setBookings(dbBookings ?? []);
   }, [dbBookings]);
 
   // New Booking Modal State

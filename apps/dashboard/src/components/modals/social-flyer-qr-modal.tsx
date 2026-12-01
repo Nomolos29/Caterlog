@@ -3,7 +3,7 @@
 import React, { useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { ProductItem, VendorProfile } from "@/lib/types";
-import { resolveImageUrl } from "@/lib/api";
+import { buildStorefrontUrl, getStorefrontHostDisplay, resolveImageUrl } from "@/lib/api";
 
 interface SocialFlyerQrModalProps {
   isOpen: boolean;
@@ -89,10 +89,8 @@ export function SocialFlyerQrModal({
   const activeProduct =
     products.find((p) => p.skuCode === selectedSku) || initialProduct || products[0];
 
-  const storeUrl =
-    typeof window !== "undefined"
-      ? `${window.location.hostname}:3001/${vendor.slug}`
-      : `caterlog.store/${vendor.slug}`;
+  const storeUrl = `${getStorefrontHostDisplay()}/${vendor.slug}`;
+  const fullStoreUrl = buildStorefrontUrl(vendor.slug);
 
   const comparePrice = activeProduct?.customFields?.compareAtPriceNaira
     ? Number(activeProduct.customFields.compareAtPriceNaira)
@@ -103,8 +101,8 @@ export function SocialFlyerQrModal({
         comparePrice && comparePrice > activeProduct.basePriceNaira
           ? ` (Was ~₦${comparePrice.toLocaleString()}~)`
           : ""
-      }\n📦 Stock: ${activeProduct.availableStock} units available\n\n👉 Order directly on our website or reply with *${activeProduct.skuCode}* on WhatsApp:\nhttps://${storeUrl}`
-    : `🛍️ Shop *${vendor.businessName}* online!\nBrowse our verified catalog with instant stock reservation and doorway delivery:\nhttps://${storeUrl}`;
+      }\n📦 Stock: ${activeProduct.availableStock} units available\n\n👉 Order directly on our website or reply with *${activeProduct.skuCode}* on WhatsApp:\n${fullStoreUrl}`
+    : `🛍️ Shop *${vendor.businessName}* online!\nBrowse our verified catalog with instant stock reservation and doorway delivery:\n${fullStoreUrl}`;
 
   const handleCopyCaption = () => {
     if (typeof window !== "undefined") {

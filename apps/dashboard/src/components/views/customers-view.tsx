@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { api } from "@/lib/api";
 import type { CustomerRecordItem, DiscountItem, OrderItem, VendorState } from "@/lib/types";
 import { EmptyState } from "../ui/empty-state";
@@ -545,10 +546,18 @@ export function CustomersView({
         </>
       )}
 
-      {/* Customer Profile Modal (Matching Customer Profile & History.png) */}
-      {selectedCustomer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-900/25 backdrop-blur-md overflow-hidden">
-          <div className="bg-white rounded-none sm:rounded-[28px] max-w-2xl w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] overflow-y-auto shadow-2xl border-0 sm:border border-gray-100 p-5 sm:p-8 animate-popup-spring">
+      {/* Customer Profile Modal (Viewport-centered Portal) */}
+      {selectedCustomer &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-0 sm:p-4 bg-slate-900/35 backdrop-blur-md overflow-hidden"
+            onClick={() => setSelectedCustomerPhone(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-none sm:rounded-[28px] max-w-2xl w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] overflow-y-auto shadow-2xl border-0 sm:border border-gray-100 p-5 sm:p-8 animate-popup-spring"
+            >
             {/* Modal Header */}
             <div className="flex items-start justify-between border-b border-gray-100 pb-5">
               <div className="flex items-center gap-4">
@@ -777,16 +786,19 @@ export function CustomersView({
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Standalone Popup 1: Add Customer to CRM */}
-      {showAddCustomerModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/25 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden animate-backdrop-fade"
-          onClick={() => setShowAddCustomerModal(false)}
-        >
+      {showAddCustomerModal &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] bg-slate-900/35 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden animate-backdrop-fade"
+            onClick={() => setShowAddCustomerModal(false)}
+          >
           <form
             onSubmit={handleCreateCustomerSubmit}
             onClick={(e) => e.stopPropagation()}
@@ -899,15 +911,18 @@ export function CustomersView({
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Standalone Popup 2: Customer Segment Broadcast & Abandoned Order Recovery */}
-      {showBroadcastModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/25 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden animate-backdrop-fade"
-          onClick={() => setShowBroadcastModal(false)}
-        >
+      {showBroadcastModal &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] bg-slate-900/35 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden animate-backdrop-fade"
+            onClick={() => setShowBroadcastModal(false)}
+          >
           <div
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-none sm:rounded-[28px] max-w-xl w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] p-5 sm:p-8 shadow-[0_28px_80px_-12px_rgba(15,23,42,0.18)] border-0 sm:border border-slate-200/80 space-y-5 text-xs overflow-y-auto animate-popup-spring"
@@ -1098,7 +1113,8 @@ export function CustomersView({
               </form>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

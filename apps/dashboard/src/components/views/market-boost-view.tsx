@@ -20,13 +20,6 @@ export const NIGERIAN_STATES = [
   "Taraba", "Yobe", "Zamfara"
 ];
 
-const DEFAULT_NETWORK_RESELLERS = [
-  "Nia Stores",
-  "Zuri Fashion Hub",
-  "Kemi Luxe Dropship",
-  "Abuja Style Plug",
-];
-
 interface MarketBoostViewProps {
   initialTab?: "visibility" | "setup" | "subscription";
   vendorName?: string;
@@ -60,7 +53,7 @@ export function MarketBoostView({
   // Listing status (hydrated from database MarketBoostListing when present)
   const [listingPublished, setListingPublished] = useState(listing?.isPublished ?? false);
   const [showDirPreviewModal, setShowDirPreviewModal] = useState(false);
-  const [showResellerModal, setShowResellerModal] = useState(false);
+  const [selectedMirror, setSelectedMirror] = useState<ResellerMirror | null>(null);
 
   // Listing setup form states
   const [businessName, setBusinessName] = useState(listing?.businessName || vendorName || "My Store");
@@ -153,7 +146,7 @@ export function MarketBoostView({
 
   // Available drop-shippers / resellers in network
   const networkResellers = useMemo(() => {
-    const names = new Set<string>(DEFAULT_NETWORK_RESELLERS);
+    const names = new Set<string>();
     for (const m of resellerMirrors) {
       if (m.supplierName) names.add(m.supplierName);
     }
@@ -2341,7 +2334,7 @@ export function MarketBoostView({
                     resellerMirrors.map((mirror) => (
                       <tr
                         key={mirror.id}
-                        onClick={() => setShowResellerModal(true)}
+                        onClick={() => setSelectedMirror(mirror)}
                         className="hover:bg-gray-50 cursor-pointer"
                       >
                         <td className="px-5 py-3.5 font-semibold text-gray-900">
@@ -2363,14 +2356,16 @@ export function MarketBoostView({
               </table>
             </div>
 
-            <div className="p-4 border-t border-gray-100">
-              <button
-                onClick={() => setShowResellerModal(true)}
-                className="text-xs text-gray-700 hover:text-gray-900 font-medium"
-              >
-                Manage reseller relationship →
-              </button>
-            </div>
+            {resellerMirrors.length > 0 && (
+              <div className="p-4 border-t border-gray-100">
+                <button
+                  onClick={() => setSelectedMirror(resellerMirrors[0] ?? null)}
+                  className="text-xs text-gray-700 hover:text-gray-900 font-medium cursor-pointer"
+                >
+                  Manage reseller relationship →
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -2437,24 +2432,44 @@ export function MarketBoostView({
       )}
 
       {/* Modals for Reseller & Preview */}
-      {showResellerModal && (
+      {selectedMirror && (
         <div className="fixed inset-0 z-50 bg-slate-900/25 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden">
           <div className="bg-white rounded-none sm:rounded-[28px] max-w-md w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] overflow-y-auto p-6 space-y-4 shadow-2xl animate-popup-spring">
             <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-900 text-sm">Reseller: Nia Stores</h3>
-              <button onClick={() => setShowResellerModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+              <h3 className="font-bold text-gray-900 text-sm">
+                Partner: {selectedMirror.supplierName || selectedMirror.supplierSlug || selectedMirror.supplierId}
+              </h3>
+              <button onClick={() => setSelectedMirror(null)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
                 ✕
               </button>
             </div>
             <div className="text-xs space-y-2 text-gray-700">
-              <p><strong>Status:</strong> Active &amp; Mirrored</p>
-              <p><strong>Connected Date:</strong> 3 Nov 2026</p>
-              <p><strong>Mirrored Catalogs:</strong> Drinkware, Kitchen essentials, Storage (3 items)</p>
-              <p><strong>Paid Sales Generated:</strong> ₦50,000 (3 orders)</p>
-              <p><strong>Latest Fulfillment:</strong> Order CT-1042 (2 units stainless flask)</p>
+              <p><strong>Status:</strong> {selectedMirror.status}</p>
+              <p>
+                <strong>Last Synced:</strong>{" "}
+                {selectedMirror.lastSyncedAt
+                  ? new Date(selectedMirror.lastSyncedAt).toLocaleDateString("en-NG", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "Synced"}
+              </p>
+              <p>
+                <strong>Mirrored SKUs:</strong>{" "}
+                {selectedMirror.mirroredProductSkus.length > 0
+                  ? `${selectedMirror.mirroredProductSkus.length} SKU(s) (${selectedMirror.mirroredProductSkus.slice(0, 5).join(", ")}${selectedMirror.mirroredProductSkus.length > 5 ? "…" : ""})`
+                  : "All eligible catalog items"}
+              </p>
+              <p>
+                <strong>Default Markup:</strong> +{(selectedMirror.defaultMarkupBps / 100).toFixed(1)}%
+              </p>
+              <p>
+                <strong>Mirror ID:</strong> <span className="font-mono">{selectedMirror.id}</span>
+              </p>
             </div>
             <button
-              onClick={() => setShowResellerModal(false)}
+              onClick={() => setSelectedMirror(null)}
               className="w-full py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold rounded-lg cursor-pointer"
             >
               Close

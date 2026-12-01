@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { api } from "@/lib/api";
+import { api, getStorefrontHostDisplay } from "@/lib/api";
 import { authClient } from "@/lib/auth/client";
 import type { PlatformRole, SocialAccountSync } from "@/lib/types";
 import { NIGERIAN_STATES } from "./market-boost-view";
@@ -1032,7 +1032,7 @@ export function AuthView({
                   </label>
                   <div className="flex items-center border border-slate-200 rounded-2xl overflow-hidden bg-slate-50">
                     <span className="px-2.5 py-3 text-[11px] text-slate-400 font-mono border-r border-slate-200">
-                      caterlog.store/
+                      {getStorefrontHostDisplay()}/
                     </span>
                     <input
                       type="text"
@@ -1136,7 +1136,7 @@ export function AuthView({
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
                 <span>✓</span>
-                <span>caterlog.store/{customSlug || "store"} Claimed</span>
+                <span>{getStorefrontHostDisplay()}/{customSlug || "store"} Claimed</span>
               </span>
               <span className="text-[10px] font-bold text-slate-400">Meta Business Sync</span>
             </div>
