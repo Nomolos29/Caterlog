@@ -35,7 +35,7 @@ export function LiveStorefrontPageClient({
   const [discounts, setDiscounts] = useState<StorefrontDiscount[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [errorStatus, setErrorStatus] = useState<404 | "error" | null>(null);
+  const [errorStatus, setErrorStatus] = useState<"not_found" | "server_error" | "network_error" | null>(null);
   const [liveConnected, setLiveConnected] = useState(false);
 
   const getApiHost = useCallback(() => resolveStorefrontApiBase(), []);
@@ -49,26 +49,33 @@ export function LiveStorefrontPageClient({
       const directUrl = `${getApiHost()}${relativeUrl}`;
 
       try {
-        let res: Response;
+        let res: Response | null = null;
         try {
-          // Prefer the explicit API origin; fall back to the same-origin Next.js proxy.
           res = await fetch(directUrl, { cache: "no-store" });
-          if (res.status === 404) {
-            setErrorStatus(404);
-            setError(`Storefront "${slug}" was not found.`);
-            return;
-          }
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
         } catch {
+          // Only fall back to same-origin proxy on genuine network failure (never on HTTP 404/500)
           res = await fetch(relativeUrl, { cache: "no-store" });
         }
+
         if (res.status === 404) {
-          setErrorStatus(404);
-          setError(`Storefront "${slug}" was not found.`);
+          setErrorStatus("not_found");
+          setError(`Storefront "${slug}" does not exist or the link is incorrect.`);
+          return;
+        }
+        if (res.status >= 500) {
+          setErrorStatus("server_error");
+          setError("Our servers hit a temporary snag loading this storefront. Please retry in a moment.");
           return;
         }
         if (!res.ok) {
-          throw new Error(`Storefront request failed with HTTP ${res.status}`);
+          let apiMsg = `Could not load storefront (HTTP ${res.status}).`;
+          try {
+            const errBody = await res.json();
+            if (errBody?.error) apiMsg = String(errBody.error);
+          } catch {}
+          setErrorStatus("server_error");
+          setError(apiMsg);
+          return;
         }
         setErrorStatus(null);
         const data = (await res.json()) as PublicStorefrontPayload;
@@ -97,7 +104,12 @@ export function LiveStorefrontPageClient({
         );
         setError(null);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load storefront.");
+        setErrorStatus("network_error");
+        setError(
+          err instanceof Error && err.message
+            ? "Could not reach Caterlog right now. Please check your internet connection and try again."
+            : "Network connection error. Please try again."
+        );
       } finally {
         if (showSpinner) setLoading(false);
       }
@@ -150,9 +162,16 @@ export function LiveStorefrontPageClient({
   if (error || !vendor || !config) {
     return (
       <PlatformStateScreen
-        variant={errorStatus === 404 ? "not_found" : "error"}
+        variant={errorStatus === "not_found" ? "not_found" : "error"}
         storeSlug={slug}
-        message={errorStatus === 404 ? undefined : error || undefined}
+        title={
+          errorStatus === "server_error"
+            ? "Temporary Server Error"
+            : errorStatus === "network_error"
+            ? "Unable to Connect to Caterlog"
+            : undefined
+        }
+        message={errorStatus === "not_found" ? undefined : error || undefined}
         onRetry={() => void loadStorefront(true)}
       />
     );

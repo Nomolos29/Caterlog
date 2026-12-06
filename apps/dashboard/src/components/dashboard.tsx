@@ -199,6 +199,8 @@ export function Dashboard() {
   const [twoFactorPromptDismissed, setTwoFactorPromptDismissed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authInitialMode, setAuthInitialMode] = useState<"login" | "onboarding">("login");
+  const [authClaimSlug, setAuthClaimSlug] = useState<string>("");
 
   const handleOpenTour = (chapter?: NavView) => {
     setTourInitialChapter(chapter || currentView);
@@ -261,9 +263,35 @@ export function Dashboard() {
   }, []);
 
   // Strict production session check on mount (`GET /api/v1/auth/me`)
+  // Security Rule: If the user explicitly navigated via ?auth=signup or ?auth=login
+  // (e.g. clicking "Create Your Store" or "Sign In" from a storefront), NEVER silently
+  // drop them into a previously logged-in dashboard — enforce explicit fresh auth.
   useEffect(() => {
     let active = true;
     void (async () => {
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        const authIntent = (params.get("auth") || "").trim().toLowerCase();
+        const claimSlug = (params.get("claim") || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+
+        if (authIntent === "signup" || authIntent === "register" || authIntent === "login") {
+          setAuthInitialMode(authIntent === "login" ? "login" : "onboarding");
+          if (claimSlug) setAuthClaimSlug(claimSlug);
+          try {
+            await api.logoutAccount();
+          } catch {
+            // Ignore if no prior server session exists
+          }
+          if (!active) return;
+          setAuthSession(null);
+          setStoredSessionToken(null);
+          localStorage.removeItem("caterlog_auth");
+          setLoading(false);
+          setAuthVerifying(false);
+          return;
+        }
+      }
+
       try {
         const me = await api.getCurrentSessionMe();
         if (!active) return;
@@ -431,11 +459,15 @@ export function Dashboard() {
   if (!authSession) {
     return (
       <AuthView
-        initialMode="login"
+        initialMode={authInitialMode}
+        initialClaimSlug={authClaimSlug}
         onLoginSuccess={(user) => {
           setAuthSession(user);
           if (typeof window !== "undefined") {
             localStorage.setItem("caterlog_auth", JSON.stringify(user));
+            if (window.location.search.includes("auth=")) {
+              window.history.replaceState({}, document.title, window.location.pathname);
+            }
           }
           const roleMap: Record<string, PlatformRole> = {
             reseller: "reseller",

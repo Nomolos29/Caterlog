@@ -20,29 +20,40 @@ export interface AuthenticatedTenantContext {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Password & Token Cryptography (Zero Native Dependencies — Vercel Safe)     */
+/* Post-Quantum Symmetric Cryptography & Anti-AI Penetration Defense          */
+/* (Memory-hard scrypt 512-bit key + 256-bit salt, SHA3-512 512-bit tokens,   */
+/* constant-time verification & progressive exponential backoff)              */
 /* -------------------------------------------------------------------------- */
 
-const SCRYPT_N = 16384;
+const SCRYPT_N = 32768;
 const SCRYPT_R = 8;
 const SCRYPT_P = 1;
-const SCRYPT_KEYLEN = 64;
+const SCRYPT_KEYLEN = 64; // 512-bit derived key -> 256-bit post-quantum security (Grover-resistant)
+const SCRYPT_MAXMEM = 64 * 1024 * 1024;
+
+// Precomputed dummy hash for constant-time authentication against user-enumeration timing attacks
+const DUMMY_PASSWORD_HASH = `scrypt-v2$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${"0".repeat(64)}$${"0".repeat(128)}`;
 
 export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString("hex");
+  const salt = crypto.randomBytes(32).toString("hex"); // 256-bit CSPRNG salt
   const derived = crypto
     .scryptSync(password, salt, SCRYPT_KEYLEN, {
       N: SCRYPT_N,
       r: SCRYPT_R,
       p: SCRYPT_P,
+      maxmem: SCRYPT_MAXMEM,
     })
     .toString("hex");
-  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${derived}`;
+  return `scrypt-v2$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${derived}`;
+}
+
+export function needsPasswordRehash(storedHash: string): boolean {
+  return !storedHash.startsWith(`scrypt-v2$${SCRYPT_N}$`);
 }
 
 export function verifyPassword(password: string, storedHash: string): boolean {
   const parts = storedHash.split("$");
-  if (parts.length !== 6 || parts[0] !== "scrypt") {
+  if (parts.length !== 6 || (parts[0] !== "scrypt" && parts[0] !== "scrypt-v2")) {
     return false;
   }
   const N = Number(parts[1]);
@@ -55,6 +66,7 @@ export function verifyPassword(password: string, storedHash: string): boolean {
       N,
       r,
       p,
+      maxmem: SCRYPT_MAXMEM,
     });
     const expected = Buffer.from(expectedHex, "hex");
     if (derived.length !== expected.length) return false;
@@ -65,18 +77,27 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 }
 
 export function generateRawSessionToken(): string {
-  return `cl_live_${crypto.randomBytes(32).toString("hex")}`;
+  // 512-bit CSPRNG entropy (256-bit post-quantum symmetric security)
+  return `cl_pq_${crypto.randomBytes(64).toString("hex")}`;
 }
 
 export function hashSessionToken(rawToken: string): string {
+  // NIST FIPS 202 SHA3-512 (512-bit digest -> 256-bit post-quantum collision/preimage resistance)
+  return crypto.createHash("sha3-512").update(rawToken).digest("hex");
+}
+
+function hashLegacySessionToken(rawToken: string): string {
   return crypto.createHash("sha256").update(rawToken).digest("hex");
 }
 
 /* -------------------------------------------------------------------------- */
-/* Sliding-Window Rate Limiter (Per-IP & Per-Email Brute-Force Defense)       */
+/* Anti-AI Progressive Sliding-Window Rate Limiter                            */
 /* -------------------------------------------------------------------------- */
 
-const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+const rateLimitBuckets = new Map<
+  string,
+  { count: number; resetAt: number; strikes: number }
+>();
 
 export function checkAuthRateLimit(
   key: string,
@@ -84,12 +105,30 @@ export function checkAuthRateLimit(
   windowMs = 15 * 60 * 1000
 ): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now();
+  // Prevent unbounded memory growth from distributed bot scans
+  if (rateLimitBuckets.size > 20_000) {
+    for (const [k, v] of rateLimitBuckets.entries()) {
+      if (v.resetAt <= now) rateLimitBuckets.delete(k);
+    }
+  }
+
   const existing = rateLimitBuckets.get(key);
   if (!existing || existing.resetAt <= now) {
-    rateLimitBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    const prevStrikes = existing && now - existing.resetAt < windowMs * 4 ? existing.strikes : 0;
+    rateLimitBuckets.set(key, {
+      count: 1,
+      resetAt: now + windowMs,
+      strikes: prevStrikes,
+    });
     return { allowed: true, retryAfterSec: 0 };
   }
   if (existing.count >= maxAttempts) {
+    // Exponential penalty on repeated automated penetration retries (up to 4x window)
+    existing.strikes = Math.min(4, existing.strikes + 1);
+    const penaltyMs = windowMs * Math.pow(2, existing.strikes - 1);
+    if (existing.resetAt < now + penaltyMs) {
+      existing.resetAt = now + Math.min(penaltyMs, 60 * 60 * 1000);
+    }
     return {
       allowed: false,
       retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
@@ -339,6 +378,8 @@ export async function loginUserWithPassword(input: {
   });
 
   if (!user || !user.primaryVendor) {
+    // Constant-time dummy scrypt work to defeat AI/automated account-enumeration timing attacks
+    verifyPassword(input.password, DUMMY_PASSWORD_HASH);
     throw Object.assign(new Error("Invalid email or password."), { status: 401 });
   }
 
@@ -380,12 +421,16 @@ export async function loginUserWithPassword(input: {
   const role = normalizePlatformRole(user.primaryVendor.role);
 
   const session = await prisma.$transaction(async (tx) => {
+    const upgradedHash = needsPasswordRehash(user.passwordHash)
+      ? hashPassword(input.password)
+      : undefined;
     await tx.accountUser.update({
       where: { id: user.id },
       data: {
         failedLoginAttempts: 0,
         lockedUntil: null,
         lastLoginAt: new Date(),
+        ...(upgradedHash ? { passwordHash: upgradedHash } : {}),
       },
     });
 
@@ -425,9 +470,12 @@ export async function resolveAuthenticatedSession(
 ): Promise<AuthenticatedTenantContext | null> {
   if (!rawToken || rawToken.length < 16) return null;
   const tokenHash = hashSessionToken(rawToken);
+  const legacyHash = hashLegacySessionToken(rawToken);
 
-  const session = await prisma.vendorAuthSession.findUnique({
-    where: { token: tokenHash },
+  const session = await prisma.vendorAuthSession.findFirst({
+    where: {
+      OR: [{ token: tokenHash }, { token: legacyHash }],
+    },
     include: {
       vendor: true,
       user: true,
@@ -454,9 +502,13 @@ export async function resolveAuthenticatedSession(
 export async function revokeAuthSession(rawToken: string): Promise<void> {
   if (!rawToken) return;
   const tokenHash = hashSessionToken(rawToken);
+  const legacyHash = hashLegacySessionToken(rawToken);
   await prisma.vendorAuthSession
     .updateMany({
-      where: { token: tokenHash, revokedAt: null },
+      where: {
+        OR: [{ token: tokenHash }, { token: legacyHash }],
+        revokedAt: null,
+      },
       data: { revokedAt: new Date() },
     })
     .catch(() => {});
@@ -1299,5 +1351,79 @@ export class TenantEnginePool {
 
   public invalidateSlug(vendorSlug: string): void {
     this.pool.delete(vendorSlug.trim().toLowerCase());
+  }
+}
+
+export interface PublicStorefrontSearchResult {
+  slug: string;
+  businessName: string;
+  role: string;
+  verificationStatus: string;
+  baseState: string;
+  baseCity: string;
+  productCount: number;
+  vacationModeEnabled: boolean;
+}
+
+/**
+ * Real-time public storefront directory search (strictly public fields only — never leaks
+ * emails, phones, bank details, or internal IDs).
+ */
+export async function searchPublicStorefronts(
+  query: string,
+  limit = 8
+): Promise<PublicStorefrontSearchResult[]> {
+  try {
+    const clean = query.trim().slice(0, 64);
+    const safeLimit = Math.min(20, Math.max(1, limit));
+
+    const vendors = await prisma.vendor.findMany({
+      where: clean
+        ? {
+            OR: [
+              { slug: { contains: clean, mode: "insensitive" } },
+              { businessName: { contains: clean, mode: "insensitive" } },
+              { baseCity: { contains: clean, mode: "insensitive" } },
+              { baseState: { contains: clean, mode: "insensitive" } },
+            ],
+          }
+        : undefined,
+      select: {
+        slug: true,
+        businessName: true,
+        role: true,
+        verificationStatus: true,
+        baseState: true,
+        baseCity: true,
+        storefrontConfig: true,
+        _count: { select: { products: true } },
+      },
+      orderBy: [{ updatedAt: "desc" }],
+      take: safeLimit,
+    });
+
+    return vendors
+      .filter((v) => v.slug && v.businessName)
+      .map((v) => {
+        const sf =
+          v.storefrontConfig &&
+          typeof v.storefrontConfig === "object" &&
+          !Array.isArray(v.storefrontConfig)
+            ? (v.storefrontConfig as Record<string, unknown>)
+            : {};
+        return {
+          slug: v.slug,
+          businessName: v.businessName,
+          role: v.role,
+          verificationStatus: v.verificationStatus,
+          baseState: v.baseState || "Lagos",
+          baseCity: v.baseCity || "Ikeja",
+          productCount: v._count?.products ?? 0,
+          vacationModeEnabled: Boolean(sf.vacationModeEnabled),
+        };
+      });
+  } catch (err) {
+    console.warn("[StorefrontSearch] Non-fatal search error:", err);
+    return [];
   }
 }

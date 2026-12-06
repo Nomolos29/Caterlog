@@ -1,8 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { resolveStorefrontApiBase } from "./primitives";
 
 export type PlatformStateVariant = "not_found" | "maintenance" | "coming_soon" | "error";
+
+export interface PublicStorefrontSearchHit {
+  slug: string;
+  businessName: string;
+  role: string;
+  verificationStatus: string;
+  baseState: string;
+  baseCity: string;
+  productCount: number;
+  vacationModeEnabled: boolean;
+}
 
 export interface PlatformStateScreenProps {
   variant: PlatformStateVariant;
@@ -33,6 +45,17 @@ function resolveDashboardUrl(explicit?: string): string {
   return "https://caterlog.vercel.app";
 }
 
+function buildSignupUrl(dashUrl: string, claimSlug?: string): string {
+  const clean = (claimSlug || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+  return clean
+    ? `${dashUrl}/?auth=signup&claim=${encodeURIComponent(clean)}`
+    : `${dashUrl}/?auth=signup`;
+}
+
+function buildLoginUrl(dashUrl: string): string {
+  return `${dashUrl}/?auth=login`;
+}
+
 function CaterlogWordmark() {
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
@@ -42,6 +65,176 @@ function CaterlogWordmark() {
       <span className="text-sm font-black tracking-tight text-slate-900">
         Caterlog<span className="text-emerald-600">.store</span>
       </span>
+    </div>
+  );
+}
+
+/**
+ * Real-Time Storefront Directory Search powered by `GET /api/v1/public/storefronts/search`.
+ */
+function LiveStorefrontSearchBox({
+  dashUrl,
+  placeholder = "Search by store name, @handle, or city...",
+  showInitialFeatured = false,
+  onSelectStore,
+}: {
+  dashUrl: string;
+  placeholder?: string;
+  showInitialFeatured?: boolean;
+  onSelectStore?: (slug: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<PublicStorefrontSearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed && !showInitialFeatured) {
+      setResults([]);
+      setHasSearched(false);
+      setSearchError(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+      setSearchError(null);
+      try {
+        const apiBase = resolveStorefrontApiBase();
+        const url = `${apiBase}/api/v1/public/storefronts/search?q=${encodeURIComponent(
+          trimmed
+        )}&limit=6`;
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = (await res.json()) as { stores?: PublicStorefrontSearchHit[] };
+        if (!cancelled) {
+          setResults(Array.isArray(data.stores) ? data.stores : []);
+          setHasSearched(true);
+        }
+      } catch {
+        if (!cancelled) {
+          setSearchError("Could not search storefronts right now. Please try again.");
+        }
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, trimmed ? 220 : 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query, showInitialFeatured]);
+
+  const openStore = (slug: string) => {
+    if (onSelectStore) {
+      onSelectStore(slug);
+    } else if (typeof window !== "undefined") {
+      window.location.href = `/${encodeURIComponent(slug)}`;
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (results.length > 0) {
+      openStore(results[0]!.slug);
+      return;
+    }
+    const clean = query.trim().toLowerCase().replace(/^@/, "").replace(/[^a-z0-9-]/g, "");
+    if (clean) openStore(clean);
+  };
+
+  const cleanClaimSlug = query.trim().toLowerCase().replace(/^@/, "").replace(/[^a-z0-9-]/g, "");
+
+  return (
+    <div className="space-y-2.5 text-left">
+      <form onSubmit={handleSubmit} className="flex gap-2">
+        <div className="relative flex-1 min-w-0">
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={placeholder}
+            className="w-full px-3.5 py-2.5 pr-9 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+          />
+          {searching && (
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin" />
+          )}
+        </div>
+        <button
+          type="submit"
+          className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+        >
+          Search
+        </button>
+      </form>
+
+      {searchError && (
+        <p className="text-[11px] font-semibold text-rose-600 px-1">{searchError}</p>
+      )}
+
+      {!searchError && results.length > 0 && (
+        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 divide-y divide-slate-200/60 overflow-hidden">
+          <div className="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+            <span>{query.trim() ? `Matching Storefronts (${results.length})` : "Active Storefronts on Caterlog"}</span>
+            <span className="text-emerald-600">Live Directory</span>
+          </div>
+          {results.map((store) => (
+            <button
+              key={store.slug}
+              type="button"
+              onClick={() => openStore(store.slug)}
+              className="w-full px-3.5 py-2.5 bg-white hover:bg-emerald-50/50 transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-extrabold text-slate-900 truncate">
+                    {store.businessName}
+                  </span>
+                  {store.verificationStatus === "VERIFIED" && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      ✓ Verified
+                    </span>
+                  )}
+                  {store.vacationModeEnabled && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                      Maintenance
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                  @{store.slug} · {store.baseCity}, {store.baseState} · {store.productCount}{" "}
+                  {store.productCount === 1 ? "item" : "items"}
+                </p>
+              </div>
+              <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                Visit →
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!searchError && !searching && hasSearched && query.trim() && results.length === 0 && (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="text-xs text-slate-600">
+            No live storefront matches <strong className="text-slate-900">&ldquo;{query.trim()}&rdquo;</strong>.
+          </div>
+          {cleanClaimSlug && (
+            <a
+              href={buildSignupUrl(dashUrl, cleanClaimSlug)}
+              className="text-[11px] font-extrabold text-emerald-700 hover:text-emerald-800 whitespace-nowrap"
+            >
+              Claim @{cleanClaimSlug} Free →
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -58,22 +251,10 @@ export function PlatformStateScreen({
   onNavigateToStore,
   onTrackOrder,
 }: PlatformStateScreenProps) {
-  const [storeInput, setStoreInput] = useState("");
   const [orderInput, setOrderInput] = useState("");
   const [copiedNotice, setCopiedNotice] = useState(false);
 
   const dashUrl = resolveDashboardUrl(dashboardUrl);
-
-  const handleFindStore = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = storeInput.trim().toLowerCase().replace(/^@/, "").replace(/[^a-z0-9-]/g, "");
-    if (!clean) return;
-    if (onNavigateToStore) {
-      onNavigateToStore(clean);
-    } else if (typeof window !== "undefined") {
-      window.location.href = `/${encodeURIComponent(clean)}`;
-    }
-  };
 
   const handleTrack = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,8 +295,8 @@ export function PlatformStateScreen({
         ? `We couldn't find "@${storeSlug}"`
         : "This storefront link doesn't exist",
       body: storeSlug
-        ? `The store handle "${storeSlug}" isn't active on Caterlog yet — it may have been renamed, mistyped, or is still available to claim.`
-        : "The link you followed may be outdated or mistyped. Search for a verified store below or track an existing order.",
+        ? `No active store uses the handle "@${storeSlug}". Check the spelling, search live stores below, or claim this handle to create your own storefront.`
+        : "The link you followed may be outdated or mistyped. Search live storefronts below or track an existing order.",
     },
     maintenance: {
       badge: "Scheduled Maintenance",
@@ -152,7 +333,7 @@ export function PlatformStateScreen({
       body: "This storefront is getting its final touches. Bookmark this link and check back soon for the grand opening.",
     },
     error: {
-      badge: "Temporary Connection Issue",
+      badge: "Connection / Server Issue",
       badgeCls: "bg-rose-50 text-rose-700 border-rose-200",
       iconBg: "bg-rose-600 text-white",
       icon: (
@@ -165,7 +346,7 @@ export function PlatformStateScreen({
         </svg>
       ),
       heading: "We couldn't reach this storefront right now",
-      body: "Please check your internet connection and try again. If the issue persists, the store may be updating.",
+      body: "Please check your internet connection and try again. If the issue persists, our servers may be briefly updating.",
     },
   };
 
@@ -179,12 +360,20 @@ export function PlatformStateScreen({
         <a href="/" className="hover:opacity-90 transition-opacity">
           <CaterlogWordmark />
         </a>
-        <a
-          href={dashUrl}
-          className="px-4 py-2 rounded-full text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors"
-        >
-          Open Vendor Dashboard →
-        </a>
+        <div className="flex items-center gap-2">
+          <a
+            href={buildLoginUrl(dashUrl)}
+            className="px-3.5 py-2 rounded-full text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors"
+          >
+            Sign In
+          </a>
+          <a
+            href={buildSignupUrl(dashUrl, storeSlug)}
+            className="px-4 py-2 rounded-full text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors"
+          >
+            Create Store →
+          </a>
+        </div>
       </header>
 
       {/* Main Centered Card */}
@@ -214,21 +403,10 @@ export function PlatformStateScreen({
           {/* Interactive Actions by Variant */}
           {variant === "not_found" && (
             <div className="space-y-4 pt-2">
-              <form onSubmit={handleFindStore} className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={storeInput}
-                  onChange={(e) => setStoreInput(e.target.value)}
-                  placeholder="Enter a store handle (e.g. my-brand)..."
-                  className="flex-1 px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors cursor-pointer shrink-0"
-                >
-                  Visit Storefront
-                </button>
-              </form>
+              <LiveStorefrontSearchBox
+                dashUrl={dashUrl}
+                onSelectStore={onNavigateToStore}
+              />
 
               <form onSubmit={handleTrack} className="flex flex-col sm:flex-row gap-2">
                 <input
@@ -254,10 +432,10 @@ export function PlatformStateScreen({
                   ← Back to Caterlog Hub
                 </a>
                 <a
-                  href={dashUrl}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 transition-colors"
+                  href={buildSignupUrl(dashUrl, storeSlug)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
                 >
-                  {storeSlug ? `Claim "@${storeSlug}" Free →` : "Launch Your Free Store →"}
+                  {storeSlug ? `Claim "@${storeSlug}" Free →` : "Create Your Free Store →"}
                 </a>
               </div>
             </div>
@@ -307,7 +485,7 @@ export function PlatformStateScreen({
                 {copiedNotice ? "✓ Store Link Copied" : "Copy Store Link"}
               </button>
               <a
-                href={dashUrl}
+                href={buildSignupUrl(dashUrl)}
                 className="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 transition-colors"
               >
                 Build Your Own Store
@@ -346,21 +524,9 @@ export function PlatformStateScreen({
  * Engaging Portal Home rendered when someone visits the Storefront base URL (`/`).
  */
 export function StorefrontPortalHome({ dashboardUrl }: { dashboardUrl?: string }) {
-  const [storeHandle, setStoreHandle] = useState("");
   const [orderCode, setOrderCode] = useState("");
   const [formHint, setFormHint] = useState<string | null>(null);
   const dashUrl = resolveDashboardUrl(dashboardUrl);
-
-  const handleOpenStore = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = storeHandle.trim().toLowerCase().replace(/^@/, "").replace(/[^a-z0-9-]/g, "");
-    if (!clean) {
-      setFormHint("Enter a store handle (e.g. my-brand) to open that storefront.");
-      return;
-    }
-    setFormHint(null);
-    window.location.href = `/${encodeURIComponent(clean)}`;
-  };
 
   const handleTrackOrder = (e: React.FormEvent) => {
     e.preventDefault();
@@ -379,13 +545,13 @@ export function StorefrontPortalHome({ dashboardUrl }: { dashboardUrl?: string }
         <CaterlogWordmark />
         <div className="flex items-center gap-2.5">
           <a
-            href={dashUrl}
+            href={buildLoginUrl(dashUrl)}
             className="px-4 py-2 rounded-full text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors"
           >
             Vendor Sign In
           </a>
           <a
-            href={dashUrl}
+            href={buildSignupUrl(dashUrl)}
             className="px-4 py-2 rounded-full text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs transition-colors"
           >
             Launch Free Store →
@@ -394,7 +560,7 @@ export function StorefrontPortalHome({ dashboardUrl }: { dashboardUrl?: string }
       </header>
 
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-12">
-        <div className="max-w-3xl w-full text-center space-y-6">
+        <div className="max-w-4xl w-full text-center space-y-6">
           <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             Verified Storefronts · Instant Escrow Checkout · Live Delivery Tracking
@@ -416,36 +582,25 @@ export function StorefrontPortalHome({ dashboardUrl }: { dashboardUrl?: string }
           )}
 
           {/* Two Interactive Engagement Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 text-left">
-            <form
-              onSubmit={handleOpenStore}
-              className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm space-y-3.5"
-            >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 text-left items-start">
+            <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm space-y-3.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-black text-sm">
                   🛍️
                 </div>
                 <div>
                   <h2 className="text-sm font-extrabold text-slate-900">Find a Storefront</h2>
-                  <p className="text-[11px] text-slate-500">Jump straight to any merchant&apos;s catalog</p>
+                  <p className="text-[11px] text-slate-500">
+                    Real-time search across active Caterlog merchants
+                  </p>
                 </div>
               </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={storeHandle}
-                  onChange={(e) => setStoreHandle(e.target.value)}
-                  placeholder="Store handle (e.g. my-brand)"
-                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-                />
-                <button
-                  type="submit"
-                  className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
-                >
-                  Open
-                </button>
-              </div>
-            </form>
+              <LiveStorefrontSearchBox
+                dashUrl={dashUrl}
+                showInitialFeatured
+                placeholder="Search store name, @handle, or city..."
+              />
+            </div>
 
             <form
               onSubmit={handleTrackOrder}
@@ -457,7 +612,9 @@ export function StorefrontPortalHome({ dashboardUrl }: { dashboardUrl?: string }
                 </div>
                 <div>
                   <h2 className="text-sm font-extrabold text-slate-900">Track Your Order</h2>
-                  <p className="text-[11px] text-slate-500">View live payment status &amp; courier receipt</p>
+                  <p className="text-[11px] text-slate-500">
+                    View live payment status &amp; courier receipt
+                  </p>
                 </div>
               </div>
               <div className="flex gap-2">
@@ -490,7 +647,7 @@ export function StorefrontPortalHome({ dashboardUrl }: { dashboardUrl?: string }
               </p>
             </div>
             <a
-              href={dashUrl}
+              href={buildSignupUrl(dashUrl)}
               className="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition-colors shrink-0"
             >
               Create Your Store Free →

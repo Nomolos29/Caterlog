@@ -16,6 +16,7 @@ export interface AuthSuccessPayload {
 
 interface AuthViewProps {
   initialMode?: "login" | "onboarding";
+  initialClaimSlug?: string;
   onLoginSuccess: (user: AuthSuccessPayload) => void;
 }
 
@@ -29,6 +30,7 @@ type AuthStep =
 
 export function AuthView({
   initialMode = "login",
+  initialClaimSlug = "",
   onLoginSuccess,
 }: AuthViewProps) {
   const [step, setStep] = useState<AuthStep>(
@@ -50,8 +52,10 @@ export function AuthView({
 
   // Registration Step 2: Business Path & Storefront
   const [businessName, setBusinessName] = useState("");
-  const [customSlug, setCustomSlug] = useState("");
-  const [slugEditedManually, setSlugEditedManually] = useState(false);
+  const [customSlug, setCustomSlug] = useState(
+    initialClaimSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "")
+  );
+  const [slugEditedManually, setSlugEditedManually] = useState(Boolean(initialClaimSlug.trim()));
   const [signupRole, setSignupRole] = useState<PlatformRole>("reseller");
   const [baseState, setBaseState] = useState("Lagos");
   const [baseCity, setBaseCity] = useState("Ikeja");

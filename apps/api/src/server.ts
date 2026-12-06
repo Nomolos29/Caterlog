@@ -22,6 +22,7 @@ import {
   requestPasswordResetCode,
   resolveAuthenticatedSession,
   revokeAuthSession,
+  searchPublicStorefronts,
   syncMirroredOrderStockWithSupplier,
   TenantEnginePool,
 } from "./auth/production-auth.ts";
@@ -269,6 +270,22 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
     const isSecureRequest =
       req.headers["x-forwarded-proto"] === "https" ||
       process.env.NODE_ENV === "production";
+
+    // Strict Defense-in-Depth Security Headers (Anti-XSS, Clickjacking, Sniffing & Cache Leakage)
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (isSecureRequest) {
+      res.setHeader(
+        "Strict-Transport-Security",
+        "max-age=63072000; includeSubDomains; preload"
+      );
+    }
+    if (path.startsWith("/api/v1/auth/") || path.startsWith("/api/v1/vendor/")) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+      res.setHeader("Pragma", "no-cache");
+    }
     const clientIp =
       (Array.isArray(req.headers["x-forwarded-for"])
         ? req.headers["x-forwarded-for"][0]
@@ -2763,6 +2780,42 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           status: "selected",
           receipt: orderEngine.getPublicOrderReceipt(shortCode),
         });
+      }
+
+      // 15g-sf0. Real-Time Public Storefront Directory Search (`GET /api/v1/public/storefronts/search?q=...`)
+      if (req.method === "GET" && path === "/api/v1/public/storefronts/search") {
+        const rl = checkAuthRateLimit(`sf-search:${clientIp}`, 60, 60 * 1000);
+        if (!rl.allowed) {
+          res.setHeader("Retry-After", String(rl.retryAfterSec));
+          throw new HttpError(429, "Too many search requests. Please wait a moment.");
+        }
+        const q = url.searchParams.get("q") || "";
+        const limitParam = Number(url.searchParams.get("limit") || "8");
+        const stores = isDatabaseMode
+          ? await searchPublicStorefronts(q, Number.isFinite(limitParam) ? limitParam : 8)
+          : defaultEngine.vendor.slug
+          ? [
+              {
+                slug: defaultEngine.vendor.slug,
+                businessName: defaultEngine.vendor.businessName,
+                role: defaultEngine.vendor.role,
+                verificationStatus: defaultEngine.vendor.verificationStatus,
+                baseState: defaultEngine.vendor.baseState || "Lagos",
+                baseCity: defaultEngine.vendor.baseCity || "Ikeja",
+                productCount: defaultEngine.products.length,
+                vacationModeEnabled: Boolean(
+                  (defaultEngine.vendor.featureFlags as unknown as Record<string, unknown> | undefined)
+                    ?.vacationModeEnabled
+                ),
+              },
+            ].filter(
+              (s) =>
+                !q.trim() ||
+                s.slug.toLowerCase().includes(q.trim().toLowerCase()) ||
+                s.businessName.toLowerCase().includes(q.trim().toLowerCase())
+            )
+          : [];
+        return sendJson(res, 200, { stores });
       }
 
       // 15g-sf1. Public Storefront & Brand Website Payload (`GET /api/v1/public/storefront` & `GET /api/v1/public/storefront/:slug`)
