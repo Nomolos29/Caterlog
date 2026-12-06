@@ -18,6 +18,7 @@ import {
   listPublishedNetworkSuppliers,
   loginUserWithPassword,
   propagateSupplierProductUpdateToResellers,
+  refreshMirroredProductsFromSuppliers,
   registerUserWithVendor,
   requestPasswordResetCode,
   resolveAuthenticatedSession,
@@ -2818,13 +2819,68 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         return sendJson(res, 200, { stores });
       }
 
+      // 15g-sf1a. Lightweight Live Stock Snapshot (`GET /api/v1/public/storefront/:slug/stock`)
+      // Allows Vendor & Reseller storefronts to sync stock in real time WITHOUT reloading the page.
+      if (
+        req.method === "GET" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.endsWith("/stock")
+      ) {
+        const rest = path.slice("/api/v1/public/storefront/".length);
+        const slugParam = decodeURIComponent(rest.split("/")[0] || "").trim();
+        let storefrontEngine = engine;
+        if (isDatabaseMode) {
+          if (!slugParam) {
+            throw new HttpError(404, "Storefront slug is required.");
+          }
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          if (!loaded) {
+            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+          }
+          storefrontEngine = loaded;
+          await refreshMirroredProductsFromSuppliers(storefrontEngine);
+        }
+        const stockMap: Record<
+          string,
+          {
+            stockAvailable: number;
+            stockTotal: number;
+            stockReserved: number;
+            variants?: Record<string, { stockAvailable: number }>;
+          }
+        > = {};
+        for (const p of storefrontEngine.products) {
+          const variantMap: Record<string, { stockAvailable: number }> = {};
+          if (p.variants && p.variants.length > 0) {
+            for (const v of p.variants) {
+              variantMap[v.id] = {
+                stockAvailable: Math.max(0, v.stockTotal - v.stockReserved),
+              };
+            }
+          }
+          stockMap[p.id] = {
+            stockAvailable: Math.max(0, p.stockTotal - p.stockReserved),
+            stockTotal: p.stockTotal,
+            stockReserved: p.stockReserved,
+            ...(p.variants && p.variants.length > 0 ? { variants: variantMap } : {}),
+          };
+        }
+        res.setHeader("Cache-Control", "no-store");
+        return sendJson(res, 200, {
+          slug: storefrontEngine.vendor.slug,
+          updatedAt: new Date().toISOString(),
+          stock: stockMap,
+        });
+      }
+
       // 15g-sf1. Public Storefront & Brand Website Payload (`GET /api/v1/public/storefront` & `GET /api/v1/public/storefront/:slug`)
       if (
         req.method === "GET" &&
         (path === "/api/v1/public/storefront" ||
           (path.startsWith("/api/v1/public/storefront/") &&
             !path.endsWith("/checkout") &&
-            !path.endsWith("/bookings")))
+            !path.endsWith("/bookings") &&
+            !path.endsWith("/stock")))
       ) {
         let storefrontEngine = engine;
         if (isDatabaseMode) {
@@ -2874,6 +2930,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
           }
           storefrontEngine = loaded;
+          // Refresh live supplier stock BEFORE reserving so resellers can never oversell
+          await refreshMirroredProductsFromSuppliers(storefrontEngine);
         }
         const body = JSON.parse((await readRawBody(req)) || "{}") as Parameters<
           typeof storefrontEngine.createPublicStorefrontOrder

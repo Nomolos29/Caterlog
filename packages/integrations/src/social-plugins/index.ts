@@ -44,7 +44,15 @@ export interface SocialChannelPlugin {
 }
 
 export function isSocialPluginsEnabled(env: EnvLike = process.env): boolean {
-  return (env.SOCIAL_PLUGINS_ENABLED || "").trim().toLowerCase() === "true";
+  // Enabled by default for per-tenant opt-in social linking; set SOCIAL_PLUGINS_ENABLED=false to force standby.
+  return (env.SOCIAL_PLUGINS_ENABLED || "").trim().toLowerCase() !== "false";
+}
+
+export function isValidMetaPhoneNumberId(id?: string | null): boolean {
+  const clean = (id || "").trim();
+  if (!clean) return false;
+  if (clean === "105992837465001" || clean.toUpperCase().startsWith("WABA_")) return false;
+  return /^\d{10,20}$/.test(clean);
 }
 
 export class WhatsAppSocialPlugin implements SocialChannelPlugin {

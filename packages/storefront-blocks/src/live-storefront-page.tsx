@@ -121,10 +121,78 @@ export function LiveStorefrontPageClient({
     void loadStorefront(true);
   }, [loadStorefront]);
 
-  // Real-Time Synchronization via Slug-Scoped BroadcastChannel (no aggressive polling/reloading)
+  // Real-Time Synchronization via Slug-Scoped BroadcastChannel + Silent Stock-Only Patching
+  // Never reloads the page or resets forms/cart; ONLY updates changed stock numbers in place.
   useEffect(() => {
     if (typeof window === "undefined") return;
     setLiveConnected(true);
+
+    let cancelled = false;
+    const syncStockOnly = async () => {
+      if (cancelled || document.visibilityState !== "visible" || !slug) return;
+      try {
+        const stockUrl = `${getApiHost()}/api/v1/public/storefront/${encodeURIComponent(slug)}/stock`;
+        const res = await fetch(stockUrl, { cache: "no-store" });
+        if (!res.ok) return;
+        const payload = (await res.json()) as {
+          stock?: Record<
+            string,
+            {
+              stockAvailable: number;
+              stockTotal: number;
+              stockReserved: number;
+              variants?: Record<string, { stockAvailable: number }>;
+            }
+          >;
+        };
+        const stockMap = payload?.stock;
+        if (!stockMap || cancelled) return;
+
+        setProducts((prev) => {
+          let changed = false;
+          const next = prev.map((prod) => {
+            const entry = stockMap[prod.id];
+            if (!entry) return prod;
+            let prodChanged =
+              prod.availableStock !== entry.stockAvailable ||
+              prod.stockTotal !== entry.stockTotal ||
+              prod.stockReserved !== entry.stockReserved;
+            let nextVariants = prod.variants;
+            if (prod.variants && prod.variants.length > 0 && entry.variants) {
+              nextVariants = prod.variants.map((v) => {
+                const vEntry = entry.variants?.[v.id];
+                const currAvail = v.availableStock ?? v.stock;
+                if (vEntry && currAvail !== vEntry.stockAvailable) {
+                  prodChanged = true;
+                  return {
+                    ...v,
+                    stock: vEntry.stockAvailable,
+                    availableStock: vEntry.stockAvailable,
+                  };
+                }
+                return v;
+              });
+            }
+            if (!prodChanged) return prod;
+            changed = true;
+            return {
+              ...prod,
+              availableStock: entry.stockAvailable,
+              stockTotal: entry.stockTotal,
+              stockReserved: entry.stockReserved,
+              variants: nextVariants,
+            };
+          });
+          return changed ? next : prev;
+        });
+      } catch {
+        // Silent background stock sync — never disrupt shopper UX
+      }
+    };
+
+    const stockTimer = window.setInterval(() => {
+      void syncStockOnly();
+    }, 8000);
 
     // Same-Browser Instant Draft & Publish BroadcastChannel from Dashboard Studio
     let bc: BroadcastChannel | null = null;
@@ -137,6 +205,8 @@ export function LiveStorefrontPageClient({
           (!ev.data?.slug || ev.data.slug === slug)
         ) {
           setConfig(ev.data.config);
+        } else if (ev.data?.type === "ORDER_CREATED" || ev.data?.type === "ORDER_PAID") {
+          void syncStockOnly();
         } else if (!ev.data?.slug || ev.data.slug === slug) {
           void loadStorefront(false);
         }
@@ -144,9 +214,11 @@ export function LiveStorefrontPageClient({
     }
 
     return () => {
+      cancelled = true;
+      window.clearInterval(stockTimer);
       if (bc) bc.close();
     };
-  }, [loadStorefront, slug]);
+  }, [getApiHost, loadStorefront, slug]);
 
   if (loading) {
     return (

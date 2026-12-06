@@ -63,12 +63,12 @@ export class WhatsAppCloudAdapter implements MessagingChannelPort {
   >;
 
   constructor(config: WhatsAppCloudConfig) {
-    // Social Plugin Gate: unless SOCIAL_PLUGINS_ENABLED=true, WhatsApp Cloud API stays in
-    // safe standby/mock mode so placeholder WABA IDs never block core storefront checkout.
-    const socialPluginsLive =
-      (process.env.SOCIAL_PLUGINS_ENABLED || "").trim().toLowerCase() === "true";
+    // Per-tenant opt-in social plugin gate: enabled unless explicitly forced off via SOCIAL_PLUGINS_ENABLED=false.
+    // Individual vendors without a real verified Meta Phone Number ID automatically fall back to sandbox outbox.
+    const socialPluginsDisabled =
+      (process.env.SOCIAL_PLUGINS_ENABLED || "").trim().toLowerCase() === "false";
     const requestedMode = config.mode ?? (config.sandboxMock === false ? "live" : "mock");
-    this.mode = socialPluginsLive ? requestedMode : "mock";
+    this.mode = socialPluginsDisabled ? "mock" : requestedMode;
     this.config = {
       accessToken: config.accessToken,
       defaultPhoneNumberId: config.defaultPhoneNumberId,
@@ -695,17 +695,22 @@ export class WhatsAppCloudAdapter implements MessagingChannelPort {
     text: string;
     payload: Record<string, unknown>;
   }): Promise<void> {
-    const phoneId =
-      params.vendorPhoneId && params.vendorPhoneId !== "105992837465001"
-        ? params.vendorPhoneId
-        : (this.config.defaultPhoneNumberId ?? params.vendorPhoneId);
+    const rawCandidate = (params.vendorPhoneId || "").trim();
+    const isRealNumericId = (v: string) =>
+      Boolean(v) && v !== "105992837465001" && !v.toUpperCase().startsWith("WABA_") && /^\d{10,20}$/.test(v);
+    const defaultId = (this.config.defaultPhoneNumberId || "").trim();
+    const phoneId = isRealNumericId(rawCandidate)
+      ? rawCandidate
+      : isRealNumericId(defaultId)
+      ? defaultId
+      : "";
 
-    if (this.isMockMode()) {
+    if (this.isMockMode() || !phoneId || !this.config.accessToken?.trim()) {
       this.sandboxOutbox.push({
         id: `wamid.mock.${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         toPhone: params.toPhone,
         text: params.text,
-        vendorPhoneId: phoneId,
+        vendorPhoneId: phoneId || rawCandidate || "unlinked",
         sentAt: new Date(),
         kind: params.kind,
         payload: params.payload,
@@ -728,28 +733,21 @@ export class WhatsAppCloudAdapter implements MessagingChannelPort {
 
     if (!response.ok) {
       const errText = await response.text();
-      // If Meta rejects the message because of Sandbox Developer limitations (code 131030: recipient not in allowed list)
-      // or unverified sandbox number, safely capture in the outbox so simulated customer checkout never crashes.
-      if (
-        errText.includes("131030") ||
-        errText.includes("Recipient phone number not in allowed list") ||
-        errText.includes("OAuthException")
-      ) {
-        console.warn(
-          `[caterlog:whatsapp] Meta Sandbox notice: ${errText.slice(0, 120)}... Captured in simulator outbox for ${params.toPhone}.`
-        );
-        this.sandboxOutbox.push({
-          id: `wamid.simulated.${Date.now()}`,
-          toPhone: params.toPhone,
-          text: params.text,
-          vendorPhoneId: phoneId,
-          sentAt: new Date(),
-          kind: params.kind,
-          payload: params.payload,
-        });
-        return;
-      }
-      throw new Error(`WhatsApp Cloud API send failed (${response.status}): ${errText}`);
+      // Never allow Meta Graph API errors (sandbox recipient limit, unlinked WABA, expired token,
+      // or missing business permissions) to crash storefront checkout or inventory sync.
+      console.warn(
+        `[caterlog:whatsapp] Non-fatal Meta Graph API response (${response.status}) for ${params.toPhone}: ${errText.slice(0, 180)}`
+      );
+      this.sandboxOutbox.push({
+        id: `wamid.fallback.${Date.now()}`,
+        toPhone: params.toPhone,
+        text: params.text,
+        vendorPhoneId: phoneId,
+        sentAt: new Date(),
+        kind: params.kind,
+        payload: params.payload,
+      });
+      return;
     }
   }
 }

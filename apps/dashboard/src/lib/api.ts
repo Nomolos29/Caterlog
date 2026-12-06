@@ -101,11 +101,12 @@ export function buildTrackOrderUrl(shortCode: string): string {
 
 /**
  * Modular Social Plugins Gate (WhatsApp, Instagram, Facebook, Telegram).
- * Defaults to false so Storefront, Dropshipping Network, Inventory, Checkout & Bookings
- * run cleanly without Meta approval; set NEXT_PUBLIC_SOCIAL_PLUGINS_ENABLED=true to plug back in.
+ * Enabled by default as opt-in per-tenant plugins (storefront, checkout, inventory & dropshipping
+ * remain 100% functional without linking socials). Set NEXT_PUBLIC_SOCIAL_PLUGINS_ENABLED=false
+ * to force standby mode.
  */
 export function isSocialPluginsEnabled(): boolean {
-  return (process.env.NEXT_PUBLIC_SOCIAL_PLUGINS_ENABLED || "").trim().toLowerCase() === "true";
+  return (process.env.NEXT_PUBLIC_SOCIAL_PLUGINS_ENABLED || "").trim().toLowerCase() !== "false";
 }
 
 /**

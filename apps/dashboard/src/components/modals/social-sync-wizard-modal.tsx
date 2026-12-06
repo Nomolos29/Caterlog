@@ -142,6 +142,7 @@ export function SocialSyncWizardModal({
   const [connectionMode, setConnectionMode] = useState<"guided_oauth" | "manual_token">(
     "guided_oauth"
   );
+  const [accountType, setAccountType] = useState<"business" | "personal_or_new">("business");
   const [handleOrPhone, setHandleOrPhone] = useState(
     initialData?.handleOrPhone ||
       defaultPhoneOrHandle ||
@@ -155,7 +156,10 @@ export function SocialSyncWizardModal({
     initialData?.businessPortfolioName || `${businessName || "My Brand"} Meta Business`
   );
   const [businessAssetId, setBusinessAssetId] = useState(
-    initialData?.businessAssetId || meta.assetIdPlaceholder
+    initialData?.businessAssetId &&
+      !initialData.businessAssetId.includes("105992837465001")
+      ? initialData.businessAssetId
+      : ""
   );
 
   // Sync rules
@@ -266,11 +270,103 @@ export function SocialSyncWizardModal({
             </button>
           </div>
 
+          {/* Business Account Requirement Check & Guided Creation / Conversion */}
           <div className="space-y-2.5">
+            <p className="text-[11px] font-bold text-slate-700">
+              Do you already have a {meta.shortName} Business account?
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setAccountType("business")}
+                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                  accountType === "business"
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-950"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                }`}
+              >
+                <div className="font-bold text-[11px]">✓ Yes, Business Account</div>
+                <p className="text-[10px] text-slate-500 mt-0.5">Ready to link now</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAccountType("personal_or_new")}
+                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                  accountType === "personal_or_new"
+                    ? "border-amber-500 bg-amber-50 text-amber-950"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                }`}
+              >
+                <div className="font-bold text-[11px]">✨ Personal / Create One</div>
+                <p className="text-[10px] text-slate-500 mt-0.5">Guided free setup</p>
+              </button>
+            </div>
+
+            {accountType === "personal_or_new" && (
+              <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-950 space-y-2.5">
+                <p className="text-[11px] font-bold">
+                  Meta requires a Business account to sync {meta.shortName} inventory &amp; orders:
+                </p>
+                {platform === "WHATSAPP" && (
+                  <>
+                    <ol className="list-decimal list-inside text-[11px] space-y-1 text-amber-900">
+                      <li>Open Meta Business Suite to create a free WhatsApp Business Account (WABA).</li>
+                      <li>Verify your business phone number via SMS/Voice OTP.</li>
+                      <li>Return here and tap Continue to link your verified WABA.</li>
+                    </ol>
+                    <a
+                      href="https://business.facebook.com/overview"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors"
+                    >
+                      Create WhatsApp Business Account ↗
+                    </a>
+                  </>
+                )}
+                {platform === "INSTAGRAM" && (
+                  <>
+                    <ol className="list-decimal list-inside text-[11px] space-y-1 text-amber-900">
+                      <li>Open Instagram → <strong>Settings &amp; Activity → Account type and tools</strong>.</li>
+                      <li>Tap <strong>Switch to professional account → Business</strong> (free).</li>
+                      <li>Link it to a Facebook Page, then tap Continue below.</li>
+                    </ol>
+                    <a
+                      href="https://www.instagram.com/accounts/convert_to_professional_account/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors"
+                    >
+                      Switch Instagram to Business ↗
+                    </a>
+                  </>
+                )}
+                {platform === "FACEBOOK" && (
+                  <>
+                    <ol className="list-decimal list-inside text-[11px] space-y-1 text-amber-900">
+                      <li>Create a free Facebook Business Page for <strong>{businessName}</strong>.</li>
+                      <li>Make sure your account has Admin access to the Page.</li>
+                      <li>Return here and tap Continue to link your Page.</li>
+                    </ol>
+                    <a
+                      href="https://www.facebook.com/pages/create"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors"
+                    >
+                      Create Facebook Business Page ↗
+                    </a>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
             {meta.permissions.map((perm, idx) => (
               <div
                 key={idx}
-                className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start gap-3 shadow-2xs"
+                className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start gap-3 shadow-2xs"
               >
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
                   ✓
@@ -334,8 +430,14 @@ export function SocialSyncWizardModal({
             onClick={() => setActivePopup("POPUP_LINK_ASSET")}
             className="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold shadow-lg shadow-slate-900/25 transition-all active:scale-98 cursor-pointer"
           >
-            Authorize &amp; Link Account →
+            {accountType === "personal_or_new"
+              ? "I've Set Up My Business Account — Continue →"
+              : "Authorize & Link Business Account →"}
           </button>
+
+          <p className="text-[10px] text-center text-slate-400">
+            Optional — your storefront, checkout, inventory &amp; dropshipping stay 100% active even without linking socials.
+          </p>
         </div>
       </div>
     );
