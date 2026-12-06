@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { confirmAction } from "../ui/feedback-provider";
 import type {
   BookingCatalogRules,
   DiscountItem,
@@ -1997,11 +1998,15 @@ export function ProductsView({
                         <button
                           type="button"
                           title="Delete product"
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.stopPropagation();
-                            const confirmed = window.confirm(
-                              `Delete product "${p.name}" (${p.skuCode})?\n\nThis will remove it from Caterlog and sync it off your WhatsApp Catalog.`,
-                            );
+                            const confirmed = await confirmAction({
+                              title: `Delete "${p.name}"?`,
+                              message: `SKU ${p.skuCode} will be permanently removed from Caterlog and your storefront.`,
+                              confirmLabel: "Delete Product",
+                              cancelLabel: "Cancel",
+                              tone: "danger",
+                            });
                             if (confirmed) {
                               void onDeleteProduct(p.skuCode);
                             }

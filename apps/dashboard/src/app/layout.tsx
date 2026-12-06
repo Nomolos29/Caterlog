@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import type { ReactNode } from "react";
+import { FeedbackProvider } from "@/components/ui/feedback-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -64,7 +65,7 @@ export default function RootLayout({
         <Script id="extension-error-guard" strategy="beforeInteractive">
           {EXTENSION_ERROR_GUARD}
         </Script>
-        {children}
+        <FeedbackProvider>{children}</FeedbackProvider>
       </body>
     </html>
   );

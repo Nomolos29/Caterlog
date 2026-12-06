@@ -5,6 +5,7 @@ import type { TeamMemberItem, CommerceEventItem, PlatformRole } from "@/lib/type
 import { api } from "@/lib/api";
 import { FilterIcon, ExportIcon, PlusIcon } from "../icons";
 import { TableActionMenu } from "../ui/table-action-menu";
+import { notify } from "../ui/feedback-provider";
 
 export type StaffRole =
   | "Owner"
@@ -251,7 +252,7 @@ export function TeamView({
       setInviteSuccessToast(`Switched active session to ${member.name} (${member.role})`);
       setTimeout(() => setInviteSuccessToast(null), 3500);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
     }
   };
 

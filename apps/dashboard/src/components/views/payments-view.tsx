@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import type { OrderItem, VendorProfile, PayoutWithdrawalItem, SettlementSplitRuleItem } from "@/lib/types";
 import { EmptyState } from "../ui/empty-state";
+import { notify } from "../ui/feedback-provider";
 import { TableActionMenu } from "../ui/table-action-menu";
 import { api } from "@/lib/api";
 
@@ -311,9 +312,15 @@ export function PaymentsView({
       });
       setReplacementValidated(true);
       setGatewayTimeoutResolved(true);
-      alert(`✅ Settlement account verified! Monnify subaccount provisioned: ${res.subAccountCode}`);
+      notify.success(
+        `Monnify subaccount provisioned: ${res.subAccountCode}`,
+        "Settlement Account Verified"
+      );
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to link settlement account.");
+      notify.error(
+        err instanceof Error ? err.message : "Failed to link settlement account.",
+        "Settlement Link Failed"
+      );
     } finally {
       setAccountValidating(false);
     }
@@ -695,7 +702,7 @@ export function PaymentsView({
 
               <div className="flex gap-2 pt-1">
                 <button
-                  onClick={() => alert("Refund draft saved to local proposals")}
+                  onClick={() => notify.info("Refund draft saved to local proposals.", "Draft Saved")}
                   className="px-4 py-2 border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium rounded-lg"
                 >
                   Save proposal
@@ -1750,13 +1757,13 @@ export function PaymentsView({
               <span>Fees are charged to the reseller, not deducted from supplier cost.</span>
               <div className="flex gap-2">
                 <button
-                  onClick={() => alert("Already on first page")}
+                  onClick={() => notify.info("You are already on the first page.", "Pagination")}
                   className="px-2.5 py-1 border border-gray-200 rounded text-gray-600 hover:bg-gray-50"
                 >
                   Previous
                 </button>
                 <button
-                  onClick={() => alert("Showing all available rows")}
+                  onClick={() => notify.info("Showing all available rows.", "Pagination")}
                   className="px-2.5 py-1 border border-gray-200 rounded text-gray-600 hover:bg-gray-50"
                 >
                   Next

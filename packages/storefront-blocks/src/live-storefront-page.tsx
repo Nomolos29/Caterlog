@@ -14,6 +14,7 @@ import {
   type StorefrontConfig,
 } from "./presets";
 import { StorefrontRenderer } from "./storefront-renderer";
+import { PlatformStateScreen } from "./platform-states";
 import { resolveStorefrontApiBase } from "./primitives";
 
 export interface LiveStorefrontPageClientProps {
@@ -34,6 +35,7 @@ export function LiveStorefrontPageClient({
   const [discounts, setDiscounts] = useState<StorefrontDiscount[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<404 | "error" | null>(null);
   const [liveConnected, setLiveConnected] = useState(false);
 
   const getApiHost = useCallback(() => resolveStorefrontApiBase(), []);
@@ -51,13 +53,24 @@ export function LiveStorefrontPageClient({
         try {
           // Prefer the explicit API origin; fall back to the same-origin Next.js proxy.
           res = await fetch(directUrl, { cache: "no-store" });
+          if (res.status === 404) {
+            setErrorStatus(404);
+            setError(`Storefront "${slug}" was not found.`);
+            return;
+          }
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
         } catch {
           res = await fetch(relativeUrl, { cache: "no-store" });
         }
+        if (res.status === 404) {
+          setErrorStatus(404);
+          setError(`Storefront "${slug}" was not found.`);
+          return;
+        }
         if (!res.ok) {
           throw new Error(`Storefront request failed with HTTP ${res.status}`);
         }
+        setErrorStatus(null);
         const data = (await res.json()) as PublicStorefrontPayload;
         const resolvedConfig = resolveVendorStorefrontConfig(
           data.storefrontConfig,
@@ -136,19 +149,12 @@ export function LiveStorefrontPageClient({
 
   if (error || !vendor || !config) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-gray-900 p-6 text-center">
-        <h1 className="text-xl font-bold mb-2">Storefront Unavailable</h1>
-        <p className="text-xs text-gray-500 mb-4 max-w-md">
-          {error || "Could not load this vendor storefront."}
-        </p>
-        <button
-          type="button"
-          onClick={() => void loadStorefront(true)}
-          className="px-5 py-2.5 rounded-full text-xs font-bold bg-gray-900 text-white cursor-pointer"
-        >
-          Retry
-        </button>
-      </div>
+      <PlatformStateScreen
+        variant={errorStatus === 404 ? "not_found" : "error"}
+        storeSlug={slug}
+        message={errorStatus === 404 ? undefined : error || undefined}
+        onRetry={() => void loadStorefront(true)}
+      />
     );
   }
 

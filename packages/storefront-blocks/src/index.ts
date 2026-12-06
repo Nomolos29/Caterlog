@@ -10,4 +10,5 @@ export * from "./brand-sections";
 export * from "./checkout-section";
 export * from "./storefront-renderer";
 export * from "./live-storefront-page";
+export * from "./platform-states";
 

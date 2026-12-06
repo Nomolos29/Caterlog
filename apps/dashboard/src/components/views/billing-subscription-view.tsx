@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { confirmAction } from "../ui/feedback-provider";
 import type {
   VendorProfile,
   SubscriptionInfo,
@@ -258,9 +259,14 @@ export function BillingSubscriptionView({
   };
 
   const handleEmergencyKillswitch = async () => {
-    const confirmFreeze = window.confirm(
-      "🛑 ARE YOU SURE? Triggering the Emergency Panic Killswitch will immediately FREEZE all payouts, discard the pending bank account change, and revoke all active login sessions."
-    );
+    const confirmFreeze = await confirmAction({
+      title: "Trigger Emergency Panic Killswitch?",
+      message:
+        "This will immediately FREEZE all payouts, discard any pending bank account change, and revoke all active login sessions.",
+      confirmLabel: "Freeze Store Now",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
     if (!confirmFreeze) return;
 
     try {

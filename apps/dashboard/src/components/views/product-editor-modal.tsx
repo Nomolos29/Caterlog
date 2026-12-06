@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { confirmAction } from "../ui/feedback-provider";
 import type { ProductItem } from "@/lib/types";
 
 interface ProductVariant {
@@ -1169,9 +1170,13 @@ export function ProductEditorModal({
                 disabled={deleting}
                 onClick={async () => {
                   if (!product) return;
-                  const confirmed = window.confirm(
-                    `Delete product "${product.name}" (${product.skuCode})?\n\nThis will permanently remove it from your Caterlog store and delete it from your WhatsApp Business Catalog.`
-                  );
+                  const confirmed = await confirmAction({
+                    title: `Delete "${product.name}"?`,
+                    message: `SKU ${product.skuCode} will be permanently removed from your Caterlog store and synced off your storefront.`,
+                    confirmLabel: "Delete Product",
+                    cancelLabel: "Keep Product",
+                    tone: "danger",
+                  });
                   if (!confirmed) return;
                   setDeleting(true);
                   try {

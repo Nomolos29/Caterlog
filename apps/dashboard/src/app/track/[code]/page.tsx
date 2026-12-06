@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
+import { notify } from "@/components/ui/feedback-provider";
 import type { PublicOrderReceipt, ShipbubbleCourierQuoteItem } from "@/lib/types";
 
 export default function PublicOrderTrackerPage() {
@@ -36,7 +37,7 @@ export default function PublicOrderTrackerPage() {
       setLiveCouriers(res.couriers);
       setLiveRequestToken(res.requestToken);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to fetch live courier quotes.");
+      notify.error(err instanceof Error ? err.message : "Failed to fetch live courier quotes.");
     } finally {
       setLoadingLiveRates(false);
     }
@@ -60,7 +61,7 @@ export default function PublicOrderTrackerPage() {
       );
       setTimeout(() => setDeliverySavedBanner(null), 5000);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to apply courier rate.");
+      notify.error(err instanceof Error ? err.message : "Failed to apply courier rate.");
     } finally {
       setSelectingCourierId(null);
     }
@@ -106,7 +107,7 @@ export default function PublicOrderTrackerPage() {
       setDeliverySavedBanner("Delivery landmark & contact details synced to vendor and dispatch rider!");
       setTimeout(() => setDeliverySavedBanner(null), 5000);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
     } finally {
       setSavingDelivery(false);
     }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { notify } from "../ui/feedback-provider";
 import type {
   VendorProfile,
   VendorState,
@@ -158,7 +159,7 @@ export function SettingsView({
       );
       setTimeout(() => setShippingSavedToast(null), 4000);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to validate pickup address with Shipbubble.");
+      notify.error(err instanceof Error ? err.message : "Failed to validate pickup address with Shipbubble.");
     } finally {
       setSbValidatingAddr(false);
     }
@@ -198,7 +199,7 @@ export function SettingsView({
       setShippingSavedToast("✓ Shipbubble Courier & Receipt Settings Saved.");
       setTimeout(() => setShippingSavedToast(null), 4000);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to save Shipbubble configuration.");
+      notify.error(err instanceof Error ? err.message : "Failed to save Shipbubble configuration.");
     } finally {
       setSbSavingConfig(false);
     }

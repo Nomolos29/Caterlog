@@ -65,8 +65,33 @@ export function getStorefrontHostDisplay(): string {
 
 export function buildStorefrontUrl(slug?: string, query?: string): string {
   const base = getStorefrontBaseUrl();
-  const cleanSlug = encodeURIComponent(slug || "store");
-  return query ? `${base}/${cleanSlug}?${query}` : `${base}/${cleanSlug}`;
+  const cleanSlug = (slug || "").trim().toLowerCase();
+  const domainMode = (process.env.NEXT_PUBLIC_STOREFRONT_DOMAIN_MODE || "").trim().toLowerCase();
+
+  // Wildcard subdomain mode (e.g. https://my-brand.caterlog.store) when enabled on a custom domain
+  if (cleanSlug && domainMode === "subdomain") {
+    try {
+      const parsed = new URL(base);
+      const isVercelOrIp =
+        parsed.hostname.endsWith(".vercel.app") ||
+        parsed.hostname === "127.0.0.1" ||
+        /^\d+\.\d+\.\d+\.\d+$/.test(parsed.hostname);
+      if (!isVercelOrIp) {
+        const rootHost = parsed.hostname.replace(/^www\./, "");
+        const portSuffix = parsed.port ? `:${parsed.port}` : "";
+        const subUrl = `${parsed.protocol}//${encodeURIComponent(cleanSlug)}.${rootHost}${portSuffix}`;
+        return query ? `${subUrl}?${query}` : subUrl;
+      }
+    } catch {
+      // Fall back to path-based URL
+    }
+  }
+
+  if (!cleanSlug) {
+    return query ? `${base}?${query}` : base;
+  }
+  const encodedSlug = encodeURIComponent(cleanSlug);
+  return query ? `${base}/${encodedSlug}?${query}` : `${base}/${encodedSlug}`;
 }
 
 export function buildTrackOrderUrl(shortCode: string): string {

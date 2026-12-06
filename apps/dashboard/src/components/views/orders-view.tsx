@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types";
 import { FilterIcon, ExportIcon, PlusIcon } from "../icons";
 import { EmptyState } from "../ui/empty-state";
+import { notify } from "../ui/feedback-provider";
 import { TableActionMenu } from "../ui/table-action-menu";
 import { ManualOrderCreatorModal } from "../modals/manual-order-creator-modal";
 
@@ -188,7 +189,7 @@ export function OrdersView({
       }
       setActiveCourierReceipt(res.receipt);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to update courier status.");
+      notify.error(err instanceof Error ? err.message : "Failed to update courier status.");
     } finally {
       setSbUpdatingStatus(false);
     }
@@ -239,7 +240,7 @@ export function OrdersView({
       await onMarkDispatched(selectedOrder.shortCode, riderPhoneInput.trim() || undefined);
       setShowDispatchModal(false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
     } finally {
       setIsDispatching(false);
     }

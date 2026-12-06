@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { api, ApiError, getStoredSessionToken, setStoredSessionToken } from "@/lib/api";
 import { subscribeToNeonRealtime } from "@/lib/neon-realtime";
+import { notify } from "./ui/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
   isResellerRole,
@@ -519,7 +520,7 @@ export function Dashboard() {
       }
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -542,7 +543,7 @@ export function Dashboard() {
       setState(next);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -553,7 +554,7 @@ export function Dashboard() {
       setState(next);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -564,7 +565,7 @@ export function Dashboard() {
       setState(next);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -581,7 +582,7 @@ export function Dashboard() {
       setState(next);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -594,7 +595,7 @@ export function Dashboard() {
       const res = await api.simulateTransfer(orderCode, amountNaira);
       if (res.state) setState(res.state);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -606,7 +607,7 @@ export function Dashboard() {
       const next = await api.dispatchOrder(orderCode, riderPhone);
       setState(next);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -615,7 +616,7 @@ export function Dashboard() {
       const res = await api.refundOrder(orderCode, { reason });
       if (res.state) setState(res.state);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       throw err;
     }
   };
@@ -630,7 +631,7 @@ export function Dashboard() {
       setState(next);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -641,7 +642,7 @@ export function Dashboard() {
       setState(next);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -652,7 +653,7 @@ export function Dashboard() {
       setState(next);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -667,7 +668,7 @@ export function Dashboard() {
       setState(next);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -678,7 +679,7 @@ export function Dashboard() {
       setState(next);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -689,7 +690,7 @@ export function Dashboard() {
       if (res.state) setState(res.state);
       return res.result;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return null;
     }
   };
@@ -706,7 +707,7 @@ export function Dashboard() {
       const res = await api.saveMarketBoost(input);
       if (res.state) setState(res.state);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -743,7 +744,7 @@ export function Dashboard() {
       if (res.state) setState(res.state);
       return res.link;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return null;
     }
   };
@@ -753,7 +754,7 @@ export function Dashboard() {
       const next = await api.deletePaymentLink(slug);
       setState(next);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -769,7 +770,7 @@ export function Dashboard() {
       if (res.state) setState(res.state);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -802,7 +803,7 @@ export function Dashboard() {
       if (res.state) setState(res.state);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -823,7 +824,7 @@ export function Dashboard() {
       const res = await api.saveTeamMember(input);
       if (res.state) setState(res.state);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -832,7 +833,7 @@ export function Dashboard() {
       const next = await api.deleteTeamMember(idOrEmail);
       setState(next);
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -862,7 +863,7 @@ export function Dashboard() {
       if (res.state) setState(res.state);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
@@ -873,7 +874,7 @@ export function Dashboard() {
       if (res.state) setState(res.state);
       return true;
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      notify.error(err instanceof Error ? err.message : String(err));
       return false;
     }
   };
