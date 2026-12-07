@@ -4635,7 +4635,32 @@ export class CaterlogStage1Engine {
    * Intended to be called by a lightweight interval (the in-memory Stage 1 engine has
    * no durable queue yet; a Stage 2 worker will replace this).
    */
+  private readonly sentPaymentReminderKeys = new Set<string>();
+
   public async expireOverdueOrders(now = new Date()): Promise<RuntimeOrder[]> {
+    // 1. Send automated 5-minute and 2-minute WhatsApp payment reminders BEFORE expiring!
+    const activePending = this.orders.filter(
+      (o) =>
+        (o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID") &&
+        o.paymentExpiresAt > now
+    );
+    for (const order of activePending) {
+      const remainingMs = order.paymentExpiresAt.getTime() - now.getTime();
+      const remainingMin = remainingMs / 60_000;
+      const key5 = `${order.shortCode}:5m`;
+      const key2 = `${order.shortCode}:2m`;
+
+      if (remainingMin <= 2 && !this.sentPaymentReminderKeys.has(key2)) {
+        this.sentPaymentReminderKeys.add(key2);
+        this.sentPaymentReminderKeys.add(key5);
+        await this.sendPaymentReminder(order.shortCode, 2).catch(() => {});
+      } else if (remainingMin <= 5 && remainingMin > 2 && !this.sentPaymentReminderKeys.has(key5)) {
+        this.sentPaymentReminderKeys.add(key5);
+        await this.sendPaymentReminder(order.shortCode, 5).catch(() => {});
+      }
+    }
+
+    // 2. Expire overdue unpaid orders and release reserved stock
     const overdue = this.orders.filter(
       (o) =>
         (o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID") &&

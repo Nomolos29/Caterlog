@@ -17,20 +17,22 @@ import {
   confirmPasswordReset,
   findVendorSlugByOrderShortCode,
   findVendorSlugByWhatsApp,
-  getActiveCartImpactForProduct,
-  getHeldQuantityByOtherSessions,
+  getActiveCartImpactForProductDb,
+  getHeldQuantitiesByOtherSessionsDb,
   listPublishedNetworkSuppliers,
   loginUserWithPassword,
   propagateSupplierProductUpdateToResellers,
   purgeCartHoldsAndMirrorsForDeletedProduct,
   refreshMirroredProductsFromSuppliers,
   registerUserWithVendor,
+  releaseShopperCartHoldsDb,
   requestPasswordResetCode,
   resolveAuthenticatedSession,
+  resolveCanonicalProductIdMap,
   revokeAuthSession,
   searchPublicStorefronts,
   syncMirroredOrderStockWithSupplier,
-  syncShopperCartHolds,
+  syncShopperCartHoldsDb,
   TenantEnginePool,
 } from "./auth/production-auth.ts";
 import {
@@ -309,6 +311,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path === "/health" ||
         path.startsWith("/api/v1/auth/") ||
         path.startsWith("/api/v1/public/") ||
+        path.startsWith("/api/v1/cron/") ||
         path.startsWith("/api/v1/webhooks/") ||
         path === "/webhooks/whatsapp" ||
         path === "/webhooks/whatsapp/" ||
@@ -1579,6 +1582,24 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                     quotedStatusImagePhash: attachedImagePhash,
                     attachedImageUrl,
                   });
+                  // Sync WhatsApp buyer's active cart into PostgreSQL ActiveCartHold so Web Storefronts
+                  // and all Resellers see their held stock in real time!
+                  if (isDatabaseMode) {
+                    const waSession = engine.buyerSessions.get(fromPhone);
+                    const waCartItems = (waSession?.cart ?? [])
+                      .filter((c) => Boolean(c.productSku) && c.quantity > 0)
+                      .map((c) => ({
+                        productSku: c.productSku,
+                        quantity: c.quantity,
+                        variantKey: c.variantId || "",
+                      }));
+                    await syncShopperCartHoldsDb({
+                      engine,
+                      sessionKey: `wa:${fromPhone}`,
+                      channel: "WHATSAPP",
+                      items: waCartItems,
+                    });
+                  }
                 }
               }
             }
@@ -2430,7 +2451,12 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const sku = decodeURIComponent(
           path.replace("/api/v1/vendor/products/", "").replace("/cart-impact", "")
         );
-        const impact = getActiveCartImpactForProduct(engine.vendor.slug, sku, engine);
+        const impact = await getActiveCartImpactForProductDb(
+          engine.vendor.id,
+          engine.vendor.slug,
+          sku,
+          engine
+        );
         return sendJson(res, 200, { sku, ...impact });
       }
 
@@ -2879,6 +2905,44 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         });
       }
 
+      // 15g-cron. Order Lifecycle Cron (`GET /api/v1/cron/order-lifecycle`)
+      // Triggers 5-min & 2-min WhatsApp payment reminders and expires overdue unpaid orders across all active tenants.
+      if (req.method === "GET" && path === "/api/v1/cron/order-lifecycle") {
+        let checkedVendors = 0;
+        let expiredCount = 0;
+        if (isDatabaseMode) {
+          const { prisma } = await import("@caterlog/database");
+          const pendingVendors = await prisma.order.findMany({
+            where: {
+              status: { in: ["PENDING_PAYMENT", "PARTIALLY_PAID"] as any },
+            },
+            select: { vendor: { select: { slug: true } } },
+            distinct: ["vendorId"],
+            take: 100,
+          });
+          for (const row of pendingVendors) {
+            if (!row.vendor?.slug) continue;
+            const tenant = await tenantPool.getOrLoadBySlug(row.vendor.slug, false, true);
+            if (tenant) {
+              checkedVendors += 1;
+              const exp = await tenant.expireOverdueOrders();
+              expiredCount += exp.length;
+              await tenant.flushPersistence();
+            }
+          }
+        } else {
+          checkedVendors = 1;
+          const exp = await engine.expireOverdueOrders();
+          expiredCount = exp.length;
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          checkedVendors,
+          expiredCount,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
       // 15g-sf0. Real-Time Public Storefront Directory Search (`GET /api/v1/public/storefronts/search?q=...`)
       if (req.method === "GET" && path === "/api/v1/public/storefronts/search") {
         const rl = checkAuthRateLimit(`sf-search:${clientIp}`, 60, 60 * 1000);
@@ -2969,7 +3033,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         });
       }
 
-      // 15g-sf1b. Action-Driven Cart Hold & Inventory Sync (`POST /api/v1/public/storefront/:slug/cart-hold`)
+      // 15g-sf1b. Action-Driven PostgreSQL Cart Hold & Inventory Sync (`POST /api/v1/public/storefront/:slug/cart-hold`)
       // Triggered ONLY when a shopper adds/updates/removes cart items or opens checkout (zero polling spam).
       if (
         req.method === "POST" &&
@@ -2993,94 +3057,24 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           sessionId?: string;
-          items?: Array<{ productSku: string; quantity: number }>;
+          items?: Array<{ productSku: string; quantity: number; variantKey?: string }>;
         };
-        const sessionId = (body.sessionId || `anon-${clientIp}`).trim();
+        const sessionKey = (body.sessionId || `web:${clientIp}`).trim();
         const requestedItems = Array.isArray(body.items) ? body.items : [];
 
-        const validHolds: Array<{
-          productSku: string;
-          quantity: number;
-          supplierSlug?: string;
-          supplierSku?: string;
-        }> = [];
-        const removedSkus: string[] = [];
-        const adjustedItems: Array<{ productSku: string; allowedQuantity: number; reason?: string }> = [];
-
-        for (const it of requestedItems) {
-          const sku = (it.productSku || "").trim().toUpperCase();
-          const qty = Math.max(0, Math.round(Number(it.quantity) || 0));
-          if (!sku || qty <= 0) continue;
-
-          const prod = storefrontEngine.products.find(
-            (p) => p.skuCode.toUpperCase() === sku
-          );
-          if (!prod) {
-            removedSkus.push(sku);
-            continue;
-          }
-
-          const rawAvail = Math.max(0, prod.stockTotal - prod.stockReserved);
-          const supSlug = prod.customFields?.supplierSlug;
-          const supSku = prod.customFields?.supplierSku;
-          const heldByOthers = getHeldQuantityByOtherSessions(
-            supSlug || storefrontEngine.vendor.slug,
-            supSku || prod.skuCode,
-            sessionId
-          );
-          const effectiveAvail = Math.max(0, rawAvail - heldByOthers);
-
-          if (effectiveAvail <= 0) {
-            removedSkus.push(sku);
-            adjustedItems.push({
-              productSku: sku,
-              allowedQuantity: 0,
-              reason: `"${prod.name}" is currently out of stock or held in another shopper's cart.`,
-            });
-            continue;
-          }
-
-          const allowed = Math.min(qty, effectiveAvail);
-          if (allowed < qty) {
-            adjustedItems.push({
-              productSku: sku,
-              allowedQuantity: allowed,
-              reason: `Only ${allowed} unit(s) of "${prod.name}" are currently available.`,
-            });
-          }
-
-          validHolds.push({
-            productSku: prod.skuCode,
-            quantity: allowed,
-            supplierSlug: supSlug,
-            supplierSku: supSku,
-          });
-        }
-
-        syncShopperCartHolds(storefrontEngine.vendor.slug, sessionId, validHolds);
-
-        const stockMap: Record<string, { stockAvailable: number; stockTotal: number; stockReserved: number }> = {};
-        for (const p of storefrontEngine.products) {
-          const supSlug = p.customFields?.supplierSlug;
-          const supSku = p.customFields?.supplierSku;
-          const heldByOthers = getHeldQuantityByOtherSessions(
-            supSlug || storefrontEngine.vendor.slug,
-            supSku || p.skuCode,
-            sessionId
-          );
-          stockMap[p.id] = {
-            stockAvailable: Math.max(0, p.stockTotal - p.stockReserved - heldByOthers),
-            stockTotal: p.stockTotal,
-            stockReserved: p.stockReserved,
-          };
-        }
+        const result = await syncShopperCartHoldsDb({
+          engine: storefrontEngine,
+          sessionKey,
+          channel: "WEB_STOREFRONT",
+          items: requestedItems,
+        });
 
         return sendJson(res, 200, {
           ok: true,
           holdExpiresInSeconds: 600,
-          removedSkus,
-          adjustedItems,
-          stock: stockMap,
+          removedSkus: result.removedSkus,
+          adjustedItems: result.adjustedItems,
+          stock: result.stockMap,
         });
       }
 
@@ -3118,7 +3112,29 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           await storefrontEngine.flushPersistence();
         }
         const tierOverride = url.searchParams.get("tier") ?? undefined;
-        return sendJson(res, 200, storefrontEngine.getPublicStorefrontData(tierOverride));
+        const sfPayload = storefrontEngine.getPublicStorefrontData(tierOverride);
+        if (isDatabaseMode && sfPayload.products.length > 0) {
+          const shopperSidHeader = req.headers["x-shopper-sid"];
+          const shopperSid = Array.isArray(shopperSidHeader)
+            ? shopperSidHeader[0]
+            : shopperSidHeader;
+          const canonicalMap = await resolveCanonicalProductIdMap(storefrontEngine.products);
+          const allCanonicalIds = Array.from(new Set(canonicalMap.values()));
+          const heldByOthers = await getHeldQuantitiesByOtherSessionsDb(
+            allCanonicalIds,
+            shopperSid?.trim() || undefined
+          );
+          sfPayload.products = sfPayload.products.map((prod) => {
+            const cid = canonicalMap.get(prod.id) ?? prod.id;
+            const held = heldByOthers.get(cid) ?? 0;
+            if (held <= 0) return prod;
+            return {
+              ...prod,
+              availableStock: Math.max(0, prod.availableStock - held),
+            };
+          });
+        }
+        return sendJson(res, 200, sfPayload);
       }
 
       // 15g-sf2. Public Storefront Instant Checkout (`POST /api/v1/public/storefront/checkout` & `POST /api/v1/public/storefront/:slug/checkout`)
@@ -3149,6 +3165,18 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         >[0];
         const created = await storefrontEngine.createPublicStorefrontOrder(body);
         await storefrontEngine.flushPersistence();
+
+        // Release this shopper's temporary ActiveCartHold now that stock is permanently reserved on the Order
+        if (isDatabaseMode) {
+          const shopperSidHeader = req.headers["x-shopper-sid"];
+          const shopperSid =
+            (body as { sessionId?: string }).sessionId ||
+            (Array.isArray(shopperSidHeader) ? shopperSidHeader[0] : shopperSidHeader) ||
+            "";
+          if (shopperSid.trim()) {
+            await releaseShopperCartHoldsDb(shopperSid.trim(), storefrontEngine.vendor.id);
+          }
+        }
 
         if (isDatabaseMode && Array.isArray(body.items) && body.items.length > 0) {
           const placedOrder = storefrontEngine.orders.find(
@@ -3901,7 +3929,7 @@ function applyCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse) {
     "Access-Control-Allow-Headers",
     typeof requested === "string" && requested.trim()
       ? requested
-      : "Content-Type, Authorization, x-caterlog-staff-email, monnify-signature, x-hub-signature-256, x-ship-signature"
+      : "Content-Type, Authorization, x-caterlog-staff-email, x-shopper-sid, monnify-signature, x-hub-signature-256, x-ship-signature"
   );
   res.setHeader("Access-Control-Max-Age", "86400");
 }

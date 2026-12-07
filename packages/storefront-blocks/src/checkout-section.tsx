@@ -713,10 +713,18 @@ export function StorefrontStandardCheckoutPage({
         .filter(Boolean)
         .join(", ");
 
+      const sid =
+        typeof window !== "undefined"
+          ? window.localStorage.getItem("caterlog_shopper_sid") || undefined
+          : undefined;
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(sid ? { "x-shopper-sid": sid } : {}),
+        },
         body: JSON.stringify({
+          sessionId: sid,
           buyerName: buyerName.trim(),
           buyerPhone: buyerPhone.trim(),
           shippingZoneId: activeZone?.id,

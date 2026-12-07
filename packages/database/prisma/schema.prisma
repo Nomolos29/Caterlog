@@ -369,6 +369,26 @@ model StockReservation {
   @@index([status, expiresAt])
 }
 
+model ActiveCartHold {
+  id                 String   @id @default(uuid()) @db.Uuid
+  sessionKey         String
+  channel            String   @default("WEB_STOREFRONT") // "WEB_STOREFRONT" | "WHATSAPP" | "INSTAGRAM" | "FACEBOOK"
+  storeVendorId      String   @db.Uuid
+  storeVendorSlug    String
+  canonicalProductId String   @db.Uuid
+  productSku         String
+  variantKey         String   @default("")
+  quantity           Int
+  expiresAt          DateTime
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([sessionKey, canonicalProductId, variantKey])
+  @@index([canonicalProductId, expiresAt])
+  @@index([storeVendorSlug, expiresAt])
+  @@index([expiresAt])
+}
+
 // ---------------------------------------------------------
 // 5. MONNIFY VIRTUAL ACCOUNTS & SERVER-VERIFIED PAYMENTS
 // ---------------------------------------------------------

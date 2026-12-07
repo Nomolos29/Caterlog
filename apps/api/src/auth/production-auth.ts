@@ -1473,119 +1473,298 @@ export async function searchPublicStorefronts(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Action-Driven Cart Hold & Delete-Impact Registry (Zero Polling Spam)       */
+/* PostgreSQL-Backed Omnichannel Cart Hold & Delete-Impact Service            */
+/* (Serverless-safe across Vendor Storefront, All Resellers & WhatsApp/Social)*/
 /* -------------------------------------------------------------------------- */
 
-export interface ActiveCartHold {
-  sessionId: string;
-  vendorSlug: string;
-  productSku: string;
-  supplierSlug?: string;
-  supplierSku?: string;
-  quantity: number;
-  expiresAt: number;
-}
-
 const CART_HOLD_TTL_MS = 10 * 60 * 1000; // 10-minute active shopping grace window
-const activeCartHolds = new Map<string, ActiveCartHold>();
+let cartHoldTableReady = false;
 
-function pruneExpiredCartHolds(): void {
-  const now = Date.now();
-  for (const [k, v] of activeCartHolds.entries()) {
-    if (v.expiresAt <= now) {
-      activeCartHolds.delete(k);
-    }
+async function ensureActiveCartHoldTable(): Promise<void> {
+  if (cartHoldTableReady) return;
+  try {
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "ActiveCartHold" (
+        "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+        "sessionKey" TEXT NOT NULL,
+        "channel" TEXT NOT NULL DEFAULT 'WEB_STOREFRONT',
+        "storeVendorId" UUID NOT NULL,
+        "storeVendorSlug" TEXT NOT NULL,
+        "canonicalProductId" UUID NOT NULL,
+        "productSku" TEXT NOT NULL,
+        "variantKey" TEXT NOT NULL DEFAULT '',
+        "quantity" INTEGER NOT NULL,
+        "expiresAt" TIMESTAMP(3) NOT NULL,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "ActiveCartHold_pkey" PRIMARY KEY ("id")
+      );
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "ActiveCartHold_sessionKey_canonicalProductId_variantKey_key"
+        ON "ActiveCartHold" ("sessionKey", "canonicalProductId", "variantKey");
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE INDEX IF NOT EXISTS "ActiveCartHold_canonicalProductId_expiresAt_idx"
+        ON "ActiveCartHold" ("canonicalProductId", "expiresAt");
+    `);
+    cartHoldTableReady = true;
+  } catch (err) {
+    console.warn("[CartHold] Table auto-init notice:", err);
   }
 }
 
-export function getHeldQuantityByOtherSessions(
-  vendorSlug: string,
-  skuCode: string,
-  excludeSessionId?: string
-): number {
-  pruneExpiredCartHolds();
-  const cleanSlug = vendorSlug.trim().toLowerCase();
-  const cleanSku = skuCode.trim().toUpperCase();
-  let total = 0;
-  for (const h of activeCartHolds.values()) {
-    if (excludeSessionId && h.sessionId === excludeSessionId) continue;
-    const matchesDirect = h.vendorSlug === cleanSlug && h.productSku === cleanSku;
-    const matchesMirrored = h.supplierSlug === cleanSlug && h.supplierSku === cleanSku;
-    if (matchesDirect || matchesMirrored) {
-      total += h.quantity;
-    }
-  }
-  return total;
-}
-
-export function syncShopperCartHolds(
-  vendorSlug: string,
-  sessionId: string,
-  items: Array<{
-    productSku: string;
-    quantity: number;
-    supplierSlug?: string;
-    supplierSku?: string;
+/**
+ * Resolves each product's canonical Product.id (the upstream Supplier's Product.id for
+ * mirrored reseller items, or the Vendor's own Product.id for direct items) so Vendor,
+ * all Resellers, and WhatsApp/Socials lock the exact same shared inventory pool.
+ */
+export async function resolveCanonicalProductIdMap(
+  products: Array<{
+    id: string;
+    skuCode: string;
+    customFields?: Record<string, string>;
   }>
-): void {
-  pruneExpiredCartHolds();
-  const cleanSlug = vendorSlug.trim().toLowerCase();
-  const cleanSid = sessionId.trim().slice(0, 64);
-  if (!cleanSid || !cleanSlug) return;
+): Promise<Map<string, string>> {
+  const byProductId = new Map<string, string>();
+  const mirrored = products.filter(
+    (p) => p.customFields?.supplierSlug && p.customFields?.supplierSku
+  );
+  for (const p of products) {
+    byProductId.set(p.id, p.id);
+  }
+  if (mirrored.length === 0) return byProductId;
 
-  // Clear previous holds for this shopper on this storefront
-  for (const [k, v] of activeCartHolds.entries()) {
-    if (v.sessionId === cleanSid && v.vendorSlug === cleanSlug) {
-      activeCartHolds.delete(k);
+  try {
+    const supplierSlugs = Array.from(
+      new Set(mirrored.map((p) => p.customFields!.supplierSlug!))
+    );
+    const suppliers = await prisma.vendor.findMany({
+      where: { slug: { in: supplierSlugs } },
+      select: {
+        slug: true,
+        products: { select: { id: true, skuCode: true } },
+      },
+    });
+    const bySlug = new Map(suppliers.map((s) => [s.slug, s.products]));
+    for (const p of mirrored) {
+      const spList = bySlug.get(p.customFields!.supplierSlug!);
+      const targetSku = p.customFields!.supplierSku!.toUpperCase();
+      const matched = spList?.find((sp) => sp.skuCode.toUpperCase() === targetSku);
+      if (matched) {
+        byProductId.set(p.id, matched.id);
+      }
     }
+  } catch (err) {
+    console.warn("[CartHold] Non-fatal canonical lookup error:", err);
+  }
+  return byProductId;
+}
+
+export async function getHeldQuantitiesByOtherSessionsDb(
+  canonicalProductIds: string[],
+  excludeSessionKey?: string
+): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  if (canonicalProductIds.length === 0) return map;
+  try {
+    await ensureActiveCartHoldTable();
+    const now = new Date();
+    const holds = await prisma.activeCartHold.findMany({
+      where: {
+        canonicalProductId: { in: canonicalProductIds },
+        expiresAt: { gt: now },
+        ...(excludeSessionKey ? { NOT: { sessionKey: excludeSessionKey } } : {}),
+      },
+      select: { canonicalProductId: true, quantity: true },
+    });
+    for (const h of holds) {
+      map.set(h.canonicalProductId, (map.get(h.canonicalProductId) ?? 0) + h.quantity);
+    }
+  } catch (err) {
+    console.warn("[CartHold] Non-fatal hold read error:", err);
+  }
+  return map;
+}
+
+export async function syncShopperCartHoldsDb(params: {
+  engine: CaterlogStage1Engine;
+  sessionKey: string;
+  channel: "WEB_STOREFRONT" | "WHATSAPP" | "INSTAGRAM" | "FACEBOOK";
+  items: Array<{ productSku: string; quantity: number; variantKey?: string }>;
+}): Promise<{
+  removedSkus: string[];
+  adjustedItems: Array<{ productSku: string; allowedQuantity: number; reason?: string }>;
+  stockMap: Record<string, { stockAvailable: number; stockTotal: number; stockReserved: number }>;
+}> {
+  const { engine, sessionKey, channel, items } = params;
+  const cleanSession = sessionKey.trim().slice(0, 96);
+  const removedSkus: string[] = [];
+  const adjustedItems: Array<{ productSku: string; allowedQuantity: number; reason?: string }> = [];
+  const stockMap: Record<string, { stockAvailable: number; stockTotal: number; stockReserved: number }> = {};
+
+  try {
+    await ensureActiveCartHoldTable();
+    const now = new Date();
+    // Prune expired holds across all channels
+    await prisma.activeCartHold.deleteMany({ where: { expiresAt: { lte: now } } });
+
+    const canonicalMap = await resolveCanonicalProductIdMap(engine.products);
+    const allCanonicalIds = Array.from(new Set(canonicalMap.values()));
+    const otherHolds = await getHeldQuantitiesByOtherSessionsDb(allCanonicalIds, cleanSession);
+
+    // Clear previous holds for this session on this storefront before writing current cart
+    await prisma.activeCartHold.deleteMany({
+      where: {
+        sessionKey: cleanSession,
+        storeVendorId: engine.vendor.id,
+      },
+    });
+
+    const expiresAt = new Date(Date.now() + CART_HOLD_TTL_MS);
+
+    for (const raw of items) {
+      const sku = (raw.productSku || "").trim().toUpperCase();
+      const qty = Math.max(0, Math.round(Number(raw.quantity) || 0));
+      const variantKey = (raw.variantKey || "").trim();
+      if (!sku || qty <= 0) continue;
+
+      const prod = engine.products.find((p) => p.skuCode.toUpperCase() === sku);
+      if (!prod) {
+        removedSkus.push(sku);
+        continue;
+      }
+
+      const canonicalId = canonicalMap.get(prod.id) ?? prod.id;
+      const rawAvail = Math.max(0, prod.stockTotal - prod.stockReserved);
+      const heldByOthers = otherHolds.get(canonicalId) ?? 0;
+      const effectiveAvail = Math.max(0, rawAvail - heldByOthers);
+
+      if (effectiveAvail <= 0) {
+        removedSkus.push(sku);
+        adjustedItems.push({
+          productSku: sku,
+          allowedQuantity: 0,
+          reason: `"${prod.name}" is currently out of stock or held in another shopper's cart.`,
+        });
+        continue;
+      }
+
+      const allowed = Math.min(qty, effectiveAvail);
+      if (allowed < qty) {
+        adjustedItems.push({
+          productSku: sku,
+          allowedQuantity: allowed,
+          reason: `Only ${allowed} unit(s) of "${prod.name}" are currently available.`,
+        });
+      }
+
+      await prisma.activeCartHold.upsert({
+        where: {
+          sessionKey_canonicalProductId_variantKey: {
+            sessionKey: cleanSession,
+            canonicalProductId: canonicalId,
+            variantKey,
+          },
+        },
+        update: {
+          quantity: allowed,
+          expiresAt,
+          channel,
+          storeVendorId: engine.vendor.id,
+          storeVendorSlug: engine.vendor.slug,
+          productSku: prod.skuCode,
+        },
+        create: {
+          sessionKey: cleanSession,
+          channel,
+          storeVendorId: engine.vendor.id,
+          storeVendorSlug: engine.vendor.slug,
+          canonicalProductId: canonicalId,
+          productSku: prod.skuCode,
+          variantKey,
+          quantity: allowed,
+          expiresAt,
+        },
+      });
+    }
+
+    for (const p of engine.products) {
+      const cid = canonicalMap.get(p.id) ?? p.id;
+      const heldByOthers = otherHolds.get(cid) ?? 0;
+      stockMap[p.id] = {
+        stockAvailable: Math.max(0, p.stockTotal - p.stockReserved - heldByOthers),
+        stockTotal: p.stockTotal,
+        stockReserved: p.stockReserved,
+      };
+    }
+  } catch (err) {
+    console.warn("[CartHold] Non-fatal sync error:", err);
   }
 
-  const expiresAt = Date.now() + CART_HOLD_TTL_MS;
-  for (const it of items) {
-    const cleanSku = (it.productSku || "").trim().toUpperCase();
-    const qty = Math.max(0, Math.round(Number(it.quantity) || 0));
-    if (!cleanSku || qty <= 0) continue;
-    const key = `${cleanSid}::${cleanSlug}::${cleanSku}`;
-    activeCartHolds.set(key, {
-      sessionId: cleanSid,
-      vendorSlug: cleanSlug,
-      productSku: cleanSku,
-      supplierSlug: it.supplierSlug?.trim().toLowerCase(),
-      supplierSku: it.supplierSku?.trim().toUpperCase(),
-      quantity: qty,
-      expiresAt,
+  return { removedSkus, adjustedItems, stockMap };
+}
+
+export async function releaseShopperCartHoldsDb(
+  sessionKey: string,
+  storeVendorId?: string
+): Promise<void> {
+  if (!sessionKey?.trim()) return;
+  try {
+    await ensureActiveCartHoldTable();
+    await prisma.activeCartHold.deleteMany({
+      where: {
+        sessionKey: sessionKey.trim().slice(0, 96),
+        ...(storeVendorId ? { storeVendorId } : {}),
+      },
     });
+  } catch (err) {
+    console.warn("[CartHold] Non-fatal release error:", err);
   }
 }
 
-export function getActiveCartImpactForProduct(
+export async function getActiveCartImpactForProductDb(
+  vendorId: string,
   vendorSlug: string,
   skuCode: string,
   engine?: CaterlogStage1Engine
-): { activeCartCount: number; totalUnitsHeld: number } {
-  pruneExpiredCartHolds();
-  const cleanSlug = vendorSlug.trim().toLowerCase();
+): Promise<{ activeCartCount: number; totalUnitsHeld: number }> {
   const cleanSku = skuCode.trim().toUpperCase();
   const sessions = new Set<string>();
   let totalUnitsHeld = 0;
 
-  for (const h of activeCartHolds.values()) {
-    const matchesDirect = h.vendorSlug === cleanSlug && h.productSku === cleanSku;
-    const matchesMirrored = h.supplierSlug === cleanSlug && h.supplierSku === cleanSku;
-    if (matchesDirect || matchesMirrored) {
-      sessions.add(h.sessionId);
-      totalUnitsHeld += h.quantity;
+  try {
+    await ensureActiveCartHoldTable();
+    const now = new Date();
+    const dbProd = await prisma.product.findFirst({
+      where: { vendorId, skuCode: { equals: cleanSku, mode: "insensitive" } },
+      select: { id: true },
+    });
+    if (dbProd) {
+      const holds = await prisma.activeCartHold.findMany({
+        where: {
+          canonicalProductId: dbProd.id,
+          expiresAt: { gt: now },
+        },
+        select: { sessionKey: true, quantity: true },
+      });
+      for (const h of holds) {
+        sessions.add(h.sessionKey);
+        totalUnitsHeld += h.quantity;
+      }
     }
+  } catch (err) {
+    console.warn("[CartHold] Non-fatal cart impact query error:", err);
   }
 
-  // Also count active WhatsApp / Social buyer sessions holding this SKU in cart
+  // Also include any in-memory social buyer sessions on this engine
   if (engine) {
     for (const bs of engine.buyerSessions.values()) {
       const matchedItem = bs.cart?.find(
         (c) => (c.productSku || "").toUpperCase() === cleanSku
       );
-      if (matchedItem) {
-        sessions.add(`social:${bs.buyerPhone}`);
+      if (matchedItem && !sessions.has(`wa:${bs.buyerPhone}`)) {
+        sessions.add(`wa:${bs.buyerPhone}`);
         totalUnitsHeld += Math.max(1, matchedItem.quantity || 1);
       }
     }
@@ -1602,26 +1781,31 @@ export async function purgeCartHoldsAndMirrorsForDeletedProduct(
   skuCode: string,
   tenantPool?: TenantEnginePool
 ): Promise<number> {
-  pruneExpiredCartHolds();
   const cleanSlug = vendorSlug.trim().toLowerCase();
   const cleanSku = skuCode.trim().toUpperCase();
   let purged = 0;
 
-  for (const [k, h] of activeCartHolds.entries()) {
-    const matchesDirect = h.vendorSlug === cleanSlug && h.productSku === cleanSku;
-    const matchesMirrored = h.supplierSlug === cleanSlug && h.supplierSku === cleanSku;
-    if (matchesDirect || matchesMirrored) {
-      activeCartHolds.delete(k);
-      purged += 1;
-    }
-  }
-
-  // Also remove mirrored copies on downstream resellers in PostgreSQL so unpaid checkouts reject cleanly
   try {
+    await ensureActiveCartHoldTable();
+    const ownerVendor = await prisma.vendor.findUnique({
+      where: { slug: cleanSlug },
+      select: { id: true },
+    });
+    if (ownerVendor) {
+      const deletedHolds = await prisma.activeCartHold.deleteMany({
+        where: {
+          OR: [
+            { storeVendorId: ownerVendor.id, productSku: { equals: cleanSku, mode: "insensitive" } },
+            { productSku: { equals: cleanSku, mode: "insensitive" }, storeVendorSlug: cleanSlug },
+          ],
+        },
+      });
+      purged += deletedHolds.count;
+    }
+
+    // Remove mirrored copies on downstream resellers in PostgreSQL + their cart holds
     const allMirrored = await prisma.product.findMany({
-      where: {
-        NOT: { vendor: { slug: cleanSlug } },
-      },
+      where: { NOT: { vendor: { slug: cleanSlug } } },
       include: { vendor: { select: { slug: true } } },
     });
     for (const mp of allMirrored) {
@@ -1633,12 +1817,16 @@ export async function purgeCartHoldsAndMirrorsForDeletedProduct(
         (cf.supplierSlug || "").toLowerCase() === cleanSlug &&
         (cf.supplierSku || "").toUpperCase() === cleanSku
       ) {
+        await prisma.activeCartHold.deleteMany({
+          where: { canonicalProductId: mp.id },
+        }).catch(() => {});
         await prisma.product.delete({ where: { id: mp.id } }).catch(() => {});
         if (mp.vendor?.slug) tenantPool?.invalidateSlug(mp.vendor.slug);
+        purged += 1;
       }
     }
   } catch (err) {
-    console.warn("[DeleteGuard] Non-fatal mirror cleanup error:", err);
+    console.warn("[DeleteGuard] Non-fatal mirror/hold cleanup error:", err);
   }
 
   return purged;

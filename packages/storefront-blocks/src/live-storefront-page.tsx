@@ -55,12 +55,20 @@ export function LiveStorefrontPageClient({
       const directUrl = `${getApiHost()}${relativeUrl}`;
 
       try {
+        const sid =
+          typeof window !== "undefined"
+            ? window.localStorage.getItem("caterlog_shopper_sid") || ""
+            : "";
+        const fetchOpts: RequestInit = {
+          cache: "no-store",
+          ...(sid ? { headers: { "x-shopper-sid": sid } } : {}),
+        };
         let res: Response | null = null;
         try {
-          res = await fetch(directUrl, { cache: "no-store" });
+          res = await fetch(directUrl, fetchOpts);
         } catch {
           // Only fall back to same-origin proxy on genuine network failure (never on HTTP 404/500)
-          res = await fetch(relativeUrl, { cache: "no-store" });
+          res = await fetch(relativeUrl, fetchOpts);
         }
 
         if (res.status === 404) {
