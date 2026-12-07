@@ -1,7 +1,11 @@
 import http from "node:http";
 import { existsSync } from "node:fs";
 import { URL } from "node:url";
-import { formatNaira, nairaToKobo, parseVendorWhatsAppCommand } from "@caterlog/commerce-core";
+import {
+  formatNaira,
+  nairaToKobo,
+  parseVendorWhatsAppCommand,
+} from "@caterlog/commerce-core";
 import { isTerritoryDeliverable } from "@caterlog/shared";
 import { CaterlogStage1Engine } from "./runtime-engine.ts";
 import { encodeVoiceNoteDataUrl } from "./voice/voice-note.service.ts";
@@ -85,15 +89,21 @@ export function requireVendorSession(
   engine: CaterlogStage1Engine,
   req: http.IncomingMessage,
   requiredPermission?: StaffPermissionKey,
-  actionLabel?: string
+  actionLabel?: string,
 ): VendorSession {
   const token = getSessionToken(req);
   if (!token) {
-    throw new HttpError(401, "Authentication required. Please sign in to access vendor operations.");
+    throw new HttpError(
+      401,
+      "Authentication required. Please sign in to access vendor operations.",
+    );
   }
   const session = engine.authenticateVendorSession(token);
   if (!session) {
-    throw new HttpError(401, "Invalid or expired session. Please sign in again.");
+    throw new HttpError(
+      401,
+      "Invalid or expired session. Please sign in again.",
+    );
   }
   if (requiredPermission) {
     checkSessionPermission(session, requiredPermission, actionLabel);
@@ -104,19 +114,19 @@ export function requireVendorSession(
 function checkSessionPermission(
   session: Pick<VendorSession, "staffRole" | "isOwner" | "permissions">,
   permission: StaffPermissionKey,
-  actionLabel = "this operation"
+  actionLabel = "this operation",
 ): void {
   if (session.isOwner) return;
   if (permission === "ownerOnly") {
     throw new HttpError(
       403,
-      `Access denied (${session.staffRole}): Only the Store Owner can perform ${actionLabel}.`
+      `Access denied (${session.staffRole}): Only the Store Owner can perform ${actionLabel}.`,
     );
   }
   if (!session.permissions[permission]) {
     throw new HttpError(
       403,
-      `Access denied (${session.staffRole}): Your staff role does not have "${permission}" permission to perform ${actionLabel}.`
+      `Access denied (${session.staffRole}): Your staff role does not have "${permission}" permission to perform ${actionLabel}.`,
     );
   }
 }
@@ -131,30 +141,40 @@ export function enforceStaffPermission(
   engine: CaterlogStage1Engine,
   req: http.IncomingMessage,
   permission: StaffPermissionKey,
-  actionLabel = "this operation"
+  actionLabel = "this operation",
 ): VendorSession | null {
   const token = getSessionToken(req);
   if (token) {
     const session = engine.authenticateVendorSession(token);
     if (!session) {
-      throw new HttpError(401, "Invalid, expired, or suspended staff session. Please sign in again.");
+      throw new HttpError(
+        401,
+        "Invalid, expired, or suspended staff session. Please sign in again.",
+      );
     }
     checkSessionPermission(session, permission, actionLabel);
     return session;
   }
 
   const staffEmailHeader = req.headers["x-caterlog-staff-email"];
-  const staffEmail = Array.isArray(staffEmailHeader) ? staffEmailHeader[0] : staffEmailHeader;
+  const staffEmail = Array.isArray(staffEmailHeader)
+    ? staffEmailHeader[0]
+    : staffEmailHeader;
   if (staffEmail && staffEmail.trim()) {
     const cleanEmail = staffEmail.trim().toLowerCase();
     const member = engine.teamMembers.find(
-      (m) => m.email.toLowerCase() === cleanEmail || m.id.toLowerCase() === cleanEmail
+      (m) =>
+        m.email.toLowerCase() === cleanEmail ||
+        m.id.toLowerCase() === cleanEmail,
     );
     if (!member) {
       throw new HttpError(401, `Unknown staff member "${staffEmail}".`);
     }
     if (member.status === "Suspended") {
-      throw new HttpError(403, `Staff account "${member.email}" has been suspended.`);
+      throw new HttpError(
+        403,
+        `Staff account "${member.email}" has been suspended.`,
+      );
     }
     const isOwner = member.role === "Owner";
     checkSessionPermission(
@@ -170,7 +190,7 @@ export function enforceStaffPermission(
         },
       },
       permission,
-      actionLabel
+      actionLabel,
     );
   }
 
@@ -179,7 +199,7 @@ export function enforceStaffPermission(
 
 function resolveRouteRbacPermission(
   method: string | undefined,
-  path: string
+  path: string,
 ): { permission: StaffPermissionKey; label: string } | null {
   const m = (method || "GET").toUpperCase();
   if (
@@ -191,7 +211,10 @@ function resolveRouteRbacPermission(
   ) {
     return null;
   }
-  if (path === "/api/v1/vendor/sync" || path === "/api/v1/vendor/notifications/sync") {
+  if (
+    path === "/api/v1/vendor/sync" ||
+    path === "/api/v1/vendor/notifications/sync"
+  ) {
     return null;
   }
 
@@ -205,12 +228,18 @@ function resolveRouteRbacPermission(
     path.startsWith("/api/v1/vendor/kyc") ||
     path.startsWith("/api/v1/vendor/trust-tier")
   ) {
-    return { permission: "ownerOnly", label: "Store Owner administration & payout security" };
+    return {
+      permission: "ownerOnly",
+      label: "Store Owner administration & payout security",
+    };
   }
 
   // 2. Customer Refunds (canProcessRefunds)
   if (path.startsWith("/api/v1/vendor/orders/") && path.endsWith("/refund")) {
-    return { permission: "canProcessRefunds", label: "instant customer refund" };
+    return {
+      permission: "canProcessRefunds",
+      label: "instant customer refund",
+    };
   }
 
   // 3. Order Fulfillment & Dispatch (canManageOrders)
@@ -218,7 +247,10 @@ function resolveRouteRbacPermission(
     path.startsWith("/api/v1/vendor/orders/") ||
     path.startsWith("/api/v1/vendor/shipping-zones")
   ) {
-    return { permission: "canManageOrders", label: "order fulfillment & dispatch" };
+    return {
+      permission: "canManageOrders",
+      label: "order fulfillment & dispatch",
+    };
   }
 
   // 4. Catalog, Inventory, Discounts, Storefront & Wholesale Mirroring (canManageInventory)
@@ -229,7 +261,10 @@ function resolveRouteRbacPermission(
     path.startsWith("/api/v1/vendor/network/mirror") ||
     (path.startsWith("/api/v1/vendor/storefront") && m !== "GET")
   ) {
-    return { permission: "canManageInventory", label: "catalog & inventory management" };
+    return {
+      permission: "canManageInventory",
+      label: "catalog & inventory management",
+    };
   }
 
   // 5. Payouts, Payment Links & Split Rules (canViewPayouts)
@@ -237,18 +272,26 @@ function resolveRouteRbacPermission(
     path.startsWith("/api/v1/vendor/payment-links") ||
     path.startsWith("/api/v1/vendor/split-rules")
   ) {
-    return { permission: "canViewPayouts", label: "payment links & settlement split configuration" };
+    return {
+      permission: "canViewPayouts",
+      label: "payment links & settlement split configuration",
+    };
   }
 
   // 6. Co-Pilot & General Settings (canOverrideCopilot)
   if (path === "/api/v1/vendor/settings") {
-    return { permission: "canOverrideCopilot", label: "WhatsApp Co-Pilot & store settings" };
+    return {
+      permission: "canOverrideCopilot",
+      label: "WhatsApp Co-Pilot & store settings",
+    };
   }
 
   return null;
 }
 
-export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine()) {
+export function createCaterlogApiServer(
+  defaultEngine = new CaterlogStage1Engine(),
+) {
   const sseClients = new Set<http.ServerResponse>();
   const tenantPool = new TenantEnginePool(process.env);
 
@@ -256,7 +299,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
   defaultEngine.eventBus.on("*", () => {
     const payload = `data: ${JSON.stringify(
       defaultEngine.serializeState(),
-      (_k, v) => (typeof v === "bigint" ? v.toString() : v)
+      (_k, v) => (typeof v === "bigint" ? v.toString() : v),
     )}\n\n`;
     for (const res of sseClients) {
       res.write(payload);
@@ -273,7 +316,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       return;
     }
 
-    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    const url = new URL(
+      req.url ?? "/",
+      `http://${req.headers.host ?? "localhost"}`,
+    );
     const path = url.pathname;
     let engine = defaultEngine;
     const isSecureRequest =
@@ -284,15 +330,24 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    res.setHeader(
+      "Permissions-Policy",
+      "camera=(), microphone=(), geolocation=()",
+    );
     if (isSecureRequest) {
       res.setHeader(
         "Strict-Transport-Security",
-        "max-age=63072000; includeSubDomains; preload"
+        "max-age=63072000; includeSubDomains; preload",
       );
     }
-    if (path.startsWith("/api/v1/auth/") || path.startsWith("/api/v1/vendor/")) {
-      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    if (
+      path.startsWith("/api/v1/auth/") ||
+      path.startsWith("/api/v1/vendor/")
+    ) {
+      res.setHeader(
+        "Cache-Control",
+        "no-store, no-cache, must-revalidate, private",
+      );
       res.setHeader("Pragma", "no-cache");
     }
     const clientIp =
@@ -323,13 +378,15 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
       // Resolve tenant by authenticated Bearer/Cookie session in PostgreSQL
       const requestToken = getSessionToken(req);
-      let authenticatedTenant: Awaited<ReturnType<typeof resolveAuthenticatedSession>> = null;
+      let authenticatedTenant: Awaited<
+        ReturnType<typeof resolveAuthenticatedSession>
+      > = null;
       if (isDatabaseMode && requestToken) {
         authenticatedTenant = await resolveAuthenticatedSession(requestToken);
         if (authenticatedTenant) {
           const tenantEngine = await tenantPool.getOrLoadBySlug(
             authenticatedTenant.vendorSlug,
-            path === "/api/v1/vendor/state"
+            path === "/api/v1/vendor/state",
           );
           if (tenantEngine) {
             engine = tenantEngine;
@@ -345,13 +402,14 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         if (!legacySession) {
           throw new HttpError(
             401,
-            "Authentication required. Please sign in to access your store."
+            "Authentication required. Please sign in to access your store.",
           );
         }
       }
       // 0. Redirect the API root to the Next.js Vendor Dashboard
       if (req.method === "GET" && (path === "/" || path === "/dashboard")) {
-        const dashboardUrl = process.env.DASHBOARD_URL ?? "http://localhost:3000";
+        const dashboardUrl =
+          process.env.DASHBOARD_URL ?? "http://localhost:3000";
         res.writeHead(302, { Location: dashboardUrl });
         res.end();
         return;
@@ -380,7 +438,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
       // 1b. Integration Modes & Social Plugin Registry Status (redacted)
       if (req.method === "GET" && path === "/api/v1/social-plugins/status") {
-        const registry = createDefaultSocialPluginRegistry(engine.whatsapp, process.env);
+        const registry = createDefaultSocialPluginRegistry(
+          engine.whatsapp,
+          process.env,
+        );
         return sendJson(res, 200, {
           enabled: registry.isEnabled(),
           plugins: registry.listStatuses(),
@@ -393,7 +454,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           catalogSync: {
             mode: engine.catalog.getMode(),
             lastSyncedAt: engine.catalog.getIntegrationStatus().lastSyncedAt,
-            publishedItems: engine.catalog.getIntegrationStatus().publishedItems,
+            publishedItems:
+              engine.catalog.getIntegrationStatus().publishedItems,
           },
         });
       }
@@ -416,8 +478,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           objectStorage: {
             configured: Boolean(
               process.env.AWS_ENDPOINT_URL_S3 &&
-                process.env.AWS_ACCESS_KEY_ID &&
-                process.env.AWS_SECRET_ACCESS_KEY
+              process.env.AWS_ACCESS_KEY_ID &&
+              process.env.AWS_SECRET_ACCESS_KEY,
             ),
             endpoint: process.env.AWS_ENDPOINT_URL_S3 ?? null,
             region: process.env.AWS_REGION ?? null,
@@ -429,7 +491,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           },
           realtime: {
             configured: Boolean(
-              process.env.NEON_REALTIME_URL && process.env.NEON_REALTIME_SECRET
+              process.env.NEON_REALTIME_URL && process.env.NEON_REALTIME_SECRET,
             ),
             url: process.env.NEON_REALTIME_URL ?? null,
           },
@@ -449,7 +511,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           const key = (body.key ?? `uploads/test-${Date.now()}.txt`).trim();
           const payloadBuffer = body.base64
             ? Buffer.from(body.base64, "base64")
-            : Buffer.from(body.content ?? "Caterlog Neon Object Storage payload", "utf8");
+            : Buffer.from(
+                body.content ?? "Caterlog Neon Object Storage payload",
+                "utf8",
+              );
           const uploaded = await uploadObjectToNeonBucket({
             key,
             body: payloadBuffer,
@@ -457,7 +522,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             bucket: body.bucket,
           });
           if (!uploaded) {
-            throw new HttpError(503, "Neon Object Storage is not configured in environment.");
+            throw new HttpError(
+              503,
+              "Neon Object Storage is not configured in environment.",
+            );
           }
           return sendJson(res, 201, {
             ok: true,
@@ -472,7 +540,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           }
           const downloaded = await downloadObjectFromNeonBucket(key);
           if (!downloaded) {
-            throw new HttpError(404, `Object "${key}" not found in Neon Object Storage.`);
+            throw new HttpError(
+              404,
+              `Object "${key}" not found in Neon Object Storage.`,
+            );
           }
           const presignedUrl = await getNeonBucketPresignedUrl(key, 3600);
           return sendJson(res, 200, {
@@ -498,7 +569,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             table?: "orders" | "products";
             vendorSlug?: string;
           };
-          if (body.kind === "products" || body.table === "products") kind = "products";
+          if (body.kind === "products" || body.table === "products")
+            kind = "products";
           if (body.vendorSlug?.trim()) vendorSlug = body.vendorSlug.trim();
         } else {
           if (
@@ -521,7 +593,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       if (req.method === "GET" && path === "/api/v1/neon/functions/hello") {
-        const format = url.searchParams.get("format") === "text" ? "/" : "/status?format=json";
+        const format =
+          url.searchParams.get("format") === "text"
+            ? "/"
+            : "/status?format=json";
         const result = await invokeNeonFunction("hello", format);
         return sendJson(res, 200, {
           ok: result.status >= 200 && result.status < 300,
@@ -557,11 +632,15 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
       // 1c-register. Production Multi-Tenant Account & Store Registration (`POST /api/v1/auth/register`)
       if (req.method === "POST" && path === "/api/v1/auth/register") {
-        const rl = checkAuthRateLimit(`register:${clientIp}`, 12, 15 * 60 * 1000);
+        const rl = checkAuthRateLimit(
+          `register:${clientIp}`,
+          12,
+          15 * 60 * 1000,
+        );
         if (!rl.allowed) {
           throw new HttpError(
             429,
-            `Too many registration attempts. Please try again in ${rl.retryAfterSec} seconds.`
+            `Too many registration attempts. Please try again in ${rl.retryAfterSec} seconds.`,
           );
         }
         const rawBody = await readRawBody(req);
@@ -593,12 +672,14 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           });
 
           const tenantEngine =
-            (await tenantPool.getOrLoadBySlug(registered.context.vendorSlug, true)) ||
-            engine;
+            (await tenantPool.getOrLoadBySlug(
+              registered.context.vendorSlug,
+              true,
+            )) || engine;
 
           res.setHeader(
             "Set-Cookie",
-            buildSessionCookieHeader(registered.sessionToken, isSecureRequest)
+            buildSessionCookieHeader(registered.sessionToken, isSecureRequest),
           );
 
           return sendJson(res, 201, {
@@ -623,7 +704,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           const status = (err as { status?: number })?.status || 400;
           throw new HttpError(
             status,
-            err instanceof Error ? err.message : "Registration failed."
+            err instanceof Error ? err.message : "Registration failed.",
           );
         }
       }
@@ -650,13 +731,19 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             expiresAt: authenticatedTenant.expiresAt,
           });
         }
-        const session = requestToken ? engine.authenticateVendorSession(requestToken) : null;
+        const session = requestToken
+          ? engine.authenticateVendorSession(requestToken)
+          : null;
         if (!session) {
           throw new HttpError(401, "Not authenticated.");
         }
         return sendJson(res, 200, {
           authenticated: true,
-          user: { id: engine.vendor.id, email: session.email, fullName: engine.vendor.businessName },
+          user: {
+            id: engine.vendor.id,
+            email: session.email,
+            fullName: engine.vendor.businessName,
+          },
           vendor: {
             id: engine.vendor.id,
             slug: engine.vendor.slug,
@@ -672,7 +759,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         if (requestToken && isDatabaseMode) {
           await revokeAuthSession(requestToken);
         }
-        res.setHeader("Set-Cookie", buildClearSessionCookieHeader(isSecureRequest));
+        res.setHeader(
+          "Set-Cookie",
+          buildClearSessionCookieHeader(isSecureRequest),
+        );
         return sendJson(res, 200, { ok: true, authenticated: false });
       }
 
@@ -683,12 +773,12 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const rl = checkAuthRateLimit(
           `forgot:${clientIp}:${(body.email || "").trim().toLowerCase()}`,
           8,
-          15 * 60 * 1000
+          15 * 60 * 1000,
         );
         if (!rl.allowed) {
           throw new HttpError(
             429,
-            `Too many reset requests. Please try again in ${rl.retryAfterSec} seconds.`
+            `Too many reset requests. Please try again in ${rl.retryAfterSec} seconds.`,
           );
         }
         try {
@@ -698,7 +788,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           const status = (err as { status?: number })?.status || 400;
           throw new HttpError(
             status,
-            err instanceof Error ? err.message : "Could not process password reset request."
+            err instanceof Error
+              ? err.message
+              : "Could not process password reset request.",
           );
         }
       }
@@ -714,12 +806,12 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const rl = checkAuthRateLimit(
           `reset:${clientIp}:${(body.email || "").trim().toLowerCase()}`,
           10,
-          15 * 60 * 1000
+          15 * 60 * 1000,
         );
         if (!rl.allowed) {
           throw new HttpError(
             429,
-            `Too many reset attempts. Please wait ${rl.retryAfterSec} seconds.`
+            `Too many reset attempts. Please wait ${rl.retryAfterSec} seconds.`,
           );
         }
         try {
@@ -728,13 +820,16 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             code: body.code || "",
             newPassword: body.newPassword || "",
           });
-          res.setHeader("Set-Cookie", buildClearSessionCookieHeader(isSecureRequest));
+          res.setHeader(
+            "Set-Cookie",
+            buildClearSessionCookieHeader(isSecureRequest),
+          );
           return sendJson(res, 200, result);
         } catch (err) {
           const status = (err as { status?: number })?.status || 400;
           throw new HttpError(
             status,
-            err instanceof Error ? err.message : "Could not reset password."
+            err instanceof Error ? err.message : "Could not reset password.",
           );
         }
       }
@@ -754,7 +849,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         if (!rl.allowed) {
           throw new HttpError(
             429,
-            `Too many login attempts. Please wait ${rl.retryAfterSec} seconds.`
+            `Too many login attempts. Please wait ${rl.retryAfterSec} seconds.`,
           );
         }
 
@@ -767,12 +862,14 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
               ipAddress: clientIp,
             });
             const tenantEngine =
-              (await tenantPool.getOrLoadBySlug(loggedIn.context.vendorSlug, true)) ||
-              engine;
+              (await tenantPool.getOrLoadBySlug(
+                loggedIn.context.vendorSlug,
+                true,
+              )) || engine;
 
             res.setHeader(
               "Set-Cookie",
-              buildSessionCookieHeader(loggedIn.sessionToken, isSecureRequest)
+              buildSessionCookieHeader(loggedIn.sessionToken, isSecureRequest),
             );
 
             return sendJson(res, 200, {
@@ -797,7 +894,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             const status = (err as { status?: number })?.status || 401;
             throw new HttpError(
               status,
-              err instanceof Error ? err.message : "Invalid email or password."
+              err instanceof Error ? err.message : "Invalid email or password.",
             );
           }
         }
@@ -807,7 +904,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         const sessionResult = engine.createVendorSession({
           phone: result.vendor.whatsappPhone,
-          email: body.email?.trim() || result.vendor.email || `${result.vendor.slug}@caterlog.store`,
+          email:
+            body.email?.trim() ||
+            result.vendor.email ||
+            `${result.vendor.slug}@caterlog.store`,
           ipAddress: clientIp,
           userAgent: req.headers["user-agent"],
         });
@@ -815,7 +915,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         res.setHeader(
           "Set-Cookie",
-          buildSessionCookieHeader(token, isSecureRequest)
+          buildSessionCookieHeader(token, isSecureRequest),
         );
 
         return sendJson(res, 200, {
@@ -861,13 +961,19 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           purpose?: "LOGIN" | "SIGNUP" | "SETTINGS";
         };
         if (!body.code || body.code.trim().replace(/\D/g, "").length !== 6) {
-          throw new HttpError(400, "Please enter the 6-digit code from your Google Authenticator app.");
+          throw new HttpError(
+            400,
+            "Please enter the 6-digit code from your Google Authenticator app.",
+          );
         }
-        const isValid = engine.verifyGoogleAuthenticatorCode(body.code, body.secret);
+        const isValid = engine.verifyGoogleAuthenticatorCode(
+          body.code,
+          body.secret,
+        );
         if (!isValid) {
           throw new HttpError(
             401,
-            "Invalid 6-digit Google Authenticator code. Make sure your device clock is synced and try the current 30-second code."
+            "Invalid 6-digit Google Authenticator code. Make sure your device clock is synced and try the current 30-second code.",
           );
         }
         await engine.flushPersistence();
@@ -875,14 +981,17 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         if (body.purpose === "LOGIN") {
           const sessionResult = engine.createVendorSession({
             phone: engine.vendor.whatsappPhone,
-            email: body.email?.trim() || engine.vendor.email || `${engine.vendor.slug}@caterlog.store`,
+            email:
+              body.email?.trim() ||
+              engine.vendor.email ||
+              `${engine.vendor.slug}@caterlog.store`,
             ipAddress: req.socket.remoteAddress,
             userAgent: req.headers["user-agent"],
           });
           const token = sessionResult.token;
           res.setHeader(
             "Set-Cookie",
-            `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`
+            `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
           );
           return sendJson(res, 200, {
             verified: true,
@@ -921,18 +1030,27 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           vendorSlug?: string;
           purpose?: "LOGIN" | "SIGNUP" | "WITHDRAWAL" | "SETTINGS";
         };
-        const normalizedInput = body.phone ? engine.normalizeOtpPhone(body.phone) : "";
-        const normalizedVendor = engine.normalizeOtpPhone(engine.vendor.whatsappPhone);
+        const normalizedInput = body.phone
+          ? engine.normalizeOtpPhone(body.phone)
+          : "";
+        const normalizedVendor = engine.normalizeOtpPhone(
+          engine.vendor.whatsappPhone,
+        );
         const inputSlug = body.vendorSlug?.trim().toLowerCase();
 
         const isKnownVendor =
-          (!normalizedInput || normalizedInput === normalizedVendor || normalizedInput === "+2348031234567") &&
+          (!normalizedInput ||
+            normalizedInput === normalizedVendor ||
+            normalizedInput === "+2348031234567") &&
           (!inputSlug || inputSlug === engine.vendor.slug.toLowerCase());
 
         let targetPhone = normalizedVendor;
         if (!isKnownVendor) {
           if (!normalizedInput) {
-            throw new HttpError(400, "Please provide your WhatsApp phone number.");
+            throw new HttpError(
+              400,
+              "Please provide your WhatsApp phone number.",
+            );
           }
           targetPhone = normalizedInput;
         }
@@ -940,17 +1058,16 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const purpose = body.purpose || "LOGIN";
         const generatedCode = engine.generateOtp(targetPhone, purpose);
 
-        const masked = targetPhone.replace(
-          /(\+\d{3})\d+(\d{4})/,
-          "$1****$2"
-        );
+        const masked = targetPhone.replace(/(\+\d{3})\d+(\d{4})/, "$1****$2");
         return sendJson(res, 200, {
           status: "sent",
           destinationPhone: masked,
           purpose,
           expiresInSeconds: 600,
           isNewVendor: !isKnownVendor,
-          ...(engine.whatsapp.getMode() === "mock" ? { devCode: generatedCode } : {}),
+          ...(engine.whatsapp.getMode() === "mock"
+            ? { devCode: generatedCode }
+            : {}),
         });
       }
 
@@ -962,26 +1079,48 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           code?: string;
           purpose?: "LOGIN" | "SIGNUP" | "WITHDRAWAL" | "SETTINGS";
           businessName?: string;
-          role?: "reseller" | "starter" | "growth" | "pro" | "vendor" | "supplier";
+          role?:
+            | "reseller"
+            | "starter"
+            | "growth"
+            | "pro"
+            | "vendor"
+            | "supplier";
           isExistingBusiness?: boolean;
           catalogSelection?: "mirror" | "custom";
         };
 
         if (!body.code || body.code.trim().length !== 6) {
-          throw new HttpError(400, "Please enter the 6-digit code sent to your WhatsApp.");
+          throw new HttpError(
+            400,
+            "Please enter the 6-digit code sent to your WhatsApp.",
+          );
         }
 
-        const normalizedInput = body.phone ? engine.normalizeOtpPhone(body.phone) : "";
-        const normalizedVendor = engine.normalizeOtpPhone(engine.vendor.whatsappPhone);
+        const normalizedInput = body.phone
+          ? engine.normalizeOtpPhone(body.phone)
+          : "";
+        const normalizedVendor = engine.normalizeOtpPhone(
+          engine.vendor.whatsappPhone,
+        );
         const targetPhone =
-          !normalizedInput || normalizedInput === normalizedVendor || normalizedInput === "+2348031234567"
+          !normalizedInput ||
+          normalizedInput === normalizedVendor ||
+          normalizedInput === "+2348031234567"
             ? normalizedVendor
             : normalizedInput;
         const purpose = body.purpose || "LOGIN";
 
-        const isValid = await engine.verifyOtpAsync(targetPhone, body.code, purpose);
+        const isValid = await engine.verifyOtpAsync(
+          targetPhone,
+          body.code,
+          purpose,
+        );
         if (!isValid) {
-          throw new HttpError(401, "Invalid or expired 6-digit verification code. Please check your WhatsApp and try again.");
+          throw new HttpError(
+            401,
+            "Invalid or expired 6-digit verification code. Please check your WhatsApp and try again.",
+          );
         }
 
         if (purpose === "SIGNUP") {
@@ -1005,7 +1144,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         res.setHeader(
           "Set-Cookie",
-          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`
+          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
         );
 
         return sendJson(res, 200, {
@@ -1039,7 +1178,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         res.setHeader(
           "Set-Cookie",
-          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`
+          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
         );
 
         return sendJson(res, 200, {
@@ -1065,7 +1204,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           email?: string;
         };
         if (!body.email || !body.email.trim()) {
-          throw new HttpError(400, "Staff member email is required to sign in.");
+          throw new HttpError(
+            400,
+            "Staff member email is required to sign in.",
+          );
         }
         const authResult = engine.authenticateStaffMember({
           email: body.email,
@@ -1075,7 +1217,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         res.setHeader(
           "Set-Cookie",
-          `caterlog_session=${authResult.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`
+          `caterlog_session=${authResult.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
         );
 
         return sendJson(res, 200, {
@@ -1150,7 +1292,13 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           slug?: string;
           baseState?: string;
           baseCity?: string;
-          role?: "reseller" | "starter" | "growth" | "pro" | "vendor" | "supplier";
+          role?:
+            | "reseller"
+            | "starter"
+            | "growth"
+            | "pro"
+            | "vendor"
+            | "supplier";
           isExistingBusiness?: boolean;
           catalogSelection?: "mirror" | "custom" | "social";
           cacNumber?: string;
@@ -1158,7 +1306,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         };
 
         if (!body.phone && !body.businessName && !body.email) {
-          throw new HttpError(400, "Please provide your store name and email or phone number.");
+          throw new HttpError(
+            400,
+            "Please provide your store name and email or phone number.",
+          );
         }
 
         const updatedVendor = engine.onboardVendorProfile({
@@ -1190,13 +1341,13 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           sessionToken = sessionResult.token;
           res.setHeader(
             "Set-Cookie",
-            `caterlog_session=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`
+            `caterlog_session=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
           );
         }
 
         const masked = updatedVendor.whatsappPhone.replace(
           /(\+\d{3})\d+(\d{4})/,
-          "$1****$2"
+          "$1****$2",
         );
 
         return sendJson(res, 200, {
@@ -1225,7 +1376,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         const verified = engine.verifyMagicLinkToken(body.token);
         if (!verified) {
-          throw new HttpError(401, "Invalid, expired, or already used login token.");
+          throw new HttpError(
+            401,
+            "Invalid, expired, or already used login token.",
+          );
         }
 
         const sessionResult = engine.createVendorSession({
@@ -1238,7 +1392,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         res.setHeader(
           "Set-Cookie",
-          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`
+          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
         );
 
         return sendJson(res, 200, {
@@ -1270,8 +1424,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         res.flushHeaders?.();
         res.write(
           `data: ${JSON.stringify(engine.serializeState(), (_k, v) =>
-            typeof v === "bigint" ? v.toString() : v
-          )}\n\n`
+            typeof v === "bigint" ? v.toString() : v,
+          )}\n\n`,
         );
         // Only register in the shared single-tenant SSE broadcast pool in memory mode.
         // In multi-tenant database mode, never broadcast one tenant's updates to another.
@@ -1290,16 +1444,22 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
       // 3. Dynamic OpenGraph Product Card (`/og/product/:sku`) for WhatsApp Link Previews
       if (req.method === "GET" && path.startsWith("/og/product/")) {
-        const sku = decodeURIComponent(path.replace("/og/product/", "")).toUpperCase();
+        const sku = decodeURIComponent(
+          path.replace("/og/product/", ""),
+        ).toUpperCase();
         const product =
-          engine.products.find((p) => p.skuCode.toUpperCase() === sku) ?? engine.products[0]!;
+          engine.products.find((p) => p.skuCode.toUpperCase() === sku) ??
+          engine.products[0]!;
         const svg = renderDynamicProductOgSvg({
           vendorName: engine.vendor.businessName,
           isVerified: engine.vendor.verificationStatus === "VERIFIED",
           skuCode: product.skuCode,
           productName: product.name,
           priceKobo: product.basePriceKobo,
-          availableStock: Math.max(0, product.stockTotal - product.stockReserved),
+          availableStock: Math.max(
+            0,
+            product.stockTotal - product.stockReserved,
+          ),
         });
         res.writeHead(200, { "Content-Type": "image/svg+xml" });
         res.end(svg);
@@ -1310,7 +1470,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       const cleanPath = path.length > 1 ? path.replace(/\/+$/, "") : path;
       if (
         req.method === "GET" &&
-        (cleanPath === "/webhooks/whatsapp" || cleanPath === "/api/v1/webhooks/whatsapp")
+        (cleanPath === "/webhooks/whatsapp" ||
+          cleanPath === "/api/v1/webhooks/whatsapp")
       ) {
         const mode = (url.searchParams.get("hub.mode") || "").trim();
         const token = (url.searchParams.get("hub.verify_token") || "").trim();
@@ -1324,13 +1485,16 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           res.end(challenge);
           return;
         }
-        return sendJson(res, 403, { error: "Invalid WhatsApp webhook verification token" });
+        return sendJson(res, 403, {
+          error: "Invalid WhatsApp webhook verification token",
+        });
       }
 
       // 5. Meta WhatsApp Inbound Webhook (`POST /webhooks/whatsapp` or `/api/v1/webhooks/whatsapp`)
       if (
         req.method === "POST" &&
-        (cleanPath === "/webhooks/whatsapp" || cleanPath === "/api/v1/webhooks/whatsapp")
+        (cleanPath === "/webhooks/whatsapp" ||
+          cleanPath === "/api/v1/webhooks/whatsapp")
       ) {
         const rawBody = await readRawBody(req);
 
@@ -1341,7 +1505,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             typeof signature !== "string" ||
             !engine.whatsapp.verifyWebhookSignature(rawBody, signature)
           ) {
-            return sendJson(res, 401, { error: "Invalid WhatsApp x-hub-signature-256" });
+            return sendJson(res, 401, {
+              error: "Invalid WhatsApp x-hub-signature-256",
+            });
           }
         }
 
@@ -1365,7 +1531,13 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   from_user_id?: string;
                   type?: string;
                   text?: { body?: string };
-                  image?: { caption?: string; sha256?: string; id?: string; url?: string; link?: string };
+                  image?: {
+                    caption?: string;
+                    sha256?: string;
+                    id?: string;
+                    url?: string;
+                    link?: string;
+                  };
                   audio?: {
                     id?: string;
                     mime_type?: string;
@@ -1377,7 +1549,11 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   interactive?: {
                     type?: string;
                     button_reply?: { id?: string; title?: string };
-                    list_reply?: { id?: string; title?: string; description?: string };
+                    list_reply?: {
+                      id?: string;
+                      title?: string;
+                      description?: string;
+                    };
                   };
                 }>;
                 message_echoes?: Array<{
@@ -1397,14 +1573,18 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           for (const entry of body.entry ?? []) {
             for (const change of entry.changes ?? []) {
               const val = change.value;
-                if (isDatabaseMode) {
+              if (isDatabaseMode) {
                 const targetSlug = await findVendorSlugByWhatsApp(
                   val?.metadata?.phone_number_id,
-                  val?.metadata?.display_phone_number
+                  val?.metadata?.display_phone_number,
                 );
                 if (targetSlug) {
                   // Fast webhook load: skip global supplier/reseller directory queries for instant response
-                  const loadedTenant = await tenantPool.getOrLoadBySlug(targetSlug, false, true);
+                  const loadedTenant = await tenantPool.getOrLoadBySlug(
+                    targetSlug,
+                    false,
+                    true,
+                  );
                   if (loadedTenant) {
                     engine = loadedTenant;
                   }
@@ -1422,7 +1602,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
               if (val?.statuses && val.statuses.length > 0) {
                 for (const st of val.statuses) {
                   if (st.status === "failed") {
-                    console.warn(`[whatsapp:status] Outbound message ${st.id} to ${st.recipient_id} failed.`);
+                    console.warn(
+                      `[whatsapp:status] Outbound message ${st.id} to ${st.recipient_id} failed.`,
+                    );
                   }
                 }
               }
@@ -1434,12 +1616,16 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
               ];
               for (const echo of allEchoes) {
                 if (echo.text?.body) {
-                  await engine.recordVendorManualReplyInBuyerThread(echo.text.body);
+                  await engine.recordVendorManualReplyInBuyerThread(
+                    echo.text.body,
+                  );
                 }
               }
 
               if (change.field === "smb_app_state_sync") {
-                console.log("[caterlog:webhook] Received smb_app_state_sync (WhatsApp Business app contact sync event).");
+                console.log(
+                  "[caterlog:webhook] Received smb_app_state_sync (WhatsApp Business app contact sync event).",
+                );
               }
               // Handle inbound messages (Vendor Keyword CLI or Buyer Inquiry)
               for (const msg of val?.messages ?? []) {
@@ -1451,29 +1637,43 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   : "";
 
                 // Handle inbound WhatsApp Voice Notes / Audio Messages (`msg.audio`) — 100% $0 AI Cost
-                if (msg.audio && (msg.audio.id || msg.audio.url || msg.audio.link)) {
+                if (
+                  msg.audio &&
+                  (msg.audio.id || msg.audio.url || msg.audio.link)
+                ) {
                   let audioBuffer: Buffer | undefined;
                   let audioMime = msg.audio.mime_type || "audio/ogg";
                   try {
                     if (msg.audio.id) {
-                      const downloaded = await engine.whatsapp.downloadMedia(msg.audio.id);
+                      const downloaded = await engine.whatsapp.downloadMedia(
+                        msg.audio.id,
+                      );
                       if (downloaded) {
                         audioBuffer = downloaded.buffer;
                         audioMime = downloaded.contentType || audioMime;
                       }
                     } else if (msg.audio.url || msg.audio.link) {
                       const rawUrl = (msg.audio.url || msg.audio.link)!;
-                      const resp = await fetch(rawUrl, { signal: AbortSignal.timeout(15_000) });
+                      const resp = await fetch(rawUrl, {
+                        signal: AbortSignal.timeout(15_000),
+                      });
                       if (resp.ok) {
                         audioBuffer = Buffer.from(await resp.arrayBuffer());
-                        audioMime = resp.headers.get("content-type") || audioMime;
+                        audioMime =
+                          resp.headers.get("content-type") || audioMime;
                       }
                     }
                   } catch (err) {
-                    console.warn("[whatsapp:voice] Failed to download audio media:", err);
+                    console.warn(
+                      "[whatsapp:voice] Failed to download audio media:",
+                      err,
+                    );
                   }
 
-                  const audioUrl = encodeVoiceNoteDataUrl(audioBuffer, audioMime);
+                  const audioUrl = encodeVoiceNoteDataUrl(
+                    audioBuffer,
+                    audioMime,
+                  );
                   await engine.handleInboundSocialVoiceNote({
                     buyerPhone: fromPhone,
                     audioUrl,
@@ -1494,18 +1694,24 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   "";
                 if (!text) continue;
 
-                const cleanVendorPhone = engine.vendor.whatsappPhone.replace(/\+/g, "");
+                const cleanVendorPhone = engine.vendor.whatsappPhone.replace(
+                  /\+/g,
+                  "",
+                );
                 const cleanFromPhone = fromPhone.replace(/\+/g, "");
 
                 // Extract attached product photo/media from WhatsApp payload if present
                 let attachedImageUrl: string | undefined = undefined;
                 let attachedImagePhash: string | undefined = undefined;
-                const apiBase = process.env.API_BASE_URL || "http://localhost:4000";
+                const apiBase =
+                  process.env.API_BASE_URL || "http://localhost:4000";
 
                 if (msg.image) {
                   if (msg.image.id) {
                     try {
-                      const downloaded = await engine.whatsapp.downloadMedia(msg.image.id);
+                      const downloaded = await engine.whatsapp.downloadMedia(
+                        msg.image.id,
+                      );
                       if (downloaded) {
                         const saved = await mediaStore.saveMedia({
                           buffer: downloaded.buffer,
@@ -1516,7 +1722,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                         attachedImagePhash = saved.phash;
                       }
                     } catch (err) {
-                      console.error("[whatsapp:media] Failed to download media from Meta:", err);
+                      console.error(
+                        "[whatsapp:media] Failed to download media from Meta:",
+                        err,
+                      );
                     }
                     if (!attachedImageUrl) {
                       attachedImageUrl = `${apiBase}/api/v1/media/${encodeURIComponent(msg.image.id)}`;
@@ -1539,11 +1748,14 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
                 // Also check if text contained an image URL directly
                 if (!attachedImageUrl) {
-                  const embeddedMatch = text.match(/https?:\/\/[^\s,]+\.(?:jpg|jpeg|png|webp|gif)(?:\?[^\s,]*)?/i);
+                  const embeddedMatch = text.match(
+                    /https?:\/\/[^\s,]+\.(?:jpg|jpeg|png|webp|gif)(?:\?[^\s,]*)?/i,
+                  );
                   if (embeddedMatch) {
                     attachedImageUrl = embeddedMatch[0];
                     try {
-                      const saved = await mediaStore.saveFromUrl(attachedImageUrl);
+                      const saved =
+                        await mediaStore.saveFromUrl(attachedImageUrl);
                       if (saved) {
                         attachedImageUrl = `${apiBase}/api/v1/media/${encodeURIComponent(saved.mediaId)}`;
                         attachedImagePhash = saved.phash;
@@ -1556,15 +1768,29 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   // If the message is an explicit vendor keyword command (#help, sales, stock, ship, discount, reply, resume, etc.),
                   // execute store owner admin CLI.
                   const cmd = parseVendorWhatsAppCommand(text);
-                  if (cmd.type !== "UNKNOWN_COMMAND" || text.trim().startsWith("#")) {
-                    await engine.handleVendorWhatsAppKeyword(text, attachedImageUrl, attachedImagePhash);
+                  if (
+                    cmd.type !== "UNKNOWN_COMMAND" ||
+                    text.trim().startsWith("#")
+                  ) {
+                    await engine.handleVendorWhatsAppKeyword(
+                      text,
+                      attachedImageUrl,
+                      attachedImagePhash,
+                    );
                   } else {
                     // Check if a customer is currently awaiting assistance or vendor is in active assistance mode
-                    const needsAssistSession = Array.from(engine.buyerSessions.values()).find(
-                      (s) => s.state === "NEEDS_ASSISTANCE" || s.state === "ASSISTING"
+                    const needsAssistSession = Array.from(
+                      engine.buyerSessions.values(),
+                    ).find(
+                      (s) =>
+                        s.state === "NEEDS_ASSISTANCE" ||
+                        s.state === "ASSISTING",
                     );
                     if (needsAssistSession) {
-                      await engine.recordVendorManualReplyInBuyerThread(text, needsAssistSession.buyerPhone);
+                      await engine.recordVendorManualReplyInBuyerThread(
+                        text,
+                        needsAssistSession.buyerPhone,
+                      );
                     } else {
                       await engine.handleBuyerWhatsAppInquiry({
                         buyerPhone: fromPhone,
@@ -1631,7 +1857,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           typeof signature !== "string" ||
           !engine.monnify.verifyWebhookSignature(rawBody, signature)
         ) {
-          return sendJson(res, 401, { error: "Invalid Monnify webhook signature." });
+          return sendJson(res, 401, {
+            error: "Invalid Monnify webhook signature.",
+          });
         }
 
         const parsed = JSON.parse(rawBody || "{}") as {
@@ -1640,12 +1868,17 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         };
 
         if (parsed.eventType && parsed.eventType !== "SUCCESSFUL_TRANSACTION") {
-          return sendJson(res, 200, { status: "ignored", eventType: parsed.eventType });
+          return sendJson(res, 200, {
+            status: "ignored",
+            eventType: parsed.eventType,
+          });
         }
 
         const txRef = parsed.eventData?.transactionReference;
         if (!txRef) {
-          return sendJson(res, 400, { error: "Missing eventData.transactionReference" });
+          return sendJson(res, 400, {
+            error: "Missing eventData.transactionReference",
+          });
         }
 
         const result = await engine.reconcileMonnifyWebhook({
@@ -1695,7 +1928,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             return;
           }
         } catch (err) {
-          console.error("[caterlog:media-proxy] Failed to proxy media from Meta:", err);
+          console.error(
+            "[caterlog:media-proxy] Failed to proxy media from Meta:",
+            err,
+          );
         }
 
         // 3. Clean SVG placeholder when image is genuinely absent (NEVER redirect to random Unsplash)
@@ -1705,7 +1941,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           "Cache-Control": "public, max-age=3600",
         });
         res.end(
-          `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400" fill="#f8fafc"><rect width="400" height="400" rx="16" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/><g transform="translate(140, 130)" fill="#94a3b8"><path d="M60 10a20 20 0 100 40 20 20 0 000-40zM10 110h100l-30-40-20 25-15-18-35 33z"/></g><text x="200" y="270" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="14" font-weight="600" fill="#64748b" text-anchor="middle">Original Photo Unavailable</text></svg>`
+          `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400" fill="#f8fafc"><rect width="400" height="400" rx="16" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/><g transform="translate(140, 130)" fill="#94a3b8"><path d="M60 10a20 20 0 100 40 20 20 0 000-40zM10 110h100l-30-40-20 25-15-18-35 33z"/></g><text x="200" y="270" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="14" font-weight="600" fill="#64748b" text-anchor="middle">Original Photo Unavailable</text></svg>`,
         );
         return;
       }
@@ -1748,7 +1984,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         });
       }
 
-      if (req.method === "GET" && (path === "/security/freeze" || path === "/api/v1/security/freeze")) {
+      if (
+        req.method === "GET" &&
+        (path === "/security/freeze" || path === "/api/v1/security/freeze")
+      ) {
         const token = url.searchParams.get("token");
         if (token) {
           engine.emergencyFreezeStore(token);
@@ -1776,9 +2015,19 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       if (path.startsWith("/api/v1/vendor/")) {
         const rbacRule = resolveRouteRbacPermission(req.method, path);
         if (!authenticatedTenant) {
-          requireVendorSession(engine, req, rbacRule?.permission, rbacRule?.label);
+          requireVendorSession(
+            engine,
+            req,
+            rbacRule?.permission,
+            rbacRule?.label,
+          );
           if (rbacRule) {
-            enforceStaffPermission(engine, req, rbacRule.permission, rbacRule.label);
+            enforceStaffPermission(
+              engine,
+              req,
+              rbacRule.permission,
+              rbacRule.label,
+            );
           }
         }
       }
@@ -1807,7 +2056,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           requested === "today" || requested === "week" || requested === "month"
             ? requested
             : "month";
-        return sendJson(res, 200, { range, ...engine.getAnalyticsBreakdown(range) });
+        return sendJson(res, 200, {
+          range,
+          ...engine.getAnalyticsBreakdown(range),
+        });
       }
 
       // 8. Dashboard REST API: Update Settings (`PATCH /api/v1/vendor/settings`)
@@ -1826,7 +2078,13 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       if (req.method === "PATCH" && path === "/api/v1/vendor/profile") {
         const body = JSON.parse(await readRawBody(req)) as {
           businessName?: string;
-          role?: "reseller" | "starter" | "growth" | "pro" | "vendor" | "supplier";
+          role?:
+            | "reseller"
+            | "starter"
+            | "growth"
+            | "pro"
+            | "vendor"
+            | "supplier";
           whatsappPhone?: string;
           instagramHandle?: string;
           baseState?: string;
@@ -1856,7 +2114,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 8a-3. Dashboard REST API: Step-by-Step Social Business Connection & Catalog Sync (`POST /api/v1/vendor/social-accounts/sync`)
-      if (req.method === "POST" && path === "/api/v1/vendor/social-accounts/sync") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/social-accounts/sync"
+      ) {
         const body = JSON.parse(await readRawBody(req)) as {
           platform: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK";
           connected: boolean;
@@ -1869,7 +2130,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           importSampleProductsFromSocial?: boolean;
         };
         if (!body.platform) {
-          throw new HttpError(400, "Social platform (WHATSAPP, INSTAGRAM, or FACEBOOK) is required.");
+          throw new HttpError(
+            400,
+            "Social platform (WHATSAPP, INSTAGRAM, or FACEBOOK) is required.",
+          );
         }
         const syncResult = await engine.connectAndSyncSocialAccount(body);
         await engine.flushPersistence();
@@ -1882,7 +2146,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
       // 8a-4. Dashboard REST API: Update Feature Toggles (`PATCH /api/v1/vendor/features`)
       if (
-        (req.method === "PATCH" || req.method === "PUT" || req.method === "POST") &&
+        (req.method === "PATCH" ||
+          req.method === "PUT" ||
+          req.method === "POST") &&
         path === "/api/v1/vendor/features"
       ) {
         const body = JSON.parse(await readRawBody(req)) as Partial<
@@ -1910,14 +2176,21 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         if (body.pin) {
           await engine.verifyTransactionPin(body.pin);
         } else if (body.securityCode && body.securityCode.trim().length === 6) {
-          const isValid = await engine.verifyOtpAsync(engine.vendor.whatsappPhone, body.securityCode, "WITHDRAWAL");
+          const isValid = await engine.verifyOtpAsync(
+            engine.vendor.whatsappPhone,
+            body.securityCode,
+            "WITHDRAWAL",
+          );
           if (!isValid) {
-            throw new HttpError(401, "Invalid or expired 6-digit withdrawal security code. Please check WhatsApp.");
+            throw new HttpError(
+              401,
+              "Invalid or expired 6-digit withdrawal security code. Please check WhatsApp.",
+            );
           }
         } else {
           throw new HttpError(
             400,
-            "A 6-digit Transaction PIN or WhatsApp security code is required to authorize fund withdrawal."
+            "A 6-digit Transaction PIN or WhatsApp security code is required to authorize fund withdrawal.",
           );
         }
 
@@ -1940,7 +2213,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           bankName: withdrawal.bankName,
           accountNumber: withdrawal.accountNumber,
           reference: withdrawal.reference,
-          message: "Withdrawal successfully authorized and queued for bank settlement.",
+          message:
+            "Withdrawal successfully authorized and queued for bank settlement.",
           state: engine.serializeState(),
         });
       }
@@ -1953,11 +2227,21 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           notifyPhone?: string;
         };
         if (!body.securityCode || body.securityCode.trim().length !== 6) {
-          throw new HttpError(400, "A 6-digit WhatsApp security code is required to modify account settings.");
+          throw new HttpError(
+            400,
+            "A 6-digit WhatsApp security code is required to modify account settings.",
+          );
         }
-        const isValid = await engine.verifyOtpAsync(engine.vendor.whatsappPhone, body.securityCode, "SETTINGS");
+        const isValid = await engine.verifyOtpAsync(
+          engine.vendor.whatsappPhone,
+          body.securityCode,
+          "SETTINGS",
+        );
         if (!isValid) {
-          throw new HttpError(401, "Invalid or expired 6-digit security code. Please check WhatsApp.");
+          throw new HttpError(
+            401,
+            "Invalid or expired 6-digit security code. Please check WhatsApp.",
+          );
         }
 
         engine.updateVendorSettings({
@@ -1982,17 +2266,21 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           email?: string;
         };
         if (!body.bankCode || !body.accountNumber) {
-          throw new HttpError(400, "Bank code and 10-digit account number are required.");
+          throw new HttpError(
+            400,
+            "Bank code and 10-digit account number are required.",
+          );
         }
 
         // If an active account is already linked, reject un-cooled changes
         if (
           engine.vendor.bankAccountNumber &&
-          engine.vendor.bankAccountNumber !== body.accountNumber.trim().replace(/\D/g, "")
+          engine.vendor.bankAccountNumber !==
+            body.accountNumber.trim().replace(/\D/g, "")
         ) {
           throw new HttpError(
             400,
-            "A verified payout account is already active. Modifying payout bank accounts requires step-up verification via /api/v1/vendor/bank/request-change with a 72-hour cooling-off freeze."
+            "A verified payout account is already active. Modifying payout bank accounts requires step-up verification via /api/v1/vendor/bank/request-change with a 72-hour cooling-off freeze.",
           );
         }
 
@@ -2009,17 +2297,25 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 8d-2. Dashboard REST API: Request Payout Bank Account Change with 72h Cooling-off (`POST /api/v1/vendor/bank/request-change`)
-      if (req.method === "POST" && path === "/api/v1/vendor/bank/request-change") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/bank/request-change"
+      ) {
         const body = JSON.parse(await readRawBody(req)) as {
           bankCode: string;
           accountNumber: string;
           pin: string;
           otpCode: string;
         };
-        if (!body.bankCode || !body.accountNumber || !body.pin || !body.otpCode) {
+        if (
+          !body.bankCode ||
+          !body.accountNumber ||
+          !body.pin ||
+          !body.otpCode
+        ) {
           throw new HttpError(
             400,
-            "Bank code, account number, 6-digit transaction PIN, and WhatsApp OTP are all required."
+            "Bank code, account number, 6-digit transaction PIN, and WhatsApp OTP are all required.",
           );
         }
         const result = await engine.requestPayoutAccountChange({
@@ -2042,7 +2338,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 8d-3. Dashboard REST API: Apply Elapsed Bank Change (`POST /api/v1/vendor/bank/apply-pending`)
-      if (req.method === "POST" && path === "/api/v1/vendor/bank/apply-pending") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/bank/apply-pending"
+      ) {
         const applied = await engine.applyPendingBankUpdate();
         await engine.flushPersistence();
         return sendJson(res, 200, {
@@ -2064,7 +2363,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 8e-2. Dashboard REST API: Market Boost Wholesale Pricing Preview (`GET /api/v1/vendor/market-boost/pricing`)
-      if (req.method === "GET" && path === "/api/v1/vendor/market-boost/pricing") {
+      if (
+        req.method === "GET" &&
+        path === "/api/v1/vendor/market-boost/pricing"
+      ) {
         const reseller = url.searchParams.get("reseller") ?? undefined;
         return sendJson(res, 200, {
           reseller: reseller ?? "ALL_RESELLERS",
@@ -2074,10 +2376,13 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
       // 8f-1. Dashboard REST API: Get Wholesale Suppliers with Geofence Filtering (`GET /api/v1/vendor/network/suppliers`)
       if (req.method === "GET" && path === "/api/v1/vendor/network/suppliers") {
-        const targetState = url.searchParams.get("state") || engine.vendor.baseState || "Lagos";
-        const targetLga = url.searchParams.get("lga") || engine.vendor.baseCity || undefined;
+        const targetState =
+          url.searchParams.get("state") || engine.vendor.baseState || "Lagos";
+        const targetLga =
+          url.searchParams.get("lga") || engine.vendor.baseCity || undefined;
         const category = url.searchParams.get("category") || undefined;
-        const deliverableOnly = url.searchParams.get("deliverableOnly") === "true";
+        const deliverableOnly =
+          url.searchParams.get("deliverableOnly") === "true";
 
         let filtered = engine.suppliers.map((sup) => {
           const geofence = isTerritoryDeliverable(sup, {
@@ -2091,7 +2396,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         });
 
         if (category && category !== "All Categories") {
-          filtered = filtered.filter((s) => s.category.toLowerCase().includes(category.toLowerCase()));
+          filtered = filtered.filter((s) =>
+            s.category.toLowerCase().includes(category.toLowerCase()),
+          );
         }
         if (deliverableOnly) {
           filtered = filtered.filter((s) => s.geofence.deliverable);
@@ -2149,8 +2456,13 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 8h. Dashboard REST API: Delete Payment Link (`DELETE /api/v1/vendor/payment-links/:slug`)
-      if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/payment-links/")) {
-        const slug = decodeURIComponent(path.replace("/api/v1/vendor/payment-links/", ""));
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/payment-links/")
+      ) {
+        const slug = decodeURIComponent(
+          path.replace("/api/v1/vendor/payment-links/", ""),
+        );
         engine.deletePaymentLink(slug);
         await engine.flushPersistence();
         return sendJson(res, 200, engine.serializeState());
@@ -2192,7 +2504,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           idDocumentUploaded?: boolean;
         };
         if (!body.cacNumber || !body.accountNumber) {
-          throw new HttpError(400, "CAC number and 10-digit account number are required.");
+          throw new HttpError(
+            400,
+            "CAC number and 10-digit account number are required.",
+          );
         }
         const submission = engine.submitKyc(body);
         await engine.flushPersistence();
@@ -2228,14 +2543,19 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
       // 8l. Dashboard REST API: Remove Team Member (`DELETE /api/v1/vendor/team/:id`)
       if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/team/")) {
-        const idOrEmail = decodeURIComponent(path.replace("/api/v1/vendor/team/", ""));
+        const idOrEmail = decodeURIComponent(
+          path.replace("/api/v1/vendor/team/", ""),
+        );
         engine.deleteTeamMember(idOrEmail);
         await engine.flushPersistence();
         return sendJson(res, 200, engine.serializeState());
       }
 
       // 8m. Dashboard REST API: Sync Notifications (`POST /api/v1/vendor/notifications/sync`)
-      if (req.method === "POST" && path === "/api/v1/vendor/notifications/sync") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/notifications/sync"
+      ) {
         const body = JSON.parse(await readRawBody(req)) as {
           readKeys?: string[];
           dismissedKeys?: string[];
@@ -2247,7 +2567,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 8n. Dashboard REST API: Upgrade Subscription (`POST /api/v1/vendor/subscription/upgrade`)
-      if (req.method === "POST" && path === "/api/v1/vendor/subscription/upgrade") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/subscription/upgrade"
+      ) {
         const body = JSON.parse(await readRawBody(req)) as {
           planId: "FREE" | "GROWTH" | "SCALE";
           billingCycle?: "MONTHLY" | "ANNUALLY";
@@ -2255,7 +2578,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         if (!body.planId) {
           throw new HttpError(400, "planId is required.");
         }
-        const subscription = engine.updateSubscription(body.planId, body.billingCycle || "MONTHLY");
+        const subscription = engine.updateSubscription(
+          body.planId,
+          body.billingCycle || "MONTHLY",
+        );
         await engine.flushPersistence();
         return sendJson(res, 200, {
           status: "upgraded",
@@ -2265,7 +2591,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 8o. Dashboard REST API: Fast-Track Trust Tier (`POST /api/v1/vendor/trust-tier/fast-track`)
-      if (req.method === "POST" && path === "/api/v1/vendor/trust-tier/fast-track") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/trust-tier/fast-track"
+      ) {
         const body = JSON.parse(await readRawBody(req)) as {
           cacNumber?: string;
         };
@@ -2304,7 +2633,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           id: v.id || crypto.randomUUID(),
           name: v.name,
           skuCode: (v.sku || v.skuCode || "").toUpperCase(),
-          priceKobo: v.priceNaira !== undefined ? nairaToKobo(v.priceNaira) : undefined,
+          priceKobo:
+            v.priceNaira !== undefined ? nairaToKobo(v.priceNaira) : undefined,
           stockTotal: Number(v.stock ?? v.stockTotal ?? 0),
           stockReserved: 0,
         }));
@@ -2312,7 +2642,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         let primaryImageUrl = body.primaryImageUrl;
         let imagePhash: string | undefined = undefined;
         if (primaryImageUrl && primaryImageUrl.startsWith("data:")) {
-          const saved = await mediaStore.saveDataUrl(primaryImageUrl).catch(() => null);
+          const saved = await mediaStore
+            .saveDataUrl(primaryImageUrl)
+            .catch(() => null);
           if (saved) {
             imagePhash = saved.phash;
           }
@@ -2338,7 +2670,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
       // 9b. Dashboard REST API: Full Product/Variant Update (`PUT /api/v1/vendor/products/:sku`)
       if (req.method === "PUT" && path.startsWith("/api/v1/vendor/products/")) {
-        const sku = decodeURIComponent(path.replace("/api/v1/vendor/products/", ""));
+        const sku = decodeURIComponent(
+          path.replace("/api/v1/vendor/products/", ""),
+        );
         const body = JSON.parse(await readRawBody(req)) as {
           name?: string;
           description?: string;
@@ -2361,7 +2695,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         let primaryImageUrl = body.primaryImageUrl;
         let imagePhash: string | undefined = undefined;
         if (primaryImageUrl && primaryImageUrl.startsWith("data:")) {
-          const saved = await mediaStore.saveDataUrl(primaryImageUrl).catch(() => null);
+          const saved = await mediaStore
+            .saveDataUrl(primaryImageUrl)
+            .catch(() => null);
           if (saved) {
             imagePhash = saved.phash;
           }
@@ -2373,7 +2709,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           id: v.id || crypto.randomUUID(),
           name: v.name,
           skuCode: (v.sku || v.skuCode || "").toUpperCase(),
-          priceKobo: v.priceNaira !== undefined ? nairaToKobo(v.priceNaira) : undefined,
+          priceKobo:
+            v.priceNaira !== undefined ? nairaToKobo(v.priceNaira) : undefined,
           stockTotal: Number(v.stock ?? v.stockTotal ?? 0),
           stockReserved: 0,
         }));
@@ -2382,8 +2719,12 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           name: body.name,
           description: body.description,
           category: body.category,
-          basePriceKobo: body.priceNaira !== undefined ? nairaToKobo(body.priceNaira) : undefined,
-          stockTotal: body.stockTotal !== undefined ? Number(body.stockTotal) : undefined,
+          basePriceKobo:
+            body.priceNaira !== undefined
+              ? nairaToKobo(body.priceNaira)
+              : undefined,
+          stockTotal:
+            body.stockTotal !== undefined ? Number(body.stockTotal) : undefined,
           primaryImageUrl,
           imagePhash,
           variants: mappedVariants,
@@ -2404,7 +2745,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
               galleryUrls: updated.customFields?.galleryUrls,
               stockTotal: updated.stockTotal,
             },
-            tenantPool
+            tenantPool,
           );
         }
         return sendJson(res, 200, engine.serializeState());
@@ -2417,9 +2758,11 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/stock")
       ) {
         const sku = decodeURIComponent(
-          path.replace("/api/v1/vendor/products/", "").replace("/stock", "")
+          path.replace("/api/v1/vendor/products/", "").replace("/stock", ""),
         );
-        const body = JSON.parse(await readRawBody(req)) as { stockTotal: number };
+        const body = JSON.parse(await readRawBody(req)) as {
+          stockTotal: number;
+        };
         const updated = engine.updateProductStock(sku, Number(body.stockTotal));
         if (!updated) {
           throw new HttpError(404, `Product SKU "${sku}" not found.`);
@@ -2436,7 +2779,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
               galleryUrls: updated.customFields?.galleryUrls,
               stockTotal: updated.stockTotal,
             },
-            tenantPool
+            tenantPool,
           );
         }
         return sendJson(res, 200, engine.serializeState());
@@ -2449,20 +2792,27 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/cart-impact")
       ) {
         const sku = decodeURIComponent(
-          path.replace("/api/v1/vendor/products/", "").replace("/cart-impact", "")
+          path
+            .replace("/api/v1/vendor/products/", "")
+            .replace("/cart-impact", ""),
         );
         const impact = await getActiveCartImpactForProductDb(
           engine.vendor.id,
           engine.vendor.slug,
           sku,
-          engine
+          engine,
         );
         return sendJson(res, 200, { sku, ...impact });
       }
 
       // 10b. Dashboard REST API: Delete Product (`DELETE /api/v1/vendor/products/:sku`)
-      if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/products/")) {
-        const sku = decodeURIComponent(path.replace("/api/v1/vendor/products/", ""));
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/products/")
+      ) {
+        const sku = decodeURIComponent(
+          path.replace("/api/v1/vendor/products/", ""),
+        );
         const deleted = engine.deleteProduct(sku);
         if (!deleted) {
           throw new HttpError(404, `Product SKU "${sku}" not found.`);
@@ -2471,12 +2821,18 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         // unpaid checkout for this item is immediately rejected, while paid orders remain intact.
         for (const bs of engine.buyerSessions.values()) {
           if (bs.cart && bs.cart.length > 0) {
-            bs.cart = bs.cart.filter((c) => (c.productSku || "").toUpperCase() !== sku.toUpperCase());
+            bs.cart = bs.cart.filter(
+              (c) => (c.productSku || "").toUpperCase() !== sku.toUpperCase(),
+            );
           }
         }
         await engine.flushPersistence();
         if (isDatabaseMode) {
-          await purgeCartHoldsAndMirrorsForDeletedProduct(engine.vendor.slug, sku, tenantPool);
+          await purgeCartHoldsAndMirrorsForDeletedProduct(
+            engine.vendor.slug,
+            sku,
+            tenantPool,
+          );
         }
         return sendJson(res, 200, engine.serializeState());
       }
@@ -2493,8 +2849,14 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 12. Dashboard REST API: Delete Shipping Zone (`DELETE /api/v1/vendor/shipping-zones/:code`)
-      if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/shipping-zones/")) {
-        const code = Number.parseInt(path.replace("/api/v1/vendor/shipping-zones/", ""), 10);
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/shipping-zones/")
+      ) {
+        const code = Number.parseInt(
+          path.replace("/api/v1/vendor/shipping-zones/", ""),
+          10,
+        );
         if (!Number.isInteger(code)) {
           throw new HttpError(400, "Shipping zone code must be an integer.");
         }
@@ -2541,7 +2903,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 13b. Dashboard REST API: Apply or Clear Strike-Through Flash Sale (`POST /api/v1/vendor/products/flash-sale`)
-      if (req.method === "POST" && path === "/api/v1/vendor/products/flash-sale") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/products/flash-sale"
+      ) {
         const body = JSON.parse(await readRawBody(req)) as {
           action: "APPLY" | "CLEAR";
           discountPercent?: number;
@@ -2560,8 +2925,13 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 14. Dashboard REST API: Deactivate Discount (`DELETE /api/v1/vendor/discounts/:code`)
-      if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/discounts/")) {
-        const code = decodeURIComponent(path.replace("/api/v1/vendor/discounts/", ""));
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/discounts/")
+      ) {
+        const code = decodeURIComponent(
+          path.replace("/api/v1/vendor/discounts/", ""),
+        );
         const deactivated = engine.deactivateDiscount(code);
         if (!deactivated) {
           throw new HttpError(404, `Active discount code "${code}" not found.`);
@@ -2597,7 +2967,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           segmentOverride?: "VIP" | "Repeat" | "New";
         };
         if (!body.whatsappPhone || !body.name) {
-          throw new HttpError(400, "Customer name and WhatsApp phone number are required.");
+          throw new HttpError(
+            400,
+            "Customer name and WhatsApp phone number are required.",
+          );
         }
         const customer = engine.upsertCustomerRecord(body);
         await engine.flushPersistence();
@@ -2609,7 +2982,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 14d. Dashboard REST API: Send Segment Broadcast Campaign (`POST /api/v1/vendor/customers/broadcast`)
-      if (req.method === "POST" && path === "/api/v1/vendor/customers/broadcast") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/customers/broadcast"
+      ) {
         const body = JSON.parse(await readRawBody(req)) as Parameters<
           typeof engine.sendCustomerSegmentBroadcast
         >[0];
@@ -2664,7 +3040,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.startsWith("/api/v1/vendor/bookings/") &&
         path !== "/api/v1/vendor/bookings/rules"
       ) {
-        const idOrRef = decodeURIComponent(path.replace("/api/v1/vendor/bookings/", ""));
+        const idOrRef = decodeURIComponent(
+          path.replace("/api/v1/vendor/bookings/", ""),
+        );
         const body = JSON.parse(await readRawBody(req)) as Partial<
           import("./runtime-types.ts").RuntimeWholesaleBooking
         >;
@@ -2684,12 +3062,15 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/dispatch")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/vendor/orders/", "").replace("/dispatch", "")
+          path.replace("/api/v1/vendor/orders/", "").replace("/dispatch", ""),
         );
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           riderPhone?: string;
         };
-        const dispatched = await engine.dispatchOrder(shortCode, body.riderPhone);
+        const dispatched = await engine.dispatchOrder(
+          shortCode,
+          body.riderPhone,
+        );
         if (!dispatched) {
           throw new HttpError(404, `Order "${shortCode}" not found.`);
         }
@@ -2703,13 +3084,13 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/expire")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/vendor/orders/", "").replace("/expire", "")
+          path.replace("/api/v1/vendor/orders/", "").replace("/expire", ""),
         );
         const expired = await engine.expireOrderReservation(shortCode);
         if (!expired) {
           throw new HttpError(
             404,
-            `Order "${shortCode}" not found or is no longer awaiting payment.`
+            `Order "${shortCode}" not found or is no longer awaiting payment.`,
           );
         }
         return sendJson(res, 200, engine.serializeState());
@@ -2722,7 +3103,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/verify-payment")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/vendor/orders/", "").replace("/verify-payment", "")
+          path
+            .replace("/api/v1/vendor/orders/", "")
+            .replace("/verify-payment", ""),
         );
         const result = await engine.verifyOrderPayment(shortCode);
         if (!result) {
@@ -2744,7 +3127,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/waybill")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/vendor/orders/", "").replace("/waybill", "")
+          path.replace("/api/v1/vendor/orders/", "").replace("/waybill", ""),
         );
         const waybill = engine.getOrderWaybill(shortCode);
         if (!waybill) {
@@ -2760,7 +3143,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/refund")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/vendor/orders/", "").replace("/refund", "")
+          path.replace("/api/v1/vendor/orders/", "").replace("/refund", ""),
         );
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           reason?: string;
@@ -2768,7 +3151,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         };
         const result = await engine.refundOrder(shortCode, {
           reason: body.reason,
-          amountKobo: body.amountNaira !== undefined ? nairaToKobo(body.amountNaira) : undefined,
+          amountKobo:
+            body.amountNaira !== undefined
+              ? nairaToKobo(body.amountNaira)
+              : undefined,
         });
         if (!result) {
           throw new HttpError(404, `Order "${shortCode}" not found.`);
@@ -2790,7 +3176,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         !path.includes("/shipbubble/")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/public/orders/", "")
+          path.replace("/api/v1/public/orders/", ""),
         );
         let orderEngine = engine;
         if (isDatabaseMode) {
@@ -2818,7 +3204,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/delivery")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/public/orders/", "").replace("/delivery", "")
+          path.replace("/api/v1/public/orders/", "").replace("/delivery", ""),
         );
         let orderEngine = engine;
         if (isDatabaseMode) {
@@ -2837,7 +3223,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           deliveryLandmark?: string;
           alternatePhone?: string;
         };
-        const updated = await orderEngine.updateOrderDeliveryDetails(shortCode, body);
+        const updated = await orderEngine.updateOrderDeliveryDetails(
+          shortCode,
+          body,
+        );
         if (!updated) {
           throw new HttpError(404, `Order "${shortCode}" not found.`);
         }
@@ -2854,7 +3243,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/shipbubble/rates")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/public/orders/", "").replace("/shipbubble/rates", "")
+          path
+            .replace("/api/v1/public/orders/", "")
+            .replace("/shipbubble/rates", ""),
         );
         let orderEngine = engine;
         if (isDatabaseMode) {
@@ -2880,7 +3271,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/shipbubble/select-rate")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/public/orders/", "").replace("/shipbubble/select-rate", "")
+          path
+            .replace("/api/v1/public/orders/", "")
+            .replace("/shipbubble/select-rate", ""),
         );
         let orderEngine = engine;
         if (isDatabaseMode) {
@@ -2922,7 +3315,11 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           });
           for (const row of pendingVendors) {
             if (!row.vendor?.slug) continue;
-            const tenant = await tenantPool.getOrLoadBySlug(row.vendor.slug, false, true);
+            const tenant = await tenantPool.getOrLoadBySlug(
+              row.vendor.slug,
+              false,
+              true,
+            );
             if (tenant) {
               checkedVendors += 1;
               const exp = await tenant.expireOverdueOrders();
@@ -2944,38 +3341,50 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 15g-sf0. Real-Time Public Storefront Directory Search (`GET /api/v1/public/storefronts/search?q=...`)
-      if (req.method === "GET" && path === "/api/v1/public/storefronts/search") {
+      if (
+        req.method === "GET" &&
+        path === "/api/v1/public/storefronts/search"
+      ) {
         const rl = checkAuthRateLimit(`sf-search:${clientIp}`, 60, 60 * 1000);
         if (!rl.allowed) {
           res.setHeader("Retry-After", String(rl.retryAfterSec));
-          throw new HttpError(429, "Too many search requests. Please wait a moment.");
+          throw new HttpError(
+            429,
+            "Too many search requests. Please wait a moment.",
+          );
         }
         const q = url.searchParams.get("q") || "";
         const limitParam = Number(url.searchParams.get("limit") || "8");
         const stores = isDatabaseMode
-          ? await searchPublicStorefronts(q, Number.isFinite(limitParam) ? limitParam : 8)
-          : defaultEngine.vendor.slug
-          ? [
-              {
-                slug: defaultEngine.vendor.slug,
-                businessName: defaultEngine.vendor.businessName,
-                role: defaultEngine.vendor.role,
-                verificationStatus: defaultEngine.vendor.verificationStatus,
-                baseState: defaultEngine.vendor.baseState || "Lagos",
-                baseCity: defaultEngine.vendor.baseCity || "Ikeja",
-                productCount: defaultEngine.products.length,
-                vacationModeEnabled: Boolean(
-                  (defaultEngine.vendor.featureFlags as unknown as Record<string, unknown> | undefined)
-                    ?.vacationModeEnabled
-                ),
-              },
-            ].filter(
-              (s) =>
-                !q.trim() ||
-                s.slug.toLowerCase().includes(q.trim().toLowerCase()) ||
-                s.businessName.toLowerCase().includes(q.trim().toLowerCase())
+          ? await searchPublicStorefronts(
+              q,
+              Number.isFinite(limitParam) ? limitParam : 8,
             )
-          : [];
+          : defaultEngine.vendor.slug
+            ? [
+                {
+                  slug: defaultEngine.vendor.slug,
+                  businessName: defaultEngine.vendor.businessName,
+                  role: defaultEngine.vendor.role,
+                  verificationStatus: defaultEngine.vendor.verificationStatus,
+                  baseState: defaultEngine.vendor.baseState || "Lagos",
+                  baseCity: defaultEngine.vendor.baseCity || "Ikeja",
+                  productCount: defaultEngine.products.length,
+                  vacationModeEnabled: Boolean(
+                    (
+                      defaultEngine.vendor.featureFlags as unknown as
+                        | Record<string, unknown>
+                        | undefined
+                    )?.vacationModeEnabled,
+                  ),
+                },
+              ].filter(
+                (s) =>
+                  !q.trim() ||
+                  s.slug.toLowerCase().includes(q.trim().toLowerCase()) ||
+                  s.businessName.toLowerCase().includes(q.trim().toLowerCase()),
+              )
+            : [];
         return sendJson(res, 200, { stores });
       }
 
@@ -2995,7 +3404,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           }
           const loaded = await tenantPool.getOrLoadBySlug(slugParam);
           if (!loaded) {
-            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+            throw new HttpError(
+              404,
+              `Storefront "${slugParam}" was not found.`,
+            );
           }
           storefrontEngine = loaded;
           await refreshMirroredProductsFromSuppliers(storefrontEngine);
@@ -3022,7 +3434,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             stockAvailable: Math.max(0, p.stockTotal - p.stockReserved),
             stockTotal: p.stockTotal,
             stockReserved: p.stockReserved,
-            ...(p.variants && p.variants.length > 0 ? { variants: variantMap } : {}),
+            ...(p.variants && p.variants.length > 0
+              ? { variants: variantMap }
+              : {}),
           };
         }
         res.setHeader("Cache-Control", "no-store");
@@ -3049,7 +3463,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           }
           const loaded = await tenantPool.getOrLoadBySlug(slugParam);
           if (!loaded) {
-            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+            throw new HttpError(
+              404,
+              `Storefront "${slugParam}" was not found.`,
+            );
           }
           storefrontEngine = loaded;
           await refreshMirroredProductsFromSuppliers(storefrontEngine);
@@ -3057,7 +3474,11 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           sessionId?: string;
-          items?: Array<{ productSku: string; quantity: number; variantKey?: string }>;
+          items?: Array<{
+            productSku: string;
+            quantity: number;
+            variantKey?: string;
+          }>;
         };
         const sessionKey = (body.sessionId || `web:${clientIp}`).trim();
         const requestedItems = Array.isArray(body.items) ? body.items : [];
@@ -3091,7 +3512,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         if (isDatabaseMode) {
           const slugParam = path.startsWith("/api/v1/public/storefront/")
             ? decodeURIComponent(
-                path.slice("/api/v1/public/storefront/".length).split("/")[0] || ""
+                path.slice("/api/v1/public/storefront/".length).split("/")[0] ||
+                  "",
               ).trim()
             : "";
           if (!slugParam) {
@@ -3099,7 +3521,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           }
           const loaded = await tenantPool.getOrLoadBySlug(slugParam);
           if (!loaded) {
-            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+            throw new HttpError(
+              404,
+              `Storefront "${slugParam}" was not found.`,
+            );
           }
           storefrontEngine = loaded;
         }
@@ -3112,17 +3537,20 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           await storefrontEngine.flushPersistence();
         }
         const tierOverride = url.searchParams.get("tier") ?? undefined;
-        const sfPayload = storefrontEngine.getPublicStorefrontData(tierOverride);
+        const sfPayload =
+          storefrontEngine.getPublicStorefrontData(tierOverride);
         if (isDatabaseMode && sfPayload.products.length > 0) {
           const shopperSidHeader = req.headers["x-shopper-sid"];
           const shopperSid = Array.isArray(shopperSidHeader)
             ? shopperSidHeader[0]
             : shopperSidHeader;
-          const canonicalMap = await resolveCanonicalProductIdMap(storefrontEngine.products);
+          const canonicalMap = await resolveCanonicalProductIdMap(
+            storefrontEngine.products,
+          );
           const allCanonicalIds = Array.from(new Set(canonicalMap.values()));
           const heldByOthers = await getHeldQuantitiesByOtherSessionsDb(
             allCanonicalIds,
-            shopperSid?.trim() || undefined
+            shopperSid?.trim() || undefined,
           );
           sfPayload.products = sfPayload.products.map((prod) => {
             const cid = canonicalMap.get(prod.id) ?? prod.id;
@@ -3141,20 +3569,25 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       if (
         req.method === "POST" &&
         (path === "/api/v1/public/storefront/checkout" ||
-          (path.startsWith("/api/v1/public/storefront/") && path.endsWith("/checkout")))
+          (path.startsWith("/api/v1/public/storefront/") &&
+            path.endsWith("/checkout")))
       ) {
         let storefrontEngine = engine;
         if (isDatabaseMode) {
           const parts = path.startsWith("/api/v1/public/storefront/")
             ? path.slice("/api/v1/public/storefront/".length).split("/")
             : [];
-          const slugParam = parts.length >= 2 ? decodeURIComponent(parts[0] || "").trim() : "";
+          const slugParam =
+            parts.length >= 2 ? decodeURIComponent(parts[0] || "").trim() : "";
           if (!slugParam) {
             throw new HttpError(404, "Storefront slug is required.");
           }
           const loaded = await tenantPool.getOrLoadBySlug(slugParam);
           if (!loaded) {
-            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+            throw new HttpError(
+              404,
+              `Storefront "${slugParam}" was not found.`,
+            );
           }
           storefrontEngine = loaded;
           // Refresh live supplier stock BEFORE reserving so resellers can never oversell
@@ -3163,7 +3596,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const body = JSON.parse((await readRawBody(req)) || "{}") as Parameters<
           typeof storefrontEngine.createPublicStorefrontOrder
         >[0];
-        const created = await storefrontEngine.createPublicStorefrontOrder(body);
+        const created =
+          await storefrontEngine.createPublicStorefrontOrder(body);
         await storefrontEngine.flushPersistence();
 
         // Release this shopper's temporary ActiveCartHold now that stock is permanently reserved on the Order
@@ -3171,30 +3605,42 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           const shopperSidHeader = req.headers["x-shopper-sid"];
           const shopperSid =
             (body as { sessionId?: string }).sessionId ||
-            (Array.isArray(shopperSidHeader) ? shopperSidHeader[0] : shopperSidHeader) ||
+            (Array.isArray(shopperSidHeader)
+              ? shopperSidHeader[0]
+              : shopperSidHeader) ||
             "";
           if (shopperSid.trim()) {
-            await releaseShopperCartHoldsDb(shopperSid.trim(), storefrontEngine.vendor.id);
+            await releaseShopperCartHoldsDb(
+              shopperSid.trim(),
+              storefrontEngine.vendor.id,
+            );
           }
         }
 
-        if (isDatabaseMode && Array.isArray(body.items) && body.items.length > 0) {
+        if (
+          isDatabaseMode &&
+          Array.isArray(body.items) &&
+          body.items.length > 0
+        ) {
           const placedOrder = storefrontEngine.orders.find(
-            (o) => o.shortCode.toUpperCase() === created.orderShortCode.toUpperCase()
+            (o) =>
+              o.shortCode.toUpperCase() ===
+              created.orderShortCode.toUpperCase(),
           );
-          const orderedItems = (placedOrder?.items && placedOrder.items.length > 0
-            ? placedOrder.items.map((it) => ({
-                productSku: it.productSku,
-                quantity: Math.max(1, Number(it.quantity) || 1),
-                variantSku: it.variantSku,
-              }))
-            : body.items
-                .filter((it) => Boolean(it.productSku))
-                .map((it) => ({
-                  productSku: it.productSku!,
+          const orderedItems =
+            placedOrder?.items && placedOrder.items.length > 0
+              ? placedOrder.items.map((it) => ({
+                  productSku: it.productSku,
                   quantity: Math.max(1, Number(it.quantity) || 1),
                   variantSku: it.variantSku,
-                })));
+                }))
+              : body.items
+                  .filter((it) => Boolean(it.productSku))
+                  .map((it) => ({
+                    productSku: it.productSku!,
+                    quantity: Math.max(1, Number(it.quantity) || 1),
+                    variantSku: it.variantSku,
+                  }));
 
           // 1. If reseller sold mirrored supplier items -> reserve stock on supplier + sibling resellers + create supplier dropship split order
           await syncMirroredOrderStockWithSupplier(
@@ -3211,18 +3657,21 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   status: "PENDING_PAYMENT",
                   totalAmountKobo: placedOrder.totalAmountKobo,
                   supplierShareKobo: placedOrder.supplierShareKobo ?? 0n,
-                  resellerShareKobo: placedOrder.resellerShareKobo ?? placedOrder.totalAmountKobo,
+                  resellerShareKobo:
+                    placedOrder.resellerShareKobo ??
+                    placedOrder.totalAmountKobo,
                   platformFeeKobo: placedOrder.platformFeeKobo ?? 0n,
                   resellerBusinessName: storefrontEngine.vendor.businessName,
                   phase: "RESERVE",
                 }
-              : undefined
+              : undefined,
           );
 
           // 2. If vendor/supplier sold their own product directly -> propagate reduced available stock to all downstream resellers
           for (const it of orderedItems) {
             const p = storefrontEngine.products.find(
-              (prod) => prod.skuCode.toUpperCase() === it.productSku.toUpperCase()
+              (prod) =>
+                prod.skuCode.toUpperCase() === it.productSku.toUpperCase(),
             );
             if (p && !p.customFields?.supplierSku) {
               await propagateSupplierProductUpdateToResellers(
@@ -3233,7 +3682,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   stockTotal: p.stockTotal,
                   stockReserved: p.stockReserved,
                 },
-                tenantPool
+                tenantPool,
               );
             }
           }
@@ -3258,24 +3707,30 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const slugParam = decodeURIComponent(segments[0] || "").trim();
         const shortCode = decodeURIComponent(segments[2] || "").trim();
         if (!slugParam || !shortCode) {
-          throw new HttpError(400, "Storefront slug and order shortCode are required.");
+          throw new HttpError(
+            400,
+            "Storefront slug and order shortCode are required.",
+          );
         }
         let storefrontEngine = engine;
         if (isDatabaseMode) {
           const loaded = await tenantPool.getOrLoadBySlug(slugParam);
           if (!loaded) {
-            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+            throw new HttpError(
+              404,
+              `Storefront "${slugParam}" was not found.`,
+            );
           }
           storefrontEngine = loaded;
         }
         if (!storefrontEngine.monnify.isMockMode()) {
           throw new HttpError(
             409,
-            "Instant card confirmation is only enabled in sandbox/mock mode. Please complete payment via the bank transfer virtual account."
+            "Instant card confirmation is only enabled in sandbox/mock mode. Please complete payment via the bank transfer virtual account.",
           );
         }
         const order = storefrontEngine.orders.find(
-          (o) => o.shortCode.toUpperCase() === shortCode.toUpperCase()
+          (o) => o.shortCode.toUpperCase() === shortCode.toUpperCase(),
         );
         if (!order) {
           throw new HttpError(404, `Order "${shortCode}" was not found.`);
@@ -3285,7 +3740,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           payerName?: string;
         };
         const amountNaira =
-          Number.isFinite(Number(body.amountNaira)) && Number(body.amountNaira) > 0
+          Number.isFinite(Number(body.amountNaira)) &&
+          Number(body.amountNaira) > 0
             ? Number(body.amountNaira)
             : Number(order.totalAmountKobo) / 100;
 
@@ -3300,7 +3756,11 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           payerBankName: "Card Checkout (Monnify)",
           paymentMethod: "CARD",
           serverVerifiedAt: new Date(),
-          rawResponse: { simulated: true, cardCheckout: true, orderShortCode: order.shortCode },
+          rawResponse: {
+            simulated: true,
+            cardCheckout: true,
+            orderShortCode: order.shortCode,
+          },
         });
         const rawPayload = JSON.stringify({
           eventType: "SUCCESSFUL_TRANSACTION",
@@ -3310,7 +3770,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
             amountPaid: amountNaira,
           },
         });
-        const signature = storefrontEngine.monnify.signPayloadForTesting(rawPayload);
+        const signature =
+          storefrontEngine.monnify.signPayloadForTesting(rawPayload);
         await storefrontEngine.reconcileMonnifyWebhook({
           rawBody: rawPayload,
           signatureHeader: signature,
@@ -3320,15 +3781,21 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         if (isDatabaseMode) {
           const paidOrder = storefrontEngine.orders.find(
-            (o) => o.shortCode.toUpperCase() === order.shortCode.toUpperCase()
+            (o) => o.shortCode.toUpperCase() === order.shortCode.toUpperCase(),
           );
-          const orderedItems = (paidOrder?.items && paidOrder.items.length > 0
-            ? paidOrder.items.map((it) => ({
-                productSku: it.productSku,
-                quantity: Math.max(1, Number(it.quantity) || 1),
-                variantSku: it.variantSku,
-              }))
-            : [{ productSku: order.productSku, quantity: Math.max(1, order.quantity) }]);
+          const orderedItems =
+            paidOrder?.items && paidOrder.items.length > 0
+              ? paidOrder.items.map((it) => ({
+                  productSku: it.productSku,
+                  quantity: Math.max(1, Number(it.quantity) || 1),
+                  variantSku: it.variantSku,
+                }))
+              : [
+                  {
+                    productSku: order.productSku,
+                    quantity: Math.max(1, order.quantity),
+                  },
+                ];
 
           // Sync PAID stock decrement & SETTLED payment split to upstream supplier + sibling resellers
           await syncMirroredOrderStockWithSupplier(
@@ -3345,18 +3812,20 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   status: "PAID",
                   totalAmountKobo: paidOrder.totalAmountKobo,
                   supplierShareKobo: paidOrder.supplierShareKobo ?? 0n,
-                  resellerShareKobo: paidOrder.resellerShareKobo ?? paidOrder.totalAmountKobo,
+                  resellerShareKobo:
+                    paidOrder.resellerShareKobo ?? paidOrder.totalAmountKobo,
                   platformFeeKobo: paidOrder.platformFeeKobo ?? 0n,
                   resellerBusinessName: storefrontEngine.vendor.businessName,
                   phase: "PAID",
                 }
-              : undefined
+              : undefined,
           );
 
           // If vendor/supplier owns the product, propagate paid stock decrement to all resellers
           for (const it of orderedItems) {
             const p = storefrontEngine.products.find(
-              (prod) => prod.skuCode.toUpperCase() === it.productSku.toUpperCase()
+              (prod) =>
+                prod.skuCode.toUpperCase() === it.productSku.toUpperCase(),
             );
             if (p && !p.customFields?.supplierSku) {
               await propagateSupplierProductUpdateToResellers(
@@ -3367,7 +3836,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   stockTotal: p.stockTotal,
                   stockReserved: p.stockReserved,
                 },
-                tenantPool
+                tenantPool,
               );
             }
           }
@@ -3383,16 +3852,23 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       if (
         req.method === "POST" &&
         (path === "/api/v1/public/storefront/bookings" ||
-          (path.startsWith("/api/v1/public/storefront/") && path.endsWith("/bookings")))
+          (path.startsWith("/api/v1/public/storefront/") &&
+            path.endsWith("/bookings")))
       ) {
         let storefrontEngine = engine;
         if (isDatabaseMode && path.startsWith("/api/v1/public/storefront/")) {
-          const parts = path.slice("/api/v1/public/storefront/".length).split("/");
-          const slugParam = parts.length >= 2 ? decodeURIComponent(parts[0] || "").trim() : "";
+          const parts = path
+            .slice("/api/v1/public/storefront/".length)
+            .split("/");
+          const slugParam =
+            parts.length >= 2 ? decodeURIComponent(parts[0] || "").trim() : "";
           if (slugParam) {
             const loaded = await tenantPool.getOrLoadBySlug(slugParam);
             if (!loaded) {
-              throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+              throw new HttpError(
+                404,
+                `Storefront "${slugParam}" was not found.`,
+              );
             }
             storefrontEngine = loaded;
           }
@@ -3401,14 +3877,26 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           clientName: string;
           clientOrganization?: string;
           clientPhone: string;
-          clientType?: "WHOLESALER" | "RESELLER_NETWORK" | "RETAIL_CHAIN" | "VIP_BUYER" | "CORPORATE";
+          clientType?:
+            | "WHOLESALER"
+            | "RESELLER_NETWORK"
+            | "RETAIL_CHAIN"
+            | "VIP_BUYER"
+            | "CORPORATE";
           productSku: string;
           quantity: number;
           targetDeliveryDate?: string;
           notes?: string;
         };
-        if (!body.clientName?.trim() || !body.clientPhone?.trim() || !body.productSku?.trim()) {
-          throw new HttpError(400, "clientName, clientPhone, and productSku are required.");
+        if (
+          !body.clientName?.trim() ||
+          !body.clientPhone?.trim() ||
+          !body.productSku?.trim()
+        ) {
+          throw new HttpError(
+            400,
+            "clientName, clientPhone, and productSku are required.",
+          );
         }
         const created = storefrontEngine.saveWholesaleBooking({
           clientName: body.clientName.trim(),
@@ -3420,7 +3908,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           quantity: Math.max(1, Number(body.quantity) || 1),
           targetDeliveryDate:
             body.targetDeliveryDate ||
-            new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+            new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)
+              .toISOString()
+              .slice(0, 10),
           notes: body.notes?.trim() || "Submitted via Storefront",
         });
         await storefrontEngine.flushPersistence();
@@ -3439,7 +3929,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       if (
-        (req.method === "PUT" || req.method === "PATCH" || req.method === "POST") &&
+        (req.method === "PUT" ||
+          req.method === "PATCH" ||
+          req.method === "POST") &&
         path === "/api/v1/vendor/storefront"
       ) {
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
@@ -3450,7 +3942,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           body.config && typeof body.config === "object" ? body.config : body;
         const storefrontConfig = engine.updateStorefrontConfig(
           configPayload,
-          typeof body.roleOrPlan === "string" ? body.roleOrPlan : undefined
+          typeof body.roleOrPlan === "string" ? body.roleOrPlan : undefined,
         );
         await engine.flushPersistence();
         return sendJson(res, 200, {
@@ -3473,7 +3965,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 15i. Shipbubble Logistics API: Fetch Couriers, Wallet Balance & Config (`GET /api/v1/vendor/shipbubble/couriers`)
-      if (req.method === "GET" && path === "/api/v1/vendor/shipbubble/couriers") {
+      if (
+        req.method === "GET" &&
+        path === "/api/v1/vendor/shipbubble/couriers"
+      ) {
         const [couriers, wallet] = await Promise.all([
           engine.shipbubble.fetchCouriers(),
           engine.shipbubble.getWalletBalance(),
@@ -3488,11 +3983,16 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 15j. Shipbubble Logistics API: Validate Vendor Pickup Address (`POST /api/v1/vendor/shipbubble/validate-address`)
-      if (req.method === "POST" && path === "/api/v1/vendor/shipbubble/validate-address") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/shipbubble/validate-address"
+      ) {
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           address?: string;
         };
-        const result = await engine.validateVendorPickupAddress(body.address ?? "");
+        const result = await engine.validateVendorPickupAddress(
+          body.address ?? "",
+        );
         await engine.flushPersistence();
         return sendJson(res, 200, {
           ...result,
@@ -3505,7 +4005,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         (req.method === "PATCH" || req.method === "POST") &&
         path === "/api/v1/vendor/shipbubble/config"
       ) {
-        const body = JSON.parse((await readRawBody(req)) || "{}") as Record<string, unknown>;
+        const body = JSON.parse((await readRawBody(req)) || "{}") as Record<
+          string,
+          unknown
+        >;
         const config = engine.updateShipbubbleConfig(body);
         await engine.flushPersistence();
         return sendJson(res, 200, {
@@ -3521,7 +4024,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/shipbubble/rates")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/vendor/orders/", "").replace("/shipbubble/rates", "")
+          path
+            .replace("/api/v1/vendor/orders/", "")
+            .replace("/shipbubble/rates", ""),
         );
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           deliveryAddress?: string;
@@ -3539,7 +4044,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/shipbubble/book")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/vendor/orders/", "").replace("/shipbubble/book", "")
+          path
+            .replace("/api/v1/vendor/orders/", "")
+            .replace("/shipbubble/book", ""),
         );
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           requestToken?: string;
@@ -3564,10 +4071,18 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.endsWith("/shipbubble/simulate-status")
       ) {
         const shortCode = decodeURIComponent(
-          path.replace("/api/v1/vendor/orders/", "").replace("/shipbubble/simulate-status", "")
+          path
+            .replace("/api/v1/vendor/orders/", "")
+            .replace("/shipbubble/simulate-status", ""),
         );
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
-          status: "pending" | "confirmed" | "picked_up" | "in_transit" | "completed" | "cancelled";
+          status:
+            | "pending"
+            | "confirmed"
+            | "picked_up"
+            | "in_transit"
+            | "completed"
+            | "cancelled";
         };
         const updated = await engine.handleShipbubbleWebhook({
           orderShortCode: shortCode,
@@ -3583,7 +4098,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       // 15o. Shipbubble Inbound Webhook (`POST /webhooks/shipbubble` or `POST /api/v1/integrations/shipbubble/webhook`)
       if (
         req.method === "POST" &&
-        (path === "/webhooks/shipbubble" || path === "/api/v1/integrations/shipbubble/webhook")
+        (path === "/webhooks/shipbubble" ||
+          path === "/api/v1/integrations/shipbubble/webhook")
       ) {
         const rawBody = await readRawBody(req);
         const signature = req.headers["x-ship-signature"];
@@ -3592,11 +4108,19 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           signature.length > 0 &&
           !engine.shipbubble.verifyWebhookSignature(rawBody, signature)
         ) {
-          return sendJson(res, 401, { error: "Invalid Shipbubble x-ship-signature." });
+          return sendJson(res, 401, {
+            error: "Invalid Shipbubble x-ship-signature.",
+          });
         }
         const payload = JSON.parse(rawBody || "{}") as {
           event?: string;
-          status?: "pending" | "confirmed" | "picked_up" | "in_transit" | "completed" | "cancelled";
+          status?:
+            | "pending"
+            | "confirmed"
+            | "picked_up"
+            | "in_transit"
+            | "completed"
+            | "cancelled";
           order_id?: string;
           orderShortCode?: string;
           tracking_url?: string;
@@ -3613,7 +4137,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       // 16. Local Simulator Endpoint: WhatsApp / Instagram / Facebook Vendor Keyword OR Buyer Inquiry (`POST /api/v1/simulate/whatsapp`)
       if (req.method === "POST" && path === "/api/v1/simulate/whatsapp") {
         const body = JSON.parse(await readRawBody(req)) as {
-          role: "VENDOR_KEYWORD" | "BUYER_INQUIRY" | "VENDOR_MANUAL_BUYER_REPLY";
+          role:
+            | "VENDOR_KEYWORD"
+            | "BUYER_INQUIRY"
+            | "VENDOR_MANUAL_BUYER_REPLY";
           text: string;
           attachedImageUrl?: string;
           buyerPhone?: string;
@@ -3629,8 +4156,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         // Extract inline image URL from message text if no explicit attachedImageUrl provided
         if (!attachedImageUrl && body.text) {
           const urlMatch =
-            body.text.match(/https?:\/\/[^\s,]+(?:\.(?:jpg|jpeg|png|webp|gif|svg)|\?[^\s,]*)/i) ||
-            body.text.match(/https?:\/\/images\.unsplash\.com\/[^\s,]+/i);
+            body.text.match(
+              /https?:\/\/[^\s,]+(?:\.(?:jpg|jpeg|png|webp|gif|svg)|\?[^\s,]*)/i,
+            ) || body.text.match(/https?:\/\/images\.unsplash\.com\/[^\s,]+/i);
           if (urlMatch) {
             attachedImageUrl = urlMatch[0];
           }
@@ -3660,16 +4188,25 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           const resData = await engine.handleVendorWhatsAppKeyword(
             body.text,
             attachedImageUrl,
-            attachedPhash
+            attachedPhash,
           );
-          return sendJson(res, 200, { ...resData, state: engine.serializeState() });
+          return sendJson(res, 200, {
+            ...resData,
+            state: engine.serializeState(),
+          });
         }
 
         if (body.role === "VENDOR_MANUAL_BUYER_REPLY") {
-          if (body.text.trim().toLowerCase() === "resume" || body.text.trim().toLowerCase() === "resume copilot") {
+          if (
+            body.text.trim().toLowerCase() === "resume" ||
+            body.text.trim().toLowerCase() === "resume copilot"
+          ) {
             await engine.handleResumeCopilot(body.buyerPhone);
           } else {
-            await engine.recordVendorManualReplyInBuyerThread(body.text, body.buyerPhone);
+            await engine.recordVendorManualReplyInBuyerThread(
+              body.text,
+              body.buyerPhone,
+            );
           }
           return sendJson(res, 200, { state: engine.serializeState() });
         }
@@ -3680,11 +4217,15 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           text: body.text,
           quotedStatusImagePhash: attachedPhash,
           attachedImageUrl,
-          simulateFastForwardIdleTimer: body.simulateFastForwardIdleTimer ?? true,
+          simulateFastForwardIdleTimer:
+            body.simulateFastForwardIdleTimer ?? true,
           sourceChannel: body.sourceChannel,
         });
 
-        return sendJson(res, 200, { ...inquiryResult, state: engine.serializeState() });
+        return sendJson(res, 200, {
+          ...inquiryResult,
+          state: engine.serializeState(),
+        });
       }
 
       // 16b. Unified Meta Messenger Platform & Instagram Direct Webhook (`GET /webhooks/meta` & `POST /webhooks/meta`)
@@ -3702,7 +4243,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           res.end(challenge);
           return;
         }
-        return sendJson(res, 403, { error: "Invalid Meta webhook verification token" });
+        return sendJson(res, 403, {
+          error: "Invalid Meta webhook verification token",
+        });
       }
 
       if (req.method === "POST" && path === "/webhooks/meta") {
@@ -3719,7 +4262,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
       }
 
       // 16b. Social Voice Note Order & Booking Simulator (`POST /api/v1/vendor/simulator/voice-note` — Zero AI Cost)
-      if (req.method === "POST" && path === "/api/v1/vendor/simulator/voice-note") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/simulator/voice-note"
+      ) {
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           buyerPhone?: string;
           buyerName?: string;
@@ -3731,8 +4277,8 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         const audioUrl = body.audioBase64?.startsWith("data:")
           ? body.audioBase64
           : body.audioBase64
-          ? `data:${body.mimeType || "audio/webm"};base64,${body.audioBase64}`
-          : undefined;
+            ? `data:${body.mimeType || "audio/webm"};base64,${body.audioBase64}`
+            : undefined;
         const result = await engine.handleInboundSocialVoiceNote({
           buyerPhone: body.buyerPhone?.trim() || "+2348091112222",
           buyerName: body.buyerName?.trim() || "Voice Shopper",
@@ -3743,17 +4289,22 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         await engine.flushPersistence();
         return sendJson(res, 200, {
           ...result,
-          provider: body.transcript?.trim() ? "on-device-free" : "audio-passthrough",
+          provider: body.transcript?.trim()
+            ? "on-device-free"
+            : "audio-passthrough",
           state: engine.serializeState(),
         });
       }
 
       // 17. Local Simulator Endpoint: Monnify Bank Transfer (`POST /api/v1/simulate/monnify-transfer`)
-      if (req.method === "POST" && path === "/api/v1/simulate/monnify-transfer") {
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/simulate/monnify-transfer"
+      ) {
         if (!engine.monnify.isMockMode()) {
           throw new HttpError(
             409,
-            `Manual transfer simulation is disabled while MONNIFY_MODE=${engine.monnify.getMode()}. Use the Monnify Bank Simulator for sandbox transfers, or switch MONNIFY_MODE=mock for local testing.`
+            `Manual transfer simulation is disabled while MONNIFY_MODE=${engine.monnify.getMode()}. Use the Monnify Bank Simulator for sandbox transfers, or switch MONNIFY_MODE=mock for local testing.`,
           );
         }
         const body = JSON.parse(await readRawBody(req)) as {
@@ -3762,10 +4313,13 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           payerName?: string;
         };
         const order = engine.orders.find(
-          (o) => o.shortCode.toUpperCase() === body.orderShortCode.toUpperCase()
+          (o) =>
+            o.shortCode.toUpperCase() === body.orderShortCode.toUpperCase(),
         );
         if (!order) {
-          return sendJson(res, 404, { error: `Order ${body.orderShortCode} not found` });
+          return sendJson(res, 404, {
+            error: `Order ${body.orderShortCode} not found`,
+          });
         }
 
         const txRef = `MNFY|SIM|${order.shortCode}|${Date.now()}`;
@@ -3801,7 +4355,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
 
         if (isDatabaseMode) {
           const paidOrder = engine.orders.find(
-            (o) => o.shortCode.toUpperCase() === order.shortCode.toUpperCase()
+            (o) => o.shortCode.toUpperCase() === order.shortCode.toUpperCase(),
           );
           const orderedItems =
             paidOrder?.items && paidOrder.items.length > 0
@@ -3810,7 +4364,12 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   quantity: Math.max(1, Number(it.quantity) || 1),
                   variantSku: it.variantSku,
                 }))
-              : [{ productSku: order.productSku, quantity: Math.max(1, order.quantity) }];
+              : [
+                  {
+                    productSku: order.productSku,
+                    quantity: Math.max(1, order.quantity),
+                  },
+                ];
 
           await syncMirroredOrderStockWithSupplier(
             engine.vendor.id,
@@ -3826,16 +4385,18 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   status: "PAID",
                   totalAmountKobo: paidOrder.totalAmountKobo,
                   supplierShareKobo: paidOrder.supplierShareKobo ?? 0n,
-                  resellerShareKobo: paidOrder.resellerShareKobo ?? paidOrder.totalAmountKobo,
+                  resellerShareKobo:
+                    paidOrder.resellerShareKobo ?? paidOrder.totalAmountKobo,
                   platformFeeKobo: paidOrder.platformFeeKobo ?? 0n,
                   resellerBusinessName: engine.vendor.businessName,
                   phase: "PAID",
                 }
-              : undefined
+              : undefined,
           );
           for (const it of orderedItems) {
             const p = engine.products.find(
-              (prod) => prod.skuCode.toUpperCase() === it.productSku.toUpperCase()
+              (prod) =>
+                prod.skuCode.toUpperCase() === it.productSku.toUpperCase(),
             );
             if (p && !p.customFields?.supplierSku) {
               await propagateSupplierProductUpdateToResellers(
@@ -3846,7 +4407,7 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                   stockTotal: p.stockTotal,
                   stockReserved: p.stockReserved,
                 },
-                tenantPool
+                tenantPool,
               );
             }
           }
@@ -3859,7 +4420,9 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         });
       }
 
-      return sendJson(res, 404, { error: `Route not found: ${req.method} ${path}` });
+      return sendJson(res, 404, {
+        error: `Route not found: ${req.method} ${path}`,
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const status = err instanceof HttpError ? err.status : 400;
@@ -3882,7 +4445,9 @@ function readRawBody(req: http.IncomingMessage): Promise<string> {
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
         rejected = true;
-        reject(new HttpError(413, "Request body exceeds the maximum 25 MB limit."));
+        reject(
+          new HttpError(413, "Request body exceeds the maximum 25 MB limit."),
+        );
         req.resume(); // drain incoming data gracefully without destroying TCP socket
         return;
       }
@@ -3903,8 +4468,8 @@ function sendJson(res: http.ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(
     JSON.stringify(data, (_key, value) =>
-      typeof value === "bigint" ? value.toString() : value
-    )
+      typeof value === "bigint" ? value.toString() : value,
+    ),
   );
 }
 
@@ -3923,13 +4488,16 @@ function applyCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse) {
   } else {
     res.setHeader("Access-Control-Allow-Origin", "*");
   }
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Methods",
+    "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+  );
   const requested = req.headers["access-control-request-headers"];
   res.setHeader(
     "Access-Control-Allow-Headers",
     typeof requested === "string" && requested.trim()
       ? requested
-      : "Content-Type, Authorization, x-caterlog-staff-email, x-shopper-sid, monnify-signature, x-hub-signature-256, x-ship-signature"
+      : "Content-Type, Authorization, x-caterlog-staff-email, x-shopper-sid, monnify-signature, x-hub-signature-256, x-ship-signature",
   );
   res.setHeader("Access-Control-Max-Age", "86400");
 }
@@ -3962,7 +4530,7 @@ async function getVercelServer(): Promise<http.Server> {
 
 export default async function vercelHandler(
   req: http.IncomingMessage,
-  res: http.ServerResponse
+  res: http.ServerResponse,
 ) {
   applyCorsHeaders(req, res);
   if (req.method === "OPTIONS") {
@@ -4003,7 +4571,7 @@ if (isDirectEntry) {
       await scheduler.scheduleRepeat(
         "order-expiry-sweep",
         { name: "order-expiry-sweep", payload: {} },
-        jobsConfig.sweepIntervalMs
+        jobsConfig.sweepIntervalMs,
       );
     } else {
       expiryTimer = setInterval(() => {
@@ -4030,22 +4598,38 @@ if (isDirectEntry) {
 
     server.listen(port, () => {
       const status = engine.getIntegrationStatus();
-      console.log(`🚀 Caterlog Stage 1 API & Webhook Server listening on http://localhost:${port}`);
-      console.log(`   • Vendor Dashboard:  ${process.env.DASHBOARD_URL ?? "http://localhost:3000"}`);
-      console.log(`   • Data mode:         ${dataMode}${dataMode === "database" ? ` (vendor: ${vendorSlug})` : ""}`);
       console.log(
-        `   • Jobs:              mode=${jobsConfig.mode}${scheduler ? ` (sweep every ${Math.round(jobsConfig.sweepIntervalMs / 1000)}s)` : ""}`
+        `🚀 Caterlog Stage 1 API & Webhook Server listening on http://localhost:${port}`,
       );
       console.log(
-        `   • Modes:             Monnify=${status.monnify.mode}  WhatsApp=${status.whatsapp.mode}  Catalog=${status.catalog.mode}`
+        `   • Vendor Dashboard:  ${process.env.DASHBOARD_URL ?? "http://localhost:3000"}`,
+      );
+      console.log(
+        `   • Data mode:         ${dataMode}${dataMode === "database" ? ` (vendor: ${vendorSlug})` : ""}`,
+      );
+      console.log(
+        `   • Jobs:              mode=${jobsConfig.mode}${scheduler ? ` (sweep every ${Math.round(jobsConfig.sweepIntervalMs / 1000)}s)` : ""}`,
+      );
+      console.log(
+        `   • Modes:             Monnify=${status.monnify.mode}  WhatsApp=${status.whatsapp.mode}  Catalog=${status.catalog.mode}`,
       );
       for (const issue of status.issues) {
-        console.warn(`   ⚠️  [${issue.severity}] ${issue.variable}: ${issue.message}`);
+        console.warn(
+          `   ⚠️  [${issue.severity}] ${issue.variable}: ${issue.message}`,
+        );
       }
-      console.log(`   • WhatsApp Webhook:  http://localhost:${port}/webhooks/whatsapp`);
-      console.log(`   • Monnify Webhook:   http://localhost:${port}/webhooks/monnify`);
-      console.log(`   • Dynamic OG Card:   http://localhost:${port}/og/product/SHOE-01`);
-      console.log(`   • Vendor State API:  http://localhost:${port}/api/v1/vendor/state`);
+      console.log(
+        `   • WhatsApp Webhook:  http://localhost:${port}/webhooks/whatsapp`,
+      );
+      console.log(
+        `   • Monnify Webhook:   http://localhost:${port}/webhooks/monnify`,
+      );
+      console.log(
+        `   • Dynamic OG Card:   http://localhost:${port}/og/product/SHOE-01`,
+      );
+      console.log(
+        `   • Vendor State API:  http://localhost:${port}/api/v1/vendor/state`,
+      );
     });
   };
 
