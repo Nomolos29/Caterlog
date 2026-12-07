@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
   SearchIcon,
   BellIcon,
@@ -195,8 +195,35 @@ export function TopNav({
     return list;
   }, [orders, products, readNotifIds]);
 
-  // Profile Menu State
+  // Profile Menu State & Click-Outside Dismissal for Popovers
   const [profileOpen, setProfileOpen] = useState(false);
+  const notifRef = useRef<HTMLDivElement | null>(null);
+  const profileRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!notificationsOpen && !profileOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (notificationsOpen && notifRef.current && target && !notifRef.current.contains(target)) {
+        setNotificationsOpen(false);
+      }
+      if (profileOpen && profileRef.current && target && !profileRef.current.contains(target)) {
+        setProfileOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setNotificationsOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [notificationsOpen, profileOpen]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -272,13 +299,13 @@ export function TopNav({
           </button>
 
           {/* Notification Bell */}
-          <div className="relative">
+          <div ref={notifRef} className="relative">
             <button
               onClick={() => {
                 setNotificationsOpen(!notificationsOpen);
                 setProfileOpen(false);
               }}
-              className="p-1.5 text-gray-500 hover:text-gray-800 rounded-lg hover:bg-gray-100 relative transition-colors"
+              className="p-1.5 text-gray-500 hover:text-gray-800 rounded-lg hover:bg-gray-100 relative transition-colors cursor-pointer"
               title="Notifications"
             >
               <BellIcon className="w-4 h-4" />
@@ -287,9 +314,9 @@ export function TopNav({
               )}
             </button>
 
-            {/* Notification Popover Dropdown (Matching Notifications & Alerts.png) */}
+            {/* Notification Popover Dropdown (Mobile-Responsive & Dismisses on Outside Click) */}
             {notificationsOpen && (
-              <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-96 max-w-sm bg-white rounded-2xl shadow-xl border border-gray-100 p-4 z-50 animate-in fade-in duration-100">
+              <div className="fixed sm:absolute top-16 sm:top-auto left-3 right-3 sm:left-auto sm:right-0 sm:mt-2 sm:w-96 max-h-[80dvh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-gray-200/80 p-4 z-50 animate-in fade-in duration-100">
                 <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-gray-900">
@@ -371,7 +398,7 @@ export function TopNav({
           </div>
 
           {/* Profile Avatar & Account Menu */}
-          <div className="relative">
+          <div ref={profileRef} className="relative">
             <button
               onClick={() => {
                 setProfileOpen(!profileOpen);
@@ -399,9 +426,9 @@ export function TopNav({
               </svg>
             </button>
 
-            {/* Profile Dropdown */}
+            {/* Profile Dropdown (Mobile-Responsive & Dismisses on Outside Click) */}
             {profileOpen && (
-              <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-gray-100 p-3 z-50">
+              <div className="fixed sm:absolute top-16 sm:top-auto right-3 sm:right-0 sm:mt-2 w-60 max-w-[calc(100vw-1.5rem)] max-h-[80dvh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-gray-200/80 p-3 z-50">
                 <div className="flex items-center gap-3 pb-3 border-b border-gray-100 px-1">
                   <div className="w-9 h-9 rounded-full bg-[#eef2ff] text-[#1e1b4b] flex items-center justify-center font-bold text-xs shrink-0">
                     {initials}

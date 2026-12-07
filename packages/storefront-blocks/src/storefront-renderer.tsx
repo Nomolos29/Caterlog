@@ -100,10 +100,151 @@ export function StorefrontRenderer({
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Cart, Quick-View & Inline Order Lookup state
+  // Persistent Cart (survives browser reloads whether logged in or not) + Action-Driven Cart Hold
+  const cartStorageKey = `caterlog_cart_${vendor.slug || "store"}`;
   const [cart, setCart] = useState<StorefrontCartItem[]>([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
+  const [cartSyncNotice, setCartSyncNotice] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState<StorefrontProduct | null>(null);
+
+  const getShopperSessionId = () => {
+    if (typeof window === "undefined") return "ssr";
+    let sid = window.localStorage.getItem("caterlog_shopper_sid");
+    if (!sid) {
+      sid = `shop_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      window.localStorage.setItem("caterlog_shopper_sid", sid);
+    }
+    return sid;
+  };
+
+  // Restore cart from localStorage on mount & reconcile against live catalog (drops deleted items)
+  React.useEffect(() => {
+    if (typeof window === "undefined" || isStudioMode) return;
+    try {
+      const raw = window.localStorage.getItem(cartStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Array<{
+          productId: string;
+          productSku: string;
+          variantId?: string;
+          selectedColor?: string;
+          quantity: number;
+        }>;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const restored: StorefrontCartItem[] = [];
+          const droppedNames: string[] = [];
+          for (const saved of parsed) {
+            const matchedProd = products.find(
+              (p) =>
+                p.id === saved.productId ||
+                p.skuCode.toUpperCase() === (saved.productSku || "").toUpperCase()
+            );
+            if (!matchedProd || matchedProd.availableStock <= 0) {
+              if (saved.productSku) droppedNames.push(saved.productSku);
+              continue;
+            }
+            const matchedVar = saved.variantId
+              ? matchedProd.variants?.find((v) => v.id === saved.variantId)
+              : undefined;
+            restored.push({
+              product: matchedProd,
+              variant: matchedVar,
+              selectedColor: saved.selectedColor,
+              quantity: Math.min(Math.max(1, saved.quantity), matchedProd.availableStock),
+            });
+          }
+          setCart(restored);
+          if (droppedNames.length > 0) {
+            setCartSyncNotice(
+              `Some items (${droppedNames.join(", ")}) were removed because they are no longer available.`
+            );
+          }
+        }
+      }
+    } catch {
+      // Ignore corrupt storage
+    } finally {
+      setCartHydrated(true);
+    }
+  }, [cartStorageKey, isStudioMode]);
+
+  // Persist cart to localStorage on every cart change
+  React.useEffect(() => {
+    if (typeof window === "undefined" || isStudioMode || !cartHydrated) return;
+    try {
+      const minimal = cart.map((it) => ({
+        productId: it.product.id,
+        productSku: it.product.skuCode,
+        variantId: it.variant?.id,
+        selectedColor: it.selectedColor,
+        quantity: it.quantity,
+      }));
+      window.localStorage.setItem(cartStorageKey, JSON.stringify(minimal));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [cart, cartStorageKey, cartHydrated, isStudioMode]);
+
+  // Action-driven 10-minute cart hold sync (fires ONLY on real cart changes — zero polling!)
+  const pushCartHoldToServer = React.useCallback(
+    async (nextCart: StorefrontCartItem[]) => {
+      if (isStudioMode || !vendor.slug) return;
+      try {
+        const res = await fetch(
+          `${apiBaseUrl}/api/v1/public/storefront/${encodeURIComponent(vendor.slug)}/cart-hold`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sessionId: getShopperSessionId(),
+              items: nextCart.map((it) => ({
+                productSku: it.product.skuCode,
+                quantity: it.quantity,
+              })),
+            }),
+          }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          removedSkus?: string[];
+          adjustedItems?: Array<{ productSku: string; allowedQuantity: number; reason?: string }>;
+        };
+        const removedSet = new Set((data.removedSkus || []).map((s) => s.toUpperCase()));
+        const adjustMap = new Map(
+          (data.adjustedItems || []).map((a) => [a.productSku.toUpperCase(), a])
+        );
+        if (removedSet.size > 0 || adjustMap.size > 0) {
+          const notices: string[] = [];
+          setCart((curr) =>
+            curr
+              .filter((it) => {
+                const sku = it.product.skuCode.toUpperCase();
+                if (removedSet.has(sku)) {
+                  notices.push(`"${it.product.name}" is no longer available and was removed from your bag.`);
+                  return false;
+                }
+                return true;
+              })
+              .map((it) => {
+                const adj = adjustMap.get(it.product.skuCode.toUpperCase());
+                if (adj && adj.allowedQuantity > 0 && adj.allowedQuantity < it.quantity) {
+                  if (adj.reason) notices.push(adj.reason);
+                  return { ...it, quantity: adj.allowedQuantity };
+                }
+                return it;
+              })
+          );
+          if (notices.length > 0) {
+            setCartSyncNotice(notices[0]!);
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+    },
+    [apiBaseUrl, isStudioMode, vendor.slug]
+  );
 
   const [trackCodeInput, setTrackCodeInput] = useState("");
   const [trackedReceipt, setTrackedReceipt] = useState<StorefrontOrderReceipt | null>(null);
@@ -140,13 +281,17 @@ export function StorefrontRenderer({
           (it.variant?.id ?? "") === (incoming.variant?.id ?? "") &&
           (it.selectedColor ?? "") === (incoming.selectedColor ?? "")
       );
+      let next: StorefrontCartItem[];
       if (existingIdx >= 0) {
         const copy = [...prev];
         const curr = copy[existingIdx]!;
         copy[existingIdx] = { ...curr, quantity: curr.quantity + incoming.quantity };
-        return copy;
+        next = copy;
+      } else {
+        next = [...prev, incoming];
       }
-      return [...prev, incoming];
+      void pushCartHoldToServer(next);
+      return next;
     });
   };
 
@@ -180,12 +325,17 @@ export function StorefrontRenderer({
       } else {
         copy[idx] = { ...item, quantity: nextQty };
       }
+      void pushCartHoldToServer(copy);
       return copy;
     });
   };
 
   const handleRemoveCartItem = (idx: number) => {
-    setCart((prev) => prev.filter((_, i) => i !== idx));
+    setCart((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      void pushCartHoldToServer(next);
+      return next;
+    });
   };
 
   const handleCategoryJump = (category: string) => {

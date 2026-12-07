@@ -15,9 +15,13 @@ import {
   checkAuthRateLimit,
   confirmPasswordReset,
   findVendorSlugByOrderShortCode,
+  findVendorSlugByWhatsApp,
+  getActiveCartImpactForProduct,
+  getHeldQuantityByOtherSessions,
   listPublishedNetworkSuppliers,
   loginUserWithPassword,
   propagateSupplierProductUpdateToResellers,
+  purgeCartHoldsAndMirrorsForDeletedProduct,
   refreshMirroredProductsFromSuppliers,
   registerUserWithVendor,
   requestPasswordResetCode,
@@ -25,6 +29,7 @@ import {
   revokeAuthSession,
   searchPublicStorefronts,
   syncMirroredOrderStockWithSupplier,
+  syncShopperCartHolds,
   TenantEnginePool,
 } from "./auth/production-auth.ts";
 import {
@@ -304,6 +309,10 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         path.startsWith("/api/v1/auth/") ||
         path.startsWith("/api/v1/public/") ||
         path.startsWith("/api/v1/webhooks/") ||
+        path === "/webhooks/whatsapp" ||
+        path === "/webhooks/whatsapp/" ||
+        path === "/webhooks/monnify" ||
+        path === "/webhooks/telegram" ||
         path.startsWith("/api/v1/media/") ||
         path.startsWith("/api/v1/integrations/status") ||
         path.startsWith("/api/v1/neon/");
@@ -1293,24 +1302,32 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         return;
       }
 
-      // 4. Meta WhatsApp Webhook Verification Challenge (`GET /webhooks/whatsapp`)
-      if (req.method === "GET" && path === "/webhooks/whatsapp") {
-        const mode = url.searchParams.get("hub.mode");
-        const token = url.searchParams.get("hub.verify_token");
-        const challenge = url.searchParams.get("hub.challenge");
-        const expectedToken =
-          process.env.WHATSAPP_VERIFY_TOKEN ?? "caterlog-whatsapp-verify-token";
+      // 4. Meta WhatsApp Webhook Verification Challenge (`GET /webhooks/whatsapp` or `/api/v1/webhooks/whatsapp`)
+      const cleanPath = path.length > 1 ? path.replace(/\/+$/, "") : path;
+      if (
+        req.method === "GET" &&
+        (cleanPath === "/webhooks/whatsapp" || cleanPath === "/api/v1/webhooks/whatsapp")
+      ) {
+        const mode = (url.searchParams.get("hub.mode") || "").trim();
+        const token = (url.searchParams.get("hub.verify_token") || "").trim();
+        const challenge = url.searchParams.get("hub.challenge") || "";
+        const expectedToken = (
+          process.env.WHATSAPP_VERIFY_TOKEN || "caterlog-whatsapp-verify-token"
+        ).trim();
 
         if (mode === "subscribe" && token === expectedToken && challenge) {
-          res.writeHead(200, { "Content-Type": "text/plain" });
+          res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
           res.end(challenge);
           return;
         }
         return sendJson(res, 403, { error: "Invalid WhatsApp webhook verification token" });
       }
 
-      // 5. Meta WhatsApp Inbound Webhook (`POST /webhooks/whatsapp`)
-      if (req.method === "POST" && path === "/webhooks/whatsapp") {
+      // 5. Meta WhatsApp Inbound Webhook (`POST /webhooks/whatsapp` or `/api/v1/webhooks/whatsapp`)
+      if (
+        req.method === "POST" &&
+        (cleanPath === "/webhooks/whatsapp" || cleanPath === "/api/v1/webhooks/whatsapp")
+      ) {
         const rawBody = await readRawBody(req);
 
         // Verify Meta's `x-hub-signature-256` HMAC when running against the live Graph API.
@@ -1367,6 +1384,18 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           for (const entry of body.entry ?? []) {
             for (const change of entry.changes ?? []) {
               const val = change.value;
+              if (isDatabaseMode) {
+                const targetSlug = await findVendorSlugByWhatsApp(
+                  val?.metadata?.phone_number_id,
+                  val?.metadata?.display_phone_number
+                );
+                if (targetSlug) {
+                  const loadedTenant = await tenantPool.getOrLoadBySlug(targetSlug);
+                  if (loadedTenant) {
+                    engine = loadedTenant;
+                  }
+                }
+              }
               if (
                 val?.metadata?.phone_number_id &&
                 val.metadata.phone_number_id !== "105992837465001" &&
@@ -2348,6 +2377,19 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         return sendJson(res, 200, engine.serializeState());
       }
 
+      // 10a-impact. Dashboard REST API: Active Customer Cart Impact Check before Deleting Product (`GET /api/v1/vendor/products/:sku/cart-impact`)
+      if (
+        req.method === "GET" &&
+        path.startsWith("/api/v1/vendor/products/") &&
+        path.endsWith("/cart-impact")
+      ) {
+        const sku = decodeURIComponent(
+          path.replace("/api/v1/vendor/products/", "").replace("/cart-impact", "")
+        );
+        const impact = getActiveCartImpactForProduct(engine.vendor.slug, sku, engine);
+        return sendJson(res, 200, { sku, ...impact });
+      }
+
       // 10b. Dashboard REST API: Delete Product (`DELETE /api/v1/vendor/products/:sku`)
       if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/products/")) {
         const sku = decodeURIComponent(path.replace("/api/v1/vendor/products/", ""));
@@ -2355,7 +2397,17 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         if (!deleted) {
           throw new HttpError(404, `Product SKU "${sku}" not found.`);
         }
+        // Purge all active buyer sessions & storefront cart holds (vendor + resellers) so any
+        // unpaid checkout for this item is immediately rejected, while paid orders remain intact.
+        for (const bs of engine.buyerSessions.values()) {
+          if (bs.cart && bs.cart.length > 0) {
+            bs.cart = bs.cart.filter((c) => (c.productSku || "").toUpperCase() !== sku.toUpperCase());
+          }
+        }
         await engine.flushPersistence();
+        if (isDatabaseMode) {
+          await purgeCartHoldsAndMirrorsForDeletedProduct(engine.vendor.slug, sku, tenantPool);
+        }
         return sendJson(res, 200, engine.serializeState());
       }
 
@@ -2869,6 +2921,121 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         return sendJson(res, 200, {
           slug: storefrontEngine.vendor.slug,
           updatedAt: new Date().toISOString(),
+          stock: stockMap,
+        });
+      }
+
+      // 15g-sf1b. Action-Driven Cart Hold & Inventory Sync (`POST /api/v1/public/storefront/:slug/cart-hold`)
+      // Triggered ONLY when a shopper adds/updates/removes cart items or opens checkout (zero polling spam).
+      if (
+        req.method === "POST" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.endsWith("/cart-hold")
+      ) {
+        const rest = path.slice("/api/v1/public/storefront/".length);
+        const slugParam = decodeURIComponent(rest.split("/")[0] || "").trim();
+        let storefrontEngine = engine;
+        if (isDatabaseMode) {
+          if (!slugParam) {
+            throw new HttpError(404, "Storefront slug is required.");
+          }
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          if (!loaded) {
+            throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+          }
+          storefrontEngine = loaded;
+          await refreshMirroredProductsFromSuppliers(storefrontEngine);
+        }
+
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          sessionId?: string;
+          items?: Array<{ productSku: string; quantity: number }>;
+        };
+        const sessionId = (body.sessionId || `anon-${clientIp}`).trim();
+        const requestedItems = Array.isArray(body.items) ? body.items : [];
+
+        const validHolds: Array<{
+          productSku: string;
+          quantity: number;
+          supplierSlug?: string;
+          supplierSku?: string;
+        }> = [];
+        const removedSkus: string[] = [];
+        const adjustedItems: Array<{ productSku: string; allowedQuantity: number; reason?: string }> = [];
+
+        for (const it of requestedItems) {
+          const sku = (it.productSku || "").trim().toUpperCase();
+          const qty = Math.max(0, Math.round(Number(it.quantity) || 0));
+          if (!sku || qty <= 0) continue;
+
+          const prod = storefrontEngine.products.find(
+            (p) => p.skuCode.toUpperCase() === sku
+          );
+          if (!prod) {
+            removedSkus.push(sku);
+            continue;
+          }
+
+          const rawAvail = Math.max(0, prod.stockTotal - prod.stockReserved);
+          const supSlug = prod.customFields?.supplierSlug;
+          const supSku = prod.customFields?.supplierSku;
+          const heldByOthers = getHeldQuantityByOtherSessions(
+            supSlug || storefrontEngine.vendor.slug,
+            supSku || prod.skuCode,
+            sessionId
+          );
+          const effectiveAvail = Math.max(0, rawAvail - heldByOthers);
+
+          if (effectiveAvail <= 0) {
+            removedSkus.push(sku);
+            adjustedItems.push({
+              productSku: sku,
+              allowedQuantity: 0,
+              reason: `"${prod.name}" is currently out of stock or held in another shopper's cart.`,
+            });
+            continue;
+          }
+
+          const allowed = Math.min(qty, effectiveAvail);
+          if (allowed < qty) {
+            adjustedItems.push({
+              productSku: sku,
+              allowedQuantity: allowed,
+              reason: `Only ${allowed} unit(s) of "${prod.name}" are currently available.`,
+            });
+          }
+
+          validHolds.push({
+            productSku: prod.skuCode,
+            quantity: allowed,
+            supplierSlug: supSlug,
+            supplierSku: supSku,
+          });
+        }
+
+        syncShopperCartHolds(storefrontEngine.vendor.slug, sessionId, validHolds);
+
+        const stockMap: Record<string, { stockAvailable: number; stockTotal: number; stockReserved: number }> = {};
+        for (const p of storefrontEngine.products) {
+          const supSlug = p.customFields?.supplierSlug;
+          const supSku = p.customFields?.supplierSku;
+          const heldByOthers = getHeldQuantityByOtherSessions(
+            supSlug || storefrontEngine.vendor.slug,
+            supSku || p.skuCode,
+            sessionId
+          );
+          stockMap[p.id] = {
+            stockAvailable: Math.max(0, p.stockTotal - p.stockReserved - heldByOthers),
+            stockTotal: p.stockTotal,
+            stockReserved: p.stockReserved,
+          };
+        }
+
+        return sendJson(res, 200, {
+          ok: true,
+          holdExpiresInSeconds: 600,
+          removedSkus,
+          adjustedItems,
           stock: stockMap,
         });
       }

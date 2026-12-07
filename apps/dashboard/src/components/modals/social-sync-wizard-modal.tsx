@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "@/lib/api";
 import type { SocialAccountSync } from "@/lib/types";
 
@@ -233,15 +234,32 @@ export function SocialSyncWizardModal({
     }
   };
 
+  const renderGlobalModal = (content: React.ReactNode) => {
+    if (typeof document === "undefined") return null;
+    return createPortal(
+      <div
+        onClick={onClose}
+        className="fixed inset-0 z-[9990] bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-[460px] max-h-[90dvh] overflow-y-auto"
+        >
+          {content}
+        </div>
+      </div>,
+      document.body
+    );
+  };
+
   /* ======================================================================== */
   /* STANDALONE POPUP 1: AUTHORIZE & CHOOSE CONNECTION MODE                   */
   /* ======================================================================== */
   if (activePopup === "POPUP_AUTHORIZE") {
-    return (
-      <div className="fixed inset-0 z-[75] bg-slate-900/20 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
+    return renderGlobalModal(
         <div
           key="social-popup-authorize"
-          className="relative w-full max-w-[440px] bg-white rounded-[30px] border border-slate-200/90 p-7 shadow-[0_28px_80px_-12px_rgba(15,23,42,0.18)] space-y-5 animate-popup-spring text-xs"
+          className="relative w-full bg-white rounded-[30px] border border-slate-200/90 p-7 shadow-[0_28px_80px_-12px_rgba(15,23,42,0.22)] space-y-5 animate-popup-spring text-xs"
         >
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-3.5">
@@ -439,7 +457,6 @@ export function SocialSyncWizardModal({
             Optional — your storefront, checkout, inventory &amp; dropshipping stay 100% active even without linking socials.
           </p>
         </div>
-      </div>
     );
   }
 

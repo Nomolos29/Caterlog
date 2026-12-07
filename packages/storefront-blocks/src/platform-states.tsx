@@ -91,7 +91,8 @@ function LiveStorefrontSearchBox({
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (!trimmed && !showInitialFeatured) {
+    // Require at least 2 characters for scalable live directory search (never dump all stores by default)
+    if (trimmed.length < 2 && !showInitialFeatured) {
       setResults([]);
       setHasSearched(false);
       setSearchError(null);
@@ -179,44 +180,46 @@ function LiveStorefrontSearchBox({
       )}
 
       {!searchError && results.length > 0 && (
-        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 divide-y divide-slate-200/60 overflow-hidden">
-          <div className="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
-            <span>{query.trim() ? `Matching Storefronts (${results.length})` : "Active Storefronts on Caterlog"}</span>
-            <span className="text-emerald-600">Live Directory</span>
-          </div>
-          {results.map((store) => (
-            <button
-              key={store.slug}
-              type="button"
-              onClick={() => openStore(store.slug)}
-              className="w-full px-3.5 py-2.5 bg-white hover:bg-emerald-50/50 transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-xs font-extrabold text-slate-900 truncate">
-                    {store.businessName}
-                  </span>
-                  {store.verificationStatus === "VERIFIED" && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      ✓ Verified
+        <div className="relative">
+          <div className="rounded-2xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100 max-h-72 overflow-y-auto">
+            <div className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between border-b border-slate-100">
+              <span>{`Matching Storefronts (${results.length})`}</span>
+              <span className="text-emerald-600">Live Directory</span>
+            </div>
+            {results.map((store) => (
+              <button
+                key={store.slug}
+                type="button"
+                onClick={() => openStore(store.slug)}
+                className="w-full px-3.5 py-2.5 bg-white hover:bg-emerald-50/50 transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs font-extrabold text-slate-900 truncate">
+                      {store.businessName}
                     </span>
-                  )}
-                  {store.vacationModeEnabled && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                      Maintenance
-                    </span>
-                  )}
+                    {store.verificationStatus === "VERIFIED" && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        ✓ Verified
+                      </span>
+                    )}
+                    {store.vacationModeEnabled && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                        Maintenance
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                    @{store.slug} · {store.baseCity}, {store.baseState} · {store.productCount}{" "}
+                    {store.productCount === 1 ? "item" : "items"}
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                  @{store.slug} · {store.baseCity}, {store.baseState} · {store.productCount}{" "}
-                  {store.productCount === 1 ? "item" : "items"}
-                </p>
-              </div>
-              <span className="text-[11px] font-bold text-emerald-700 shrink-0">
-                Visit →
-              </span>
-            </button>
-          ))}
+                <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                  Visit →
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -597,8 +600,8 @@ export function StorefrontPortalHome({ dashboardUrl }: { dashboardUrl?: string }
               </div>
               <LiveStorefrontSearchBox
                 dashUrl={dashUrl}
-                showInitialFeatured
-                placeholder="Search store name, @handle, or city..."
+                showInitialFeatured={false}
+                placeholder="Type 2+ chars: store name, @handle, or city..."
               />
             </div>
 

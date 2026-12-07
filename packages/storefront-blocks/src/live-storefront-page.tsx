@@ -31,11 +31,15 @@ export function LiveStorefrontPageClient({
   const [vendor, setVendor] = useState<StorefrontVendorSummary | null>(null);
   const [config, setConfig] = useState<StorefrontConfig | null>(null);
   const [products, setProducts] = useState<StorefrontProduct[]>([]);
-  const [shippingZones, setShippingZones] = useState<StorefrontShippingZone[]>([]);
+  const [shippingZones, setShippingZones] = useState<StorefrontShippingZone[]>(
+    [],
+  );
   const [discounts, setDiscounts] = useState<StorefrontDiscount[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [errorStatus, setErrorStatus] = useState<"not_found" | "server_error" | "network_error" | null>(null);
+  const [errorStatus, setErrorStatus] = useState<
+    "not_found" | "server_error" | "network_error" | null
+  >(null);
   const [liveConnected, setLiveConnected] = useState(false);
 
   const getApiHost = useCallback(() => resolveStorefrontApiBase(), []);
@@ -44,7 +48,9 @@ export function LiveStorefrontPageClient({
     async (showSpinner = false) => {
       if (showSpinner) setLoading(true);
       const slugSegment = slug ? `/${encodeURIComponent(slug)}` : "";
-      const query = tierOverride ? `?tier=${encodeURIComponent(tierOverride)}` : "";
+      const query = tierOverride
+        ? `?tier=${encodeURIComponent(tierOverride)}`
+        : "";
       const relativeUrl = `/api/v1/public/storefront${slugSegment}${query}`;
       const directUrl = `${getApiHost()}${relativeUrl}`;
 
@@ -59,12 +65,16 @@ export function LiveStorefrontPageClient({
 
         if (res.status === 404) {
           setErrorStatus("not_found");
-          setError(`Storefront "${slug}" does not exist or the link is incorrect.`);
+          setError(
+            `Storefront "${slug}" does not exist or the link is incorrect.`,
+          );
           return;
         }
         if (res.status >= 500) {
           setErrorStatus("server_error");
-          setError("Our servers hit a temporary snag loading this storefront. Please retry in a moment.");
+          setError(
+            "Our servers hit a temporary snag loading this storefront. Please retry in a moment.",
+          );
           return;
         }
         if (!res.ok) {
@@ -82,25 +92,33 @@ export function LiveStorefrontPageClient({
         const resolvedConfig = resolveVendorStorefrontConfig(
           data.storefrontConfig,
           tierOverride || data.vendor.subscriptionPlanId || data.vendor.role,
-          data.vendor.businessName
+          data.vendor.businessName,
         );
         setVendor((prev) =>
-          JSON.stringify(prev) === JSON.stringify(data.vendor) ? prev : data.vendor
+          JSON.stringify(prev) === JSON.stringify(data.vendor)
+            ? prev
+            : data.vendor,
         );
         setConfig((prev) =>
-          JSON.stringify(prev) === JSON.stringify(resolvedConfig) ? prev : resolvedConfig
+          JSON.stringify(prev) === JSON.stringify(resolvedConfig)
+            ? prev
+            : resolvedConfig,
         );
         const nextProducts = data.products ?? [];
         setProducts((prev) =>
-          JSON.stringify(prev) === JSON.stringify(nextProducts) ? prev : nextProducts
+          JSON.stringify(prev) === JSON.stringify(nextProducts)
+            ? prev
+            : nextProducts,
         );
         const nextZones = data.shippingZones ?? [];
         setShippingZones((prev) =>
-          JSON.stringify(prev) === JSON.stringify(nextZones) ? prev : nextZones
+          JSON.stringify(prev) === JSON.stringify(nextZones) ? prev : nextZones,
         );
         const nextDiscounts = data.discounts ?? [];
         setDiscounts((prev) =>
-          JSON.stringify(prev) === JSON.stringify(nextDiscounts) ? prev : nextDiscounts
+          JSON.stringify(prev) === JSON.stringify(nextDiscounts)
+            ? prev
+            : nextDiscounts,
         );
         setError(null);
       } catch (err) {
@@ -108,13 +126,13 @@ export function LiveStorefrontPageClient({
         setError(
           err instanceof Error && err.message
             ? "Could not reach Caterlog right now. Please check your internet connection and try again."
-            : "Network connection error. Please try again."
+            : "Network connection error. Please try again.",
         );
       } finally {
         if (showSpinner) setLoading(false);
       }
     },
-    [slug, tierOverride, getApiHost]
+    [slug, tierOverride, getApiHost],
   );
 
   useEffect(() => {
@@ -190,11 +208,8 @@ export function LiveStorefrontPageClient({
       }
     };
 
-    const stockTimer = window.setInterval(() => {
-      void syncStockOnly();
-    }, 8000);
-
-    // Same-Browser Instant Draft & Publish BroadcastChannel from Dashboard Studio
+    // Zero polling spam: only sync stock on explicit cross-tab commerce actions (ORDER_CREATED / ORDER_PAID)
+    // and cart actions inside StorefrontRenderer.
     let bc: BroadcastChannel | null = null;
     if ("BroadcastChannel" in window) {
       bc = new BroadcastChannel("caterlog_realtime_sync");
@@ -205,7 +220,10 @@ export function LiveStorefrontPageClient({
           (!ev.data?.slug || ev.data.slug === slug)
         ) {
           setConfig(ev.data.config);
-        } else if (ev.data?.type === "ORDER_CREATED" || ev.data?.type === "ORDER_PAID") {
+        } else if (
+          ev.data?.type === "ORDER_CREATED" ||
+          ev.data?.type === "ORDER_PAID"
+        ) {
           void syncStockOnly();
         } else if (!ev.data?.slug || ev.data.slug === slug) {
           void loadStorefront(false);
@@ -215,7 +233,6 @@ export function LiveStorefrontPageClient({
 
     return () => {
       cancelled = true;
-      window.clearInterval(stockTimer);
       if (bc) bc.close();
     };
   }, [getApiHost, loadStorefront, slug]);
@@ -240,8 +257,8 @@ export function LiveStorefrontPageClient({
           errorStatus === "server_error"
             ? "Temporary Server Error"
             : errorStatus === "network_error"
-            ? "Unable to Connect to Caterlog"
-            : undefined
+              ? "Unable to Connect to Caterlog"
+              : undefined
         }
         message={errorStatus === "not_found" ? undefined : error || undefined}
         onRetry={() => void loadStorefront(true)}

@@ -19,6 +19,9 @@ export interface ConfirmDialogOptions {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: "danger" | "warning" | "info";
+  imageUrl?: string;
+  itemSubtitle?: string;
+  warningBanner?: string;
 }
 
 interface PendingConfirm extends ConfirmDialogOptions {
@@ -265,34 +268,57 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                   className="bg-white rounded-3xl max-w-md w-full p-6 shadow-[0_28px_80px_-12px_rgba(15,23,42,0.28)] border border-slate-200/80 space-y-5"
                 >
                   <div className="flex items-start gap-4">
-                    <div
-                      className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                        pendingConfirm.tone === "danger"
-                          ? "bg-rose-50 text-rose-600 border border-rose-200"
-                          : pendingConfirm.tone === "warning"
-                          ? "bg-amber-50 text-amber-600 border border-amber-200"
-                          : "bg-emerald-50 text-emerald-600 border border-emerald-200"
-                      }`}
-                    >
-                      <ToastIcon
-                        tone={
+                    {pendingConfirm.imageUrl ? (
+                      <div className="w-16 h-16 rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0 shadow-xs">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={pendingConfirm.imageUrl}
+                          alt={pendingConfirm.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
                           pendingConfirm.tone === "danger"
-                            ? "error"
+                            ? "bg-rose-50 text-rose-600 border border-rose-200"
                             : pendingConfirm.tone === "warning"
-                            ? "warning"
-                            : "info"
-                        }
-                      />
-                    </div>
+                            ? "bg-amber-50 text-amber-600 border border-amber-200"
+                            : "bg-emerald-50 text-emerald-600 border border-emerald-200"
+                        }`}
+                      >
+                        <ToastIcon
+                          tone={
+                            pendingConfirm.tone === "danger"
+                              ? "error"
+                              : pendingConfirm.tone === "warning"
+                              ? "warning"
+                              : "info"
+                          }
+                        />
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <h3 className="text-base font-extrabold text-slate-900 leading-snug">
                         {pendingConfirm.title}
                       </h3>
+                      {pendingConfirm.itemSubtitle && (
+                        <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                          {pendingConfirm.itemSubtitle}
+                        </p>
+                      )}
                       <p className="text-xs text-slate-600 mt-1.5 leading-relaxed whitespace-pre-line">
                         {pendingConfirm.message}
                       </p>
                     </div>
                   </div>
+
+                  {pendingConfirm.warningBanner && (
+                    <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed font-medium">
+                      <span className="font-extrabold">⚠️ Active Cart Alert: </span>
+                      {pendingConfirm.warningBanner}
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-end gap-2.5 pt-1">
                     <button

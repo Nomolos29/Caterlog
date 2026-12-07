@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { api, ApiError, getStoredSessionToken, setStoredSessionToken } from "@/lib/api";
 import { subscribeToNeonRealtime } from "@/lib/neon-realtime";
 import { notify } from "./ui/feedback-provider";
@@ -35,6 +36,7 @@ import { AuthView } from "./views/auth-view";
 import { ChatDrawer } from "./chat-drawer";
 import { PlatformTourGuide } from "./platform-tour";
 import { TwoFactorSetupModal } from "./modals/two-factor-setup-modal";
+import { ManualOrderCreatorModal } from "./modals/manual-order-creator-modal";
 import type { SubscriptionPlanId, BillingCycle } from "@/lib/types";
 
 export function Dashboard() {
@@ -188,6 +190,10 @@ export function Dashboard() {
       : null;
   const [connected, setConnected] = useState(false);
   const [simulatorOpen, setSimulatorOpen] = useState(false);
+  const [manualOrderOpen, setManualOrderOpen] = useState(false);
+  const [dashboardLocked, setDashboardLocked] = useState(false);
+  const [lockPinInput, setLockPinInput] = useState("");
+  const [lockError, setLockError] = useState<string | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourInitialChapter, setTourInitialChapter] = useState<NavView | null>(
     null,
@@ -362,25 +368,11 @@ export function Dashboard() {
     }
   }, [loadState]);
 
-  // Real-time synchronization over Server-Sent Events (SSE) + live background heartbeat sync
+  // Action-driven sync via BroadcastChannel + visibility refresh (no 3s polling spam or legacy SSE reload loop)
+  // Plus 15-minute Inactivity Dashboard Lock requiring 6-digit PIN.
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    let source: EventSource | null = null;
-    if ("EventSource" in window) {
-      source = new EventSource(api.eventsUrl);
-      source.onopen = () => setConnected(true);
-      source.onerror = () => setConnected(false);
-      source.onmessage = (event) => {
-        try {
-          const next = JSON.parse(event.data) as VendorState;
-          setState(next);
-          setConnected(true);
-        } catch {
-          // Ignore malformed frames
-        }
-      };
-    }
+    if (typeof window === "undefined" || !authSession) return;
+    setConnected(true);
 
     let channel: BroadcastChannel | null = null;
     if ("BroadcastChannel" in window) {
@@ -390,28 +382,35 @@ export function Dashboard() {
       };
     }
 
-    const syncInterval = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void loadState();
-      }
-    }, 3000);
-
-    const handleVisibilityOrFocus = () => {
+    const handleVisibility = () => {
       if (document.visibilityState === "visible") {
         void loadState();
       }
     };
-    window.addEventListener("focus", handleVisibilityOrFocus);
-    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    // Inactivity Dashboard Lock (15 minutes -> locks behind 6-digit security PIN)
+    const INACTIVITY_LOCK_MS = 15 * 60 * 1000;
+    let inactivityTimer: number | null = null;
+    const resetInactivity = () => {
+      if (inactivityTimer !== null) window.clearTimeout(inactivityTimer);
+      inactivityTimer = window.setTimeout(() => {
+        setDashboardLocked(true);
+      }, INACTIVITY_LOCK_MS);
+    };
+    resetInactivity();
+    const activityEvents = ["mousemove", "keydown", "mousedown", "touchstart", "scroll"] as const;
+    activityEvents.forEach((evt) =>
+      window.addEventListener(evt, resetInactivity, { passive: true })
+    );
 
     return () => {
-      if (source) source.close();
       if (channel) channel.close();
-      window.clearInterval(syncInterval);
-      window.removeEventListener("focus", handleVisibilityOrFocus);
-      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      if (inactivityTimer !== null) window.clearTimeout(inactivityTimer);
+      activityEvents.forEach((evt) => window.removeEventListener(evt, resetInactivity));
     };
-  }, [loadState]);
+  }, [authSession, loadState]);
 
   // Neon Realtime WebSocket live query subscription on Lakebase Postgres orders
   useEffect(() => {
@@ -1035,7 +1034,7 @@ export function Dashboard() {
           void loadState();
         }}
         pendingCount={state.analytics.pendingOrdersCount}
-        onOpenNewOrder={() => setCurrentView("payment-links")}
+        onOpenNewOrder={() => setManualOrderOpen(true)}
         activeWorkspace={activeWorkspace}
         onToggleWorkspace={handleToggleWorkspace}
         onSelectRole={handleSelectRole}
@@ -1535,6 +1534,106 @@ export function Dashboard() {
         }}
         onStateChange={setState}
       />
+
+      {/* Sidebar "New Order" Manual Sale & Invoice Creator Modal */}
+      <ManualOrderCreatorModal
+        isOpen={manualOrderOpen}
+        onClose={() => setManualOrderOpen(false)}
+        products={state.products}
+        shippingZones={state.shippingZones}
+        discounts={state.discounts}
+        vendorName={state.vendor.businessName}
+        onOrderCreated={(_order, nextState) => {
+          setState(nextState);
+          setManualOrderOpen(false);
+          notify.success("Order recorded and inventory updated.", "Order Created");
+        }}
+      />
+
+      {/* Inactivity Dashboard Lock Overlay (6-Digit Security PIN) */}
+      {dashboardLocked &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[9995] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-sm w-full p-7 shadow-2xl border border-slate-200 text-center space-y-5">
+              <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center text-2xl mx-auto">
+                🔒
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-900">Dashboard Locked</h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Locked after 15 minutes of inactivity for{" "}
+                  <strong className="text-slate-700">{state.vendor.businessName}</strong>. Enter your
+                  6-digit security PIN to resume.
+                </p>
+              </div>
+              {lockError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {lockError}
+                </div>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = lockPinInput.replace(/\D/g, "");
+                  if (clean.length !== 6) {
+                    setLockError("Please enter your 6-digit security PIN.");
+                    return;
+                  }
+                  const configuredPin =
+                    typeof window !== "undefined"
+                      ? window.localStorage.getItem(`caterlog_pin_${state.vendor.slug}`)
+                      : null;
+                  if (configuredPin && configuredPin !== clean) {
+                    setLockError("Incorrect 6-digit PIN. Please try again.");
+                    return;
+                  }
+                  if (!configuredPin && typeof window !== "undefined") {
+                    window.localStorage.setItem(`caterlog_pin_${state.vendor.slug}`, clean);
+                  }
+                  setLockError(null);
+                  setLockPinInput("");
+                  setDashboardLocked(false);
+                }}
+                className="space-y-3"
+              >
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoFocus
+                  value={lockPinInput}
+                  onChange={(e) => {
+                    setLockPinInput(e.target.value.replace(/\D/g, "").slice(0, 6));
+                    setLockError(null);
+                  }}
+                  placeholder="• • • • • •"
+                  className="w-full px-4 py-3 text-center text-xl font-mono font-black tracking-[0.5em] rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                />
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors cursor-pointer"
+                >
+                  Unlock Dashboard
+                </button>
+              </form>
+              <button
+                type="button"
+                onClick={() => {
+                  setDashboardLocked(false);
+                  void api.logoutAccount().catch(() => {});
+                  setAuthSession(null);
+                  setStoredSessionToken(null);
+                  if (typeof window !== "undefined") localStorage.removeItem("caterlog_auth");
+                }}
+                className="text-xs font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                Sign out instead
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

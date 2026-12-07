@@ -2000,9 +2000,22 @@ export function ProductsView({
                           title="Delete product"
                           onClick={async (e) => {
                             e.stopPropagation();
+                            let warningBanner: string | undefined;
+                            try {
+                              const impact = await api.getProductCartImpact(p.skuCode);
+                              if (impact.activeCartCount > 0) {
+                                warningBanner = `This item is currently in ${impact.activeCartCount} customer cart${impact.activeCartCount === 1 ? "" : "s"} (${impact.totalUnitsHeld} unit${impact.totalUnitsHeld === 1 ? "" : "s"}) across storefronts & socials. Deleting it will immediately remove it from those carts and reject any unpaid checkout for this item.`;
+                              }
+                            } catch {
+                              // Non-fatal if impact check fails
+                            }
                             const confirmed = await confirmAction({
                               title: `Delete "${p.name}"?`,
-                              message: `SKU ${p.skuCode} will be permanently removed from Caterlog and your storefront.`,
+                              itemSubtitle: `SKU: ${p.skuCode}`,
+                              imageUrl: resolveImageUrl(p.primaryImageUrl) || undefined,
+                              message:
+                                "This product will be permanently removed from your Caterlog store, reseller storefronts, and linked catalogs. Already-paid orders will remain intact.",
+                              warningBanner,
                               confirmLabel: "Delete Product",
                               cancelLabel: "Cancel",
                               tone: "danger",

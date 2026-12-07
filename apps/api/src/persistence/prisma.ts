@@ -1024,7 +1024,6 @@ export class PrismaPersistenceStore implements PersistenceStore {
                 lastOrderAt: order.createdAt,
               },
               update: {
-                name: order.customerName,
                 ...(order.deliveryAddress ? { defaultAddress: order.deliveryAddress } : {}),
                 totalOrdersCount: { increment: 1 },
                 ...(order.status === "PAID"

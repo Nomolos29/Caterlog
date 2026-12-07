@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
+import { buildStorefrontUrl } from "@/lib/api";
 import type {
   SupplierProfile as DbSupplierProfile,
   ResellerMirror,
@@ -500,6 +502,7 @@ export function NetworkView({
 
   // Supplier Messaging Modal
   const [supplierMsgModal, setSupplierMsgModal] = useState(false);
+  const [selectedReseller, setSelectedReseller] = useState<ResellerMirror | null>(null);
   const [supplierMsgText, setSupplierMsgText] = useState("");
 
   // Resellers permission states
@@ -1663,11 +1666,29 @@ export function NetworkView({
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {resellerMirrors.map((mirror) => (
-                      <tr key={mirror.id} className="hover:bg-gray-50">
+                      <tr
+                        key={mirror.id}
+                        onClick={() => setSelectedReseller(mirror)}
+                        className="hover:bg-emerald-50/40 transition-colors cursor-pointer group"
+                      >
                         <td className="px-5 py-3.5 font-semibold text-gray-900">
-                          {mirror.supplierName ||
-                            mirror.supplierSlug ||
-                            mirror.supplierId}
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold text-xs flex items-center justify-center shrink-0">
+                              {(mirror.supplierName || mirror.supplierSlug || "R").slice(0, 1).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-gray-900 group-hover:text-emerald-700 transition-colors truncate">
+                                {mirror.supplierName ||
+                                  mirror.supplierSlug ||
+                                  mirror.supplierId}
+                              </div>
+                              {mirror.supplierSlug && (
+                                <div className="text-[11px] font-mono text-gray-400">
+                                  @{mirror.supplierSlug}
+                                </div>
+                              )}
+                            </div>
+                          </div>
                         </td>
                         <td className="px-4 py-3.5 text-gray-700">
                           {mirror.mirroredProductSkus.length} products
@@ -1676,9 +1697,14 @@ export function NetworkView({
                           +{(mirror.defaultMarkupBps / 100).toFixed(0)}%
                         </td>
                         <td className="px-5 py-3.5 text-right">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                            {mirror.status}
-                          </span>
+                          <div className="inline-flex items-center gap-2">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                              {mirror.status}
+                            </span>
+                            <span className="text-[11px] font-bold text-emerald-700 group-hover:translate-x-0.5 transition-transform">
+                              Profile →
+                            </span>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1702,6 +1728,106 @@ export function NetworkView({
           )}
         </div>
       )}
+
+      {/* Portaled Reseller Profile Modal (Centered on Global Viewport, Click Outside to Close) */}
+      {selectedReseller &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            onClick={() => setSelectedReseller(null)}
+            className="fixed inset-0 z-[9990] bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-md w-full p-6 shadow-[0_28px_80px_-12px_rgba(15,23,42,0.28)] border border-slate-200/80 space-y-5"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-black text-lg flex items-center justify-center shrink-0">
+                    {(selectedReseller.supplierName || selectedReseller.supplierSlug || "R")
+                      .slice(0, 1)
+                      .toUpperCase()}
+                  </div>
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">
+                      {selectedReseller.supplierName || selectedReseller.supplierSlug}
+                    </h3>
+                    <p className="text-xs font-mono text-slate-500">
+                      @{selectedReseller.supplierSlug || selectedReseller.supplierId}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedReseller(null)}
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Mirrored</div>
+                  <div className="text-sm font-black text-slate-900 mt-0.5">
+                    {selectedReseller.mirroredProductSkus.length} SKUs
+                  </div>
+                </div>
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Markup</div>
+                  <div className="text-sm font-black text-emerald-700 mt-0.5">
+                    +{(selectedReseller.defaultMarkupBps / 100).toFixed(0)}%
+                  </div>
+                </div>
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Status</div>
+                  <div className="text-xs font-extrabold text-emerald-700 mt-1">
+                    {selectedReseller.status}
+                  </div>
+                </div>
+              </div>
+
+              {selectedReseller.mirroredProductSkus.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Mirrored SKUs
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                    {selectedReseller.mirroredProductSkus.map((sku) => (
+                      <span
+                        key={sku}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-mono text-[11px] font-semibold"
+                      >
+                        {sku}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                {selectedReseller.supplierSlug && (
+                  <a
+                    href={buildStorefrontUrl(selectedReseller.supplierSlug)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors"
+                  >
+                    Visit Reseller Storefront ↗
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedReseller(null)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Message Supplier Modal */}
       {supplierMsgModal && selectedSupplier && (

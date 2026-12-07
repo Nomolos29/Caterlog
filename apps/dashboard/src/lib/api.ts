@@ -348,6 +348,12 @@ export const api = {
     );
   },
 
+  getProductCartImpact(
+    skuCode: string
+  ): Promise<{ sku: string; activeCartCount: number; totalUnitsHeld: number }> {
+    return request(`/api/v1/vendor/products/${encodeURIComponent(skuCode)}/cart-impact`);
+  },
+
   deleteProduct(skuCode: string): Promise<VendorState> {
     return request<VendorState>(
       `/api/v1/vendor/products/${encodeURIComponent(skuCode)}`,

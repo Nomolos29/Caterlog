@@ -836,6 +836,45 @@ export async function propagateSupplierProductUpdateToResellers(
   }
 }
 
+export async function findVendorSlugByWhatsApp(
+  phoneNumberId?: string,
+  displayPhone?: string
+): Promise<string | null> {
+  try {
+    const cleanId = (phoneNumberId || "").trim();
+    const digits = (displayPhone || "").replace(/\D/g, "");
+    const tail10 = digits.length >= 10 ? digits.slice(-10) : digits;
+
+    const orClauses: Array<Record<string, unknown>> = [];
+    if (cleanId && cleanId !== "105992837465001") {
+      orClauses.push({ whatsappPhoneId: cleanId });
+    }
+    if (tail10 && tail10.length >= 7) {
+      orClauses.push({ whatsappPhone: { endsWith: tail10 } });
+    }
+
+    if (orClauses.length > 0) {
+      const matched = await prisma.vendor.findFirst({
+        where: { OR: orClauses as any },
+        select: { slug: true },
+        orderBy: { updatedAt: "desc" },
+      });
+      if (matched?.slug) return matched.slug;
+    }
+
+    // Fallback: most recently updated vendor with a linked WhatsApp number
+    const fallback = await prisma.vendor.findFirst({
+      where: { whatsappPhone: { not: null } },
+      select: { slug: true },
+      orderBy: { updatedAt: "desc" },
+    });
+    return fallback?.slug ?? null;
+  } catch (err) {
+    console.warn("[WhatsAppLookup] Non-fatal lookup error:", err);
+    return null;
+  }
+}
+
 export async function findVendorSlugByOrderShortCode(
   shortCode: string
 ): Promise<string | null> {
@@ -1426,4 +1465,176 @@ export async function searchPublicStorefronts(
     console.warn("[StorefrontSearch] Non-fatal search error:", err);
     return [];
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Action-Driven Cart Hold & Delete-Impact Registry (Zero Polling Spam)       */
+/* -------------------------------------------------------------------------- */
+
+export interface ActiveCartHold {
+  sessionId: string;
+  vendorSlug: string;
+  productSku: string;
+  supplierSlug?: string;
+  supplierSku?: string;
+  quantity: number;
+  expiresAt: number;
+}
+
+const CART_HOLD_TTL_MS = 10 * 60 * 1000; // 10-minute active shopping grace window
+const activeCartHolds = new Map<string, ActiveCartHold>();
+
+function pruneExpiredCartHolds(): void {
+  const now = Date.now();
+  for (const [k, v] of activeCartHolds.entries()) {
+    if (v.expiresAt <= now) {
+      activeCartHolds.delete(k);
+    }
+  }
+}
+
+export function getHeldQuantityByOtherSessions(
+  vendorSlug: string,
+  skuCode: string,
+  excludeSessionId?: string
+): number {
+  pruneExpiredCartHolds();
+  const cleanSlug = vendorSlug.trim().toLowerCase();
+  const cleanSku = skuCode.trim().toUpperCase();
+  let total = 0;
+  for (const h of activeCartHolds.values()) {
+    if (excludeSessionId && h.sessionId === excludeSessionId) continue;
+    const matchesDirect = h.vendorSlug === cleanSlug && h.productSku === cleanSku;
+    const matchesMirrored = h.supplierSlug === cleanSlug && h.supplierSku === cleanSku;
+    if (matchesDirect || matchesMirrored) {
+      total += h.quantity;
+    }
+  }
+  return total;
+}
+
+export function syncShopperCartHolds(
+  vendorSlug: string,
+  sessionId: string,
+  items: Array<{
+    productSku: string;
+    quantity: number;
+    supplierSlug?: string;
+    supplierSku?: string;
+  }>
+): void {
+  pruneExpiredCartHolds();
+  const cleanSlug = vendorSlug.trim().toLowerCase();
+  const cleanSid = sessionId.trim().slice(0, 64);
+  if (!cleanSid || !cleanSlug) return;
+
+  // Clear previous holds for this shopper on this storefront
+  for (const [k, v] of activeCartHolds.entries()) {
+    if (v.sessionId === cleanSid && v.vendorSlug === cleanSlug) {
+      activeCartHolds.delete(k);
+    }
+  }
+
+  const expiresAt = Date.now() + CART_HOLD_TTL_MS;
+  for (const it of items) {
+    const cleanSku = (it.productSku || "").trim().toUpperCase();
+    const qty = Math.max(0, Math.round(Number(it.quantity) || 0));
+    if (!cleanSku || qty <= 0) continue;
+    const key = `${cleanSid}::${cleanSlug}::${cleanSku}`;
+    activeCartHolds.set(key, {
+      sessionId: cleanSid,
+      vendorSlug: cleanSlug,
+      productSku: cleanSku,
+      supplierSlug: it.supplierSlug?.trim().toLowerCase(),
+      supplierSku: it.supplierSku?.trim().toUpperCase(),
+      quantity: qty,
+      expiresAt,
+    });
+  }
+}
+
+export function getActiveCartImpactForProduct(
+  vendorSlug: string,
+  skuCode: string,
+  engine?: CaterlogStage1Engine
+): { activeCartCount: number; totalUnitsHeld: number } {
+  pruneExpiredCartHolds();
+  const cleanSlug = vendorSlug.trim().toLowerCase();
+  const cleanSku = skuCode.trim().toUpperCase();
+  const sessions = new Set<string>();
+  let totalUnitsHeld = 0;
+
+  for (const h of activeCartHolds.values()) {
+    const matchesDirect = h.vendorSlug === cleanSlug && h.productSku === cleanSku;
+    const matchesMirrored = h.supplierSlug === cleanSlug && h.supplierSku === cleanSku;
+    if (matchesDirect || matchesMirrored) {
+      sessions.add(h.sessionId);
+      totalUnitsHeld += h.quantity;
+    }
+  }
+
+  // Also count active WhatsApp / Social buyer sessions holding this SKU in cart
+  if (engine) {
+    for (const bs of engine.buyerSessions.values()) {
+      const matchedItem = bs.cart?.find(
+        (c) => (c.productSku || "").toUpperCase() === cleanSku
+      );
+      if (matchedItem) {
+        sessions.add(`social:${bs.buyerPhone}`);
+        totalUnitsHeld += Math.max(1, matchedItem.quantity || 1);
+      }
+    }
+  }
+
+  return {
+    activeCartCount: sessions.size,
+    totalUnitsHeld,
+  };
+}
+
+export async function purgeCartHoldsAndMirrorsForDeletedProduct(
+  vendorSlug: string,
+  skuCode: string,
+  tenantPool?: TenantEnginePool
+): Promise<number> {
+  pruneExpiredCartHolds();
+  const cleanSlug = vendorSlug.trim().toLowerCase();
+  const cleanSku = skuCode.trim().toUpperCase();
+  let purged = 0;
+
+  for (const [k, h] of activeCartHolds.entries()) {
+    const matchesDirect = h.vendorSlug === cleanSlug && h.productSku === cleanSku;
+    const matchesMirrored = h.supplierSlug === cleanSlug && h.supplierSku === cleanSku;
+    if (matchesDirect || matchesMirrored) {
+      activeCartHolds.delete(k);
+      purged += 1;
+    }
+  }
+
+  // Also remove mirrored copies on downstream resellers in PostgreSQL so unpaid checkouts reject cleanly
+  try {
+    const allMirrored = await prisma.product.findMany({
+      where: {
+        NOT: { vendor: { slug: cleanSlug } },
+      },
+      include: { vendor: { select: { slug: true } } },
+    });
+    for (const mp of allMirrored) {
+      const cf =
+        mp.customFields && typeof mp.customFields === "object" && !Array.isArray(mp.customFields)
+          ? (mp.customFields as Record<string, string>)
+          : {};
+      if (
+        (cf.supplierSlug || "").toLowerCase() === cleanSlug &&
+        (cf.supplierSku || "").toUpperCase() === cleanSku
+      ) {
+        await prisma.product.delete({ where: { id: mp.id } }).catch(() => {});
+        if (mp.vendor?.slug) tenantPool?.invalidateSlug(mp.vendor.slug);
+      }
+    }
+  } catch (err) {
+    console.warn("[DeleteGuard] Non-fatal mirror cleanup error:", err);
+  }
+
+  return purged;
 }

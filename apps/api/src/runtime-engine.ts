@@ -1273,12 +1273,15 @@ export class CaterlogStage1Engine {
     if (snapshot.customers) {
       this.customers = snapshot.customers.map((c) => ({ ...c }));
     }
+    const orderBuyerNameMap = new Map<string, string>();
     if (snapshot.commerceEvents) {
       this.commerceEvents = snapshot.commerceEvents.map((e) => ({ ...e }));
-      // Re-hydrate persisted Shipbubble config and order courier receipts from durable CommerceEvents
+      // Re-hydrate persisted Shipbubble config, order buyer snapshots, and courier receipts from durable CommerceEvents
       for (let i = this.commerceEvents.length - 1; i >= 0; i--) {
         const ev = this.commerceEvents[i]!;
-        if (ev.eventType === "SHIPBUBBLE_CONFIG_UPDATED" && ev.payload?.config) {
+        if (ev.eventType === "WEB_STOREFRONT_ORDER_CREATED" && ev.payload?.customerName) {
+          orderBuyerNameMap.set(ev.entityId.toUpperCase(), String(ev.payload.customerName));
+        } else if (ev.eventType === "SHIPBUBBLE_CONFIG_UPDATED" && ev.payload?.config) {
           this.vendor.shipbubbleConfig = {
             ...this.vendor.shipbubbleConfig!,
             ...(ev.payload.config as Partial<RuntimeShipbubbleConfig>),
@@ -1296,6 +1299,10 @@ export class CaterlogStage1Engine {
       }
     }
     for (const order of this.orders) {
+      const snappedBuyerName = orderBuyerNameMap.get(order.shortCode.toUpperCase());
+      if (snappedBuyerName) {
+        order.customerName = snappedBuyerName;
+      }
       if (!order.courierShipment) {
         const cachedReceipt = existingCourierMap.get(order.shortCode.toUpperCase());
         if (cachedReceipt) {
@@ -3498,7 +3505,8 @@ export class CaterlogStage1Engine {
 
     const splitResolution = this.computeOrderSplitConfig(
       rawCart.map((it) => ({ productId: it.productId, quantity: it.quantity })),
-      pricing.totalAmountKobo
+      pricing.totalAmountKobo,
+      pricing.shippingFeeKobo
     );
 
     const virtualAccount = await this.monnify.createDynamicVirtualAccount({
@@ -3620,23 +3628,30 @@ export class CaterlogStage1Engine {
       .map((it) => `${it.productName}${it.variantName ? ` (${it.variantName})` : ""} x${it.quantity}`)
       .join(", ");
 
-    await this.whatsapp.sendVirtualAccountInvoice({
-      toBuyerPhone: params.buyerPhone,
-      vendorBusinessName: this.vendor.businessName,
-      isVendorVerified: this.vendor.verificationStatus === "VERIFIED",
-      orderShortCode: newOrder.shortCode,
-      productSummary: `${summaryText} + ${params.shippingZone.name} delivery (${formatNaira(params.shippingZone.feeKobo)})${
-        newOrder.discountCode
-          ? ` - Promo ${newOrder.discountCode} (${formatNaira(newOrder.discountAmountKobo)})`
-          : ""
-      }`,
-      totalAmountFormatted: formatNaira(newOrder.totalAmountKobo),
-      bankName: newOrder.bankName,
-      accountNumber: newOrder.accountNumber,
-      accountName: newOrder.accountName,
-      expiresInMinutes: this.vendor.reservationTtlMinutes,
-      vendorPhoneId: this.vendor.whatsappPhoneId,
-    });
+    // Channel-aware WhatsApp invoice dispatch:
+    // Only send the WhatsApp bank-transfer invoice & NUBAN bubbles when the order originated
+    // inside WhatsApp / Social DM. For Website Storefront orders, the buyer is already viewing
+    // the checkout/payment screen — they will receive a clean WhatsApp Payment Confirmation
+    // automatically once payment succeeds.
+    if (newOrder.salesChannel !== "WEB_STOREFRONT") {
+      await this.whatsapp.sendVirtualAccountInvoice({
+        toBuyerPhone: params.buyerPhone,
+        vendorBusinessName: this.vendor.businessName,
+        isVendorVerified: this.vendor.verificationStatus === "VERIFIED",
+        orderShortCode: newOrder.shortCode,
+        productSummary: `${summaryText} + ${params.shippingZone.name} delivery (${formatNaira(params.shippingZone.feeKobo)})${
+          newOrder.discountCode
+            ? ` - Promo ${newOrder.discountCode} (${formatNaira(newOrder.discountAmountKobo)})`
+            : ""
+        }`,
+        totalAmountFormatted: formatNaira(newOrder.totalAmountKobo),
+        bankName: newOrder.bankName,
+        accountNumber: newOrder.accountNumber,
+        accountName: newOrder.accountName,
+        expiresInMinutes: this.vendor.reservationTtlMinutes,
+        vendorPhoneId: this.vendor.whatsappPhoneId,
+      });
+    }
 
     this.appendChat({
       channel: "BUYER_SHOP_WA",
@@ -6982,7 +6997,8 @@ export class CaterlogStage1Engine {
 
   private computeOrderSplitConfig(
     cartItems: Array<{ productId: string; quantity: number }>,
-    totalAmountKobo: bigint
+    totalAmountKobo: bigint,
+    shippingFeeKobo: bigint = 0n
   ): {
     incomeSplitConfig?: Array<{
       subAccountCode: string;
@@ -7058,22 +7074,27 @@ export class CaterlogStage1Engine {
       };
     }
 
-    // Mirrored dropship order -> ALWAYS split supplier wholesale cost + reseller profit margin + platform fee
-    const supplierPctRaw =
+    // Mirrored dropship order -> Simple, transparent split:
+    // 1. Vendor (Supplier) receives: Original Wholesale Price of items + Shipping Fee
+    // 2. Platform receives: Platform Fee (default 1.5%)
+    // 3. Reseller receives: Whatever markup remains minus platform charges
+    const baseSupplierCostKobo =
       totalWholesaleKobo > 0n
-        ? Number((totalWholesaleKobo * 10000n) / totalAmountKobo) / 100
-        : (activeRule?.supplierShareBps ?? 7500) / 100;
-    const supplierPct = Number(Math.min(95, Math.max(1, supplierPctRaw)).toFixed(2));
-    const resellerPct = Number(Math.max(1, 100 - supplierPct - platformFeePct).toFixed(2));
-
+        ? totalWholesaleKobo + shippingFeeKobo
+        : (totalAmountKobo * BigInt(activeRule?.supplierShareBps ?? 7500)) / 10000n;
+    const maxSupplierKobo =
+      totalAmountKobo > platformFeeKobo ? totalAmountKobo - platformFeeKobo : totalAmountKobo;
     const supplierShareKobo =
-      totalWholesaleKobo > 0n && totalWholesaleKobo < totalAmountKobo - platformFeeKobo
-        ? totalWholesaleKobo
-        : (totalAmountKobo * BigInt(Math.round(supplierPct * 100))) / 10000n;
+      baseSupplierCostKobo <= maxSupplierKobo ? baseSupplierCostKobo : maxSupplierKobo;
     const resellerShareKobo =
       totalAmountKobo > supplierShareKobo + platformFeeKobo
         ? totalAmountKobo - supplierShareKobo - platformFeeKobo
         : 0n;
+
+    const supplierPct = Number(
+      Math.min(98, Math.max(1, Number((supplierShareKobo * 10000n) / totalAmountKobo) / 100)).toFixed(2)
+    );
+    const resellerPct = Number(Math.max(0, 100 - supplierPct - platformFeePct).toFixed(2));
 
     const incomeSplitConfig =
       supplierSubAccountCode && resellerSub
