@@ -4671,7 +4671,150 @@ export class CaterlogStage1Engine {
       const result = await this.expireOrderReservation(order.shortCode);
       if (result) expired.push(result);
     }
+    // 3. Evaluate subscription renewal reminders (1 week, 3 days, 1 day) & 7-day grace period
+    await this.checkSubscriptionRemindersAndGrace(now).catch(() => {});
+
     return expired;
+  }
+
+  /**
+   * Evaluates subscription renewal reminders (1 week, 3 days, 1 day before expiry),
+   * handles auto-renewal when enabled, and enforces the 7-day grace period after expiry.
+   */
+  public async checkSubscriptionRemindersAndGrace(now = new Date()): Promise<void> {
+    const sub = this.vendor.subscription;
+    if (!sub || !sub.currentPeriodEnd) return;
+
+    const endDate = new Date(sub.currentPeriodEnd);
+    if (Number.isNaN(endDate.getTime())) return;
+
+    const GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+    const graceEnd = new Date(endDate.getTime() + GRACE_MS);
+    const autoRenew = sub.autoRenew ?? !sub.cancelAtPeriodEnd;
+    sub.autoRenew = autoRenew;
+    sub.gracePeriodEndsAt = graceEnd.toISOString();
+    sub.remindersSent = sub.remindersSent ?? {};
+
+    const msUntilEnd = endDate.getTime() - now.getTime();
+    const daysUntilEnd = msUntilEnd / (24 * 60 * 60 * 1000);
+
+    // 1. Pre-expiry Reminders (1 week, 3 days, 1 day)
+    const sendSubReminder = async (key: "week1" | "day3" | "day1", label: string) => {
+      if (sub.remindersSent?.[key]) return;
+      sub.remindersSent = { ...(sub.remindersSent ?? {}), [key]: true };
+      const title = `Subscription Renewal Reminder (${label})`;
+      const message = autoRenew
+        ? `Your ${sub.planName} plan will auto-renew in ${label} on ${endDate.toLocaleDateString()} (₦${sub.priceNaira.toLocaleString()}). You can manage auto-renew anytime in Billing.`
+        : `Your ${sub.planName} plan expires in ${label} (${endDate.toLocaleDateString()}). Renew now or enable Auto-Renew to keep uninterrupted access to premium features.`;
+
+      const notif: RuntimeVendorNotification = {
+        id: `notif-sub-${key}-${Date.now()}`,
+        notificationKey: `notif-sub-${key}-${sub.currentPeriodEnd}`,
+        title,
+        message,
+        category: "SYSTEM",
+        isRead: false,
+        isDismissed: false,
+        linkText: "Manage Subscription",
+        targetView: "subscriptions",
+        createdAt: now,
+      };
+      this.notifications.unshift(notif);
+      if (this.persistence.saveNotification) {
+        await this.persistNow("saveSubReminderNotif", () =>
+          this.persistence.saveNotification!(notif)
+        );
+      }
+      if (this.vendor.whatsappPhone) {
+        await this.dispatchWhatsAppAndRecordChat({
+          channel: "VENDOR_ADMIN_WA",
+          toPhone: this.vendor.whatsappPhone,
+          text: `🔔 *${title}*\n\n${message}`,
+        });
+      }
+    };
+
+    if (daysUntilEnd > 0) {
+      sub.inGracePeriod = false;
+      sub.gracePeriodExhausted = false;
+      sub.graceDaysRemaining = 7;
+      if (daysUntilEnd <= 1) {
+        await sendSubReminder("day1", "1 day");
+      } else if (daysUntilEnd <= 3) {
+        await sendSubReminder("day3", "3 days");
+      } else if (daysUntilEnd <= 7) {
+        await sendSubReminder("week1", "1 week");
+      }
+      return;
+    }
+
+    // 2. Period ended — Auto-Renew if enabled!
+    if (autoRenew && !sub.cancelAtPeriodEnd) {
+      const cycleMs =
+        sub.billingCycle === "ANNUALLY"
+          ? 365 * 24 * 60 * 60 * 1000
+          : 30 * 24 * 60 * 60 * 1000;
+      sub.currentPeriodStart = now.toISOString();
+      sub.currentPeriodEnd = new Date(now.getTime() + cycleMs).toISOString();
+      sub.gracePeriodEndsAt = new Date(now.getTime() + cycleMs + GRACE_MS).toISOString();
+      sub.status = "ACTIVE";
+      sub.inGracePeriod = false;
+      sub.gracePeriodExhausted = false;
+      sub.remindersSent = {};
+      await this.persistNow("autoRenewSubscription", () =>
+        this.persistence.saveVendor(this.vendor)
+      );
+      return;
+    }
+
+    // 3. Period ended without auto-renew -> 1-Week Grace Period, then Exhausted Lock
+    if (now.getTime() <= graceEnd.getTime()) {
+      sub.status = "PAST_DUE";
+      sub.inGracePeriod = true;
+      sub.gracePeriodExhausted = false;
+      sub.graceDaysRemaining = Math.max(
+        1,
+        Math.ceil((graceEnd.getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
+      );
+    } else {
+      sub.status = "CANCELLED";
+      sub.inGracePeriod = false;
+      sub.gracePeriodExhausted = true;
+      sub.graceDaysRemaining = 0;
+    }
+  }
+
+  public async setSubscriptionAutoRenew(autoRenew: boolean): Promise<RuntimeSubscriptionInfo> {
+    if (!this.vendor.subscription) {
+      this.vendor.subscription = {
+        planId: "GROWTH",
+        planName: "Growth Vendor (Market Boost)",
+        billingCycle: "MONTHLY",
+        status: "ACTIVE",
+        currentPeriodStart: new Date().toISOString(),
+        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        cancelAtPeriodEnd: !autoRenew,
+        autoRenew,
+        priceNaira: 22500,
+        priceUsd: 15,
+        platformFeeBps: 150,
+        maxProducts: -1,
+        maxTeamSeats: 5,
+        copilotTier: "FULL_AUTO",
+        hasCustomDomain: false,
+        hasResellerMirroring: false,
+        hasPhashStatusMatching: true,
+        hasMarketBoost: true,
+      };
+    } else {
+      this.vendor.subscription.autoRenew = autoRenew;
+      this.vendor.subscription.cancelAtPeriodEnd = !autoRenew;
+    }
+    await this.persistNow("setSubscriptionAutoRenew", () =>
+      this.persistence.saveVendor(this.vendor)
+    );
+    await this.broadcastStateChange();
+    return this.vendor.subscription;
   }
 
   /**
@@ -6558,15 +6701,31 @@ export class CaterlogStage1Engine {
     let discountsGivenKobo = 0n;
     let netProductRevenueKobo = 0n;
 
+    const isReseller = this.vendor.role === "reseller";
     for (const o of this.orders) {
       if (o.createdAt < cutoff) continue;
-      if (o.status === "PAID" || o.status === "OUT_FOR_DELIVERY" || o.status === "FULFILLED") {
+      if (
+        o.status === "PAID" ||
+        o.status === "PROCESSING" ||
+        o.status === "OUT_FOR_DELIVERY" ||
+        o.status === "FULFILLED"
+      ) {
         paidOrdersCount += 1;
-        paidGrossKobo += o.amountPaidKobo;
         shippingCollectedKobo += o.shippingFeeKobo;
         discountsGivenKobo += o.discountAmountKobo;
-        netProductRevenueKobo +=
-          o.subtotalKobo > o.discountAmountKobo ? o.subtotalKobo - o.discountAmountKobo : 0n;
+
+        // Tier-aware owned revenue (STRICTLY cash that belongs to this account):
+        // - Reseller: only what remains after supplier wholesale cost, shipping fee & platform fee (`resellerShareKobo`).
+        // - Vendor (Starter/Growth/Pro): product revenue minus discounts (`subtotalKobo - discountAmountKobo`), NEVER shipping fee.
+        const ownedRevenueKobo =
+          isReseller && o.isDropship
+            ? (o.resellerShareKobo ?? 0n)
+            : o.subtotalKobo > o.discountAmountKobo
+            ? o.subtotalKobo - o.discountAmountKobo
+            : 0n;
+
+        paidGrossKobo += ownedRevenueKobo;
+        netProductRevenueKobo += ownedRevenueKobo;
       } else if (o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID") {
         pendingOrdersCount += 1;
         pendingAmountKobo += o.totalAmountKobo - o.amountPaidKobo;
@@ -7713,6 +7872,37 @@ export class CaterlogStage1Engine {
       this.vendor.role ||
       "GROWTH";
     const storefrontConfig = this.getStorefrontConfig(roleOrPlan);
+    // Compute true Best Sellers ranked by actual paid/fulfilled units sold
+    // (falls back to in-stock products with images so every storefront always has curated highlights)
+    const soldCounts = new Map<string, number>();
+    for (const o of this.orders) {
+      if (
+        o.status !== "PAID" &&
+        o.status !== "PROCESSING" &&
+        o.status !== "OUT_FOR_DELIVERY" &&
+        o.status !== "FULFILLED"
+      ) {
+        continue;
+      }
+      if (o.items && o.items.length > 0) {
+        for (const it of o.items) {
+          soldCounts.set(it.productId, (soldCounts.get(it.productId) ?? 0) + (it.quantity || 1));
+        }
+      } else if (o.productId) {
+        soldCounts.set(o.productId, (soldCounts.get(o.productId) ?? 0) + (o.quantity || 1));
+      }
+    }
+
+    const bestSellers = [...state.products]
+      .sort((a, b) => {
+        const soldDiff = (soldCounts.get(b.id) ?? 0) - (soldCounts.get(a.id) ?? 0);
+        if (soldDiff !== 0) return soldDiff;
+        const imgDiff = (b.primaryImageUrl ? 1 : 0) - (a.primaryImageUrl ? 1 : 0);
+        if (imgDiff !== 0) return imgDiff;
+        return b.availableStock - a.availableStock;
+      })
+      .slice(0, 4);
+
     return {
       vendor: {
         id: this.vendor.id,
@@ -7734,6 +7924,7 @@ export class CaterlogStage1Engine {
       storefrontConfig,
       presets: STOREFRONT_PRESETS,
       products: state.products,
+      bestSellers,
       shippingZones: state.shippingZones,
       discounts: state.discounts,
     };

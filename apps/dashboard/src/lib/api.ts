@@ -374,6 +374,17 @@ export const api = {
     });
   },
 
+  toggleSubscriptionAutoRenew(autoRenew: boolean): Promise<{
+    status: string;
+    subscription: import("./types").SubscriptionInfo;
+    state: VendorState;
+  }> {
+    return request("/api/v1/vendor/subscription/auto-renew", {
+      method: "POST",
+      body: JSON.stringify({ autoRenew }),
+    });
+  },
+
   deleteProduct(skuCode: string): Promise<VendorState> {
     return request<VendorState>(
       `/api/v1/vendor/products/${encodeURIComponent(skuCode)}`,

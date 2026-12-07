@@ -128,6 +128,7 @@ export interface PublicStorefrontPayload {
   storefrontConfig: StorefrontConfig;
   presets: StorefrontPresetDefinition[];
   products: StorefrontProduct[];
+  bestSellers?: StorefrontProduct[];
   shippingZones: StorefrontShippingZone[];
   discounts: StorefrontDiscount[];
 }

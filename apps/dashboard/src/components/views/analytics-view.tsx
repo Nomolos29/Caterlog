@@ -774,7 +774,14 @@ export function AnalyticsView({
     }
 
     for (const o of orders) {
-      if (o.status === "CANCELLED" || o.status === "EXPIRED") continue;
+      if (
+        o.status !== "PAID" &&
+        o.status !== "PROCESSING" &&
+        o.status !== "OUT_FOR_DELIVERY" &&
+        o.status !== "FULFILLED"
+      ) {
+        continue;
+      }
       if (activeChannelFilter !== "ALL" && resolveDetailedOriginChannel(o) !== activeChannelFilter) {
         continue;
       }
@@ -782,7 +789,14 @@ export function AnalyticsView({
       if (Number.isNaN(ts)) continue;
       const b = buckets.find((bucket) => ts >= bucket.startMs && ts < bucket.endMs);
       if (b) {
-        b.revenueNaira += o.totalAmountNaira || 0;
+        // Only count cash that belongs to this tier (excludes shipping fee & supplier cost for resellers)
+        const subtotalNaira = Number(o.subtotalKobo || 0) / 100;
+        const discountNaira = Number(o.discountAmountKobo || 0) / 100;
+        const ownedNaira =
+          workspaceRole === "reseller" && o.isDropship
+            ? Number(o.resellerShareNaira ?? 0)
+            : Math.max(0, subtotalNaira - discountNaira);
+        b.revenueNaira += ownedNaira;
         b.ordersCount += 1;
       }
     }

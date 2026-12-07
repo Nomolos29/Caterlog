@@ -18,6 +18,16 @@ export interface SubscriptionInfo {
   currentPeriodStart: string;
   currentPeriodEnd: string;
   cancelAtPeriodEnd: boolean;
+  autoRenew?: boolean;
+  gracePeriodEndsAt?: string;
+  inGracePeriod?: boolean;
+  gracePeriodExhausted?: boolean;
+  graceDaysRemaining?: number;
+  remindersSent?: {
+    week1?: boolean;
+    day3?: boolean;
+    day1?: boolean;
+  };
   priceNaira: number;
   priceUsd?: number;
   platformFeeBps: number;

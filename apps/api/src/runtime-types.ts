@@ -1,4 +1,7 @@
-import type { DomainCopilotMode, DomainOrderStatus } from "@caterlog/commerce-core";
+import type {
+  DomainCopilotMode,
+  DomainOrderStatus,
+} from "@caterlog/commerce-core";
 
 /**
  * Runtime (HTTP/WhatsApp layer) view models.
@@ -76,7 +79,12 @@ export interface RuntimeWholesaleBooking {
   clientName: string;
   clientOrganization?: string;
   clientPhone: string;
-  clientType: "WHOLESALER" | "RESELLER_NETWORK" | "RETAIL_CHAIN" | "VIP_BUYER" | "CORPORATE";
+  clientType:
+    | "WHOLESALER"
+    | "RESELLER_NETWORK"
+    | "RETAIL_CHAIN"
+    | "VIP_BUYER"
+    | "CORPORATE";
   channel: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK" | "PORTAL";
   productSku: string;
   productName: string;
@@ -227,7 +235,13 @@ export interface RuntimeCourierShipmentReceipt {
   courierImage?: string;
   serviceCode: string;
   serviceType: string;
-  status: "pending" | "confirmed" | "picked_up" | "in_transit" | "completed" | "cancelled";
+  status:
+    | "pending"
+    | "confirmed"
+    | "picked_up"
+    | "in_transit"
+    | "completed"
+    | "cancelled";
   trackingCode: string;
   trackingUrl: string;
   waybillDocumentUrl?: string;
@@ -292,6 +306,16 @@ export interface RuntimeSubscriptionInfo {
   currentPeriodStart: string;
   currentPeriodEnd: string;
   cancelAtPeriodEnd: boolean;
+  autoRenew?: boolean;
+  gracePeriodEndsAt?: string;
+  inGracePeriod?: boolean;
+  gracePeriodExhausted?: boolean;
+  graceDaysRemaining?: number;
+  remindersSent?: {
+    week1?: boolean;
+    day3?: boolean;
+    day1?: boolean;
+  };
   priceNaira: number;
   priceUsd?: number;
   platformFeeBps: number;
@@ -677,7 +701,14 @@ export interface BuyerConversationSession {
   quantity?: number;
   discountCode?: string;
   cart?: RuntimeCartItem[];
-  state: "AWAITING_VARIANT" | "AWAITING_QUANTITY" | "AWAITING_SHIPPING_ZONE" | "AWAITING_DELIVERY_ADDRESS" | "CART_ACTIVE" | "NEEDS_ASSISTANCE" | "ASSISTING";
+  state:
+    | "AWAITING_VARIANT"
+    | "AWAITING_QUANTITY"
+    | "AWAITING_SHIPPING_ZONE"
+    | "AWAITING_DELIVERY_ADDRESS"
+    | "CART_ACTIVE"
+    | "NEEDS_ASSISTANCE"
+    | "ASSISTING";
   assistanceInquiry?: string;
   assistanceRequestedAt?: Date;
   copilotPaused?: boolean;

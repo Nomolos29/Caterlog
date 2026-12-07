@@ -1151,6 +1151,45 @@ export function Dashboard() {
 
         {/* View Surface */}
         <main className="flex-1 p-3 sm:p-6 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0">
+          {state.subscription?.gracePeriodExhausted &&
+          ["storefront", "market-boost", "analytics", "bookings", "team"].includes(currentView) ? (
+            <div className="max-w-lg mx-auto my-12 bg-white rounded-3xl border border-rose-200/80 shadow-[0_24px_70px_-15px_rgba(15,23,42,0.12)] p-8 text-center space-y-5">
+              <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-3xl mx-auto">
+                🔒
+              </div>
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                  1-Week Grace Period Exhausted
+                </span>
+                <h2 className="text-xl font-black text-slate-900">
+                  Reactivate Your Subscription to Access This Premium Feature
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  You have exhausted your 1-week grace period. To continue using premium features
+                  (Storefront Studio, Market Boost, Bookings, Team, and Advanced Analytics), please
+                  reactivate your subscription. All your products, customers, and orders remain
+                  safely preserved.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCurrentView("subscriptions")}
+                  className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition-colors cursor-pointer"
+                >
+                  Reactivate Subscription →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentView("overview")}
+                  className="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Back to Overview
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
           {error && (
             <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex justify-between items-center animate-popup-spring">
               <span>{error}</span>
@@ -1491,6 +1530,8 @@ export function Dashboard() {
             />
           )}
           </div>
+            </>
+          )}
         </main>
       </div>
 
