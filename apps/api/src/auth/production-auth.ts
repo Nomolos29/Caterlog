@@ -1133,6 +1133,37 @@ export async function refreshMirroredProductsFromSuppliers(
       const sp = sv.products.find((x) => x.skuCode.toUpperCase() === targetSku);
       if (!sp) continue;
 
+      // Check whether the upstream supplier's 1-week subscription grace period has expired.
+      // When expired: preserve the mirrored product (zero data loss) but pause live checkout
+      // availability until the supplier reactivates, then auto-resume automatically.
+      const svConfig =
+        sv.storefrontConfig &&
+        typeof sv.storefrontConfig === "object" &&
+        !Array.isArray(sv.storefrontConfig)
+          ? (sv.storefrontConfig as Record<string, unknown>)
+          : undefined;
+      const svExt =
+        svConfig?.__vendorExtendedState &&
+        typeof svConfig.__vendorExtendedState === "object" &&
+        !Array.isArray(svConfig.__vendorExtendedState)
+          ? (svConfig.__vendorExtendedState as Record<string, unknown>)
+          : undefined;
+      const svSub =
+        svExt?.subscription &&
+        typeof svExt.subscription === "object" &&
+        !Array.isArray(svExt.subscription)
+          ? (svExt.subscription as {
+              gracePeriodExhausted?: boolean;
+              status?: string;
+              gracePeriodEndsAt?: string;
+            })
+          : undefined;
+      const supplierGraceExpired =
+        Boolean(svSub?.gracePeriodExhausted) ||
+        (svSub?.status === "CANCELLED" &&
+          Boolean(svSub?.gracePeriodEndsAt) &&
+          Date.now() > new Date(svSub.gracePeriodEndsAt!).getTime());
+
       const cf =
         sp.customFields && typeof sp.customFields === "object" && !Array.isArray(sp.customFields)
           ? (sp.customFields as Record<string, string>)
@@ -1149,8 +1180,26 @@ export async function refreshMirroredProductsFromSuppliers(
         }
       }
 
-      p.stockTotal = sp.stockTotal;
-      p.stockReserved = sp.stockReserved;
+      if (supplierGraceExpired) {
+        p.stockTotal = 0;
+        p.stockReserved = 0;
+        p.customFields = {
+          ...(p.customFields ?? {}),
+          supplierPaused: "true",
+          supplierPauseReason:
+            "Upstream supplier subscription paused — auto-resumes upon reactivation",
+        };
+      } else {
+        p.stockTotal = sp.stockTotal;
+        p.stockReserved = sp.stockReserved;
+        if (p.customFields?.supplierPaused) {
+          const nextCf = { ...p.customFields };
+          delete nextCf.supplierPaused;
+          delete nextCf.supplierPauseReason;
+          p.customFields = nextCf;
+        }
+      }
+
       if (resolvedImg) {
         p.primaryImageUrl = resolvedImg;
         p.customFields = {

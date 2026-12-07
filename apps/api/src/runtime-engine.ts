@@ -374,9 +374,10 @@ export class CaterlogStage1Engine {
       planName: "Growth Vendor (Market Boost)",
       billingCycle: "MONTHLY",
       status: "ACTIVE",
-      currentPeriodStart: "2026-11-01T00:00:00.000Z",
-      currentPeriodEnd: "2026-12-01T00:00:00.000Z",
+      currentPeriodStart: new Date().toISOString(),
+      currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       cancelAtPeriodEnd: false,
+      autoRenew: true,
       priceNaira: 22500,
       priceUsd: 15,
       platformFeeBps: 100,
@@ -4768,12 +4769,13 @@ export class CaterlogStage1Engine {
     }
 
     // 3. Period ended without auto-renew -> 1-Week Grace Period, then Exhausted Lock
+    const wasGraceExhausted = Boolean(sub.gracePeriodExhausted);
     if (now.getTime() <= graceEnd.getTime()) {
       sub.status = "PAST_DUE";
       sub.inGracePeriod = true;
       sub.gracePeriodExhausted = false;
       sub.graceDaysRemaining = Math.max(
-        1,
+        0,
         Math.ceil((graceEnd.getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
       );
     } else {
@@ -4781,7 +4783,80 @@ export class CaterlogStage1Engine {
       sub.inGracePeriod = false;
       sub.gracePeriodExhausted = true;
       sub.graceDaysRemaining = 0;
+      if (this.marketBoostListing && this.marketBoostListing.isPublished) {
+        this.marketBoostListing.isPublished = false;
+        this.marketBoostListing.updatedAt = now;
+        if (this.persistence.saveMarketBoostListing) {
+          await this.persistNow("pauseMarketBoostOnGraceExhausted", () =>
+            this.persistence.saveMarketBoostListing!(this.marketBoostListing!)
+          );
+        }
+      }
+      if (!wasGraceExhausted) {
+        await this.persistNow("persistGraceExhaustedSub", () =>
+          this.persistence.saveVendor(this.vendor)
+        );
+      }
     }
+  }
+
+  public async simulateSubscriptionLifecycle(
+    mode:
+      | "GRACE_3_DAYS"
+      | "GRACE_5_HOURS"
+      | "GRACE_25_MINS"
+      | "GRACE_EXHAUSTED"
+      | "RESTORE_ACTIVE"
+  ): Promise<RuntimeSubscriptionInfo> {
+    const now = new Date();
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const HOUR_MS = 60 * 60 * 1000;
+    const MIN_MS = 60 * 1000;
+    const GRACE_MS = 7 * DAY_MS;
+
+    if (!this.vendor.subscription) {
+      await this.setSubscriptionAutoRenew(true);
+    }
+    const sub = this.vendor.subscription!;
+
+    if (mode === "RESTORE_ACTIVE") {
+      sub.status = "ACTIVE";
+      sub.autoRenew = true;
+      sub.cancelAtPeriodEnd = false;
+      sub.currentPeriodStart = now.toISOString();
+      sub.currentPeriodEnd = new Date(now.getTime() + 30 * DAY_MS).toISOString();
+      sub.gracePeriodEndsAt = new Date(now.getTime() + 30 * DAY_MS + GRACE_MS).toISOString();
+      sub.inGracePeriod = false;
+      sub.gracePeriodExhausted = false;
+      sub.graceDaysRemaining = 7;
+      sub.remindersSent = {};
+    } else {
+      sub.autoRenew = false;
+      sub.cancelAtPeriodEnd = true;
+      let periodEndMs = now.getTime() - 4 * DAY_MS;
+      if (mode === "GRACE_3_DAYS") {
+        // 3 days left in 7-day grace => ended 4 days ago
+        periodEndMs = now.getTime() - 4 * DAY_MS;
+      } else if (mode === "GRACE_5_HOURS") {
+        // 5 hours left in 7-day grace => ended (7 days - 5 hours) ago
+        periodEndMs = now.getTime() - (GRACE_MS - 5 * HOUR_MS);
+      } else if (mode === "GRACE_25_MINS") {
+        // 25 mins left in 7-day grace => ended (7 days - 25 mins) ago
+        periodEndMs = now.getTime() - (GRACE_MS - 25 * MIN_MS);
+      } else if (mode === "GRACE_EXHAUSTED") {
+        // Grace period expired 1 day ago => ended 8 days ago
+        periodEndMs = now.getTime() - 8 * DAY_MS;
+      }
+      sub.currentPeriodStart = new Date(periodEndMs - 30 * DAY_MS).toISOString();
+      sub.currentPeriodEnd = new Date(periodEndMs).toISOString();
+      await this.checkSubscriptionRemindersAndGrace(now);
+    }
+
+    await this.persistNow("simulateSubscriptionLifecycle", () =>
+      this.persistence.saveVendor(this.vendor)
+    );
+    await this.broadcastStateChange();
+    return this.vendor.subscription!;
   }
 
   public async setSubscriptionAutoRenew(autoRenew: boolean): Promise<RuntimeSubscriptionInfo> {

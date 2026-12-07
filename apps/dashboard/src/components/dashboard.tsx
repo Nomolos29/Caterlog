@@ -247,6 +247,50 @@ export function Dashboard() {
     void handleSelectRole(nextRole);
   };
 
+  const [graceNowMs, setGraceNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onVendorState = (evt: Event) => {
+      const detail = (evt as CustomEvent<VendorState>).detail;
+      if (detail) setState(detail);
+    };
+    window.addEventListener("caterlog:vendor-state", onVendorState);
+    return () => window.removeEventListener("caterlog:vendor-state", onVendorState);
+  }, []);
+
+  useEffect(() => {
+    const sub = state?.subscription;
+    if (!sub?.inGracePeriod || sub?.gracePeriodExhausted) return;
+    setGraceNowMs(Date.now());
+    const id = window.setInterval(() => setGraceNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, [state?.subscription?.inGracePeriod, state?.subscription?.gracePeriodExhausted, state?.subscription?.gracePeriodEndsAt]);
+
+  const graceCountdownLabel = (() => {
+    const sub = state?.subscription;
+    if (!sub?.inGracePeriod || sub?.gracePeriodExhausted) return null;
+    if (!sub.gracePeriodEndsAt) {
+      const d = sub.graceDaysRemaining ?? 7;
+      return `${d} ${d === 1 ? "day" : "days"} left`;
+    }
+    const diffMs = new Date(sub.gracePeriodEndsAt).getTime() - graceNowMs;
+    if (diffMs <= 0) return "0 mins left";
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const HOUR_MS = 60 * 60 * 1000;
+    const MIN_MS = 60 * 1000;
+    if (diffMs >= DAY_MS) {
+      const d = Math.ceil(diffMs / DAY_MS);
+      return `${d} ${d === 1 ? "day" : "days"} left`;
+    }
+    if (diffMs >= HOUR_MS) {
+      const h = Math.ceil(diffMs / HOUR_MS);
+      return `${h} ${h === 1 ? "hour" : "hours"} left`;
+    }
+    const m = Math.max(1, Math.ceil(diffMs / MIN_MS));
+    return `${m} ${m === 1 ? "min" : "mins"} left`;
+  })();
+
   const loadState = useCallback(async () => {
     try {
       const data = await api.getState();
@@ -1146,6 +1190,27 @@ export function Dashboard() {
                 Exit Preview
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Adaptive Grace Period Banner — shown ONLY during the 1-week grace period */}
+        {state.subscription?.inGracePeriod && !state.subscription?.gracePeriodExhausted && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 font-black text-[11px]">
+                ⏳ {graceCountdownLabel}
+              </span>
+              <span className="font-semibold">
+                Your 1-week subscription grace period is active. Renew before it ends to keep all premium features active.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentView("subscriptions")}
+              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer"
+            >
+              Renew Plan →
+            </button>
           </div>
         )}
 

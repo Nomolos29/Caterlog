@@ -68,48 +68,66 @@ export function SocialFlyerQrModal({
   const renderFlyerPngBlob = async (): Promise<Blob | null> => {
     const isStory = format === "STORY_9_16";
     const width = 1080;
-    const height = isStory ? 1620 : 1080;
+    const height = isStory ? 1920 : 1080;
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
 
-    // Background theme gradient
-    const grad = ctx.createLinearGradient(0, 0, width, height);
-    if (themeStyle === "EMERALD") {
-      grad.addColorStop(0, "#0d5c3a");
-      grad.addColorStop(1, "#063520");
-    } else if (themeStyle === "GOLD") {
-      grad.addColorStop(0, "#FFFBEB");
-      grad.addColorStop(1, "#FDE68A");
-    } else {
-      grad.addColorStop(0, "#FFFFFF");
-      grad.addColorStop(1, "#F1F5F9");
-    }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
+    const accentColor =
+      themeStyle === "GOLD" ? "#F59E0B" : themeStyle === "DAYLIGHT" ? "#10B981" : "#00c068";
 
-    const fgColor = themeStyle === "EMERALD" ? "#FFFFFF" : "#0F172A";
-    const mutedColor = themeStyle === "EMERALD" ? "rgba(255,255,255,0.8)" : "#475569";
-
-    // Header brand + headline
-    ctx.fillStyle = fgColor;
-    ctx.font = "bold 46px system-ui, -apple-system, sans-serif";
-    ctx.fillText(vendor.businessName, 72, 110);
-    ctx.fillStyle = "#00c068";
-    ctx.font = "bold 28px system-ui, -apple-system, sans-serif";
-    ctx.fillText(
-      format === "QR_TABLE_TENT" ? "VERIFIED CATERLOG STOREFRONT" : customHeadline.toUpperCase(),
-      72,
-      160
-    );
+    const drawRoundedRect = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      r: number
+    ) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    };
 
     const qrImg = await loadImageCrossOrigin(realQrSrc);
 
     if (format === "QR_TABLE_TENT") {
+      const grad = ctx.createLinearGradient(0, 0, width, height);
+      if (themeStyle === "EMERALD") {
+        grad.addColorStop(0, "#0d5c3a");
+        grad.addColorStop(1, "#063520");
+      } else if (themeStyle === "GOLD") {
+        grad.addColorStop(0, "#FFFBEB");
+        grad.addColorStop(1, "#FDE68A");
+      } else {
+        grad.addColorStop(0, "#FFFFFF");
+        grad.addColorStop(1, "#F1F5F9");
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      const fgColor = themeStyle === "EMERALD" ? "#FFFFFF" : "#0F172A";
+      const mutedColor = themeStyle === "EMERALD" ? "rgba(255,255,255,0.8)" : "#475569";
+
+      ctx.fillStyle = fgColor;
+      ctx.font = "bold 46px system-ui, -apple-system, sans-serif";
+      ctx.fillText(vendor.businessName, 72, 110);
+      ctx.fillStyle = accentColor;
+      ctx.font = "bold 28px system-ui, -apple-system, sans-serif";
+      ctx.fillText("VERIFIED CATERLOG STOREFRONT", 72, 160);
+
       ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(290, 260, 500, 500);
+      drawRoundedRect(290, 260, 500, 500, 32);
+      ctx.fill();
       if (qrImg) ctx.drawImage(qrImg, 315, 285, 450, 450);
       ctx.fillStyle = fgColor;
       ctx.font = "bold 36px system-ui, -apple-system, sans-serif";
@@ -120,40 +138,119 @@ export function SocialFlyerQrModal({
       ctx.fillText(storeUrl, width / 2, 900);
       ctx.textAlign = "left";
     } else {
-      // Product photo frame
-      const imgSize = isStory ? 936 : 560;
-      const imgX = (width - imgSize) / 2;
-      const imgY = 210;
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(imgX, imgY, imgSize, imgSize);
+      // Full-bleed edge-to-edge product image background (center-crop cover)
+      const fallbackGrad = ctx.createLinearGradient(0, 0, width, height);
+      fallbackGrad.addColorStop(0, "#0f172a");
+      fallbackGrad.addColorStop(1, "#063520");
+      ctx.fillStyle = fallbackGrad;
+      ctx.fillRect(0, 0, width, height);
+
       const prodSrc = activeProduct?.primaryImageUrl
         ? resolveImageUrl(activeProduct.primaryImageUrl)
         : "";
       const prodImg = await loadImageCrossOrigin(prodSrc);
-      if (prodImg) {
-        ctx.drawImage(prodImg, imgX, imgY, imgSize, imgSize);
+      if (prodImg && prodImg.naturalWidth > 0 && prodImg.naturalHeight > 0) {
+        const imgAspect = prodImg.naturalWidth / prodImg.naturalHeight;
+        const canvasAspect = width / height;
+        let sx = 0;
+        let sy = 0;
+        let sw = prodImg.naturalWidth;
+        let sh = prodImg.naturalHeight;
+        if (imgAspect > canvasAspect) {
+          sw = prodImg.naturalHeight * canvasAspect;
+          sx = (prodImg.naturalWidth - sw) / 2;
+        } else {
+          sh = prodImg.naturalWidth / canvasAspect;
+          sy = (prodImg.naturalHeight - sh) / 2;
+        }
+        ctx.drawImage(prodImg, sx, sy, sw, sh, 0, 0, width, height);
       }
 
-      // Details & QR footer
-      const footerY = imgY + imgSize + 64;
-      ctx.fillStyle = fgColor;
-      ctx.font = "bold 44px system-ui, -apple-system, sans-serif";
-      ctx.fillText((activeProduct?.name || vendor.businessName).slice(0, 32), 72, footerY);
+      // Top dark scrim for brand + headline legibility
+      const topScrim = ctx.createLinearGradient(0, 0, 0, isStory ? 440 : 280);
+      topScrim.addColorStop(0, "rgba(2, 6, 23, 0.78)");
+      topScrim.addColorStop(0.65, "rgba(2, 6, 23, 0.35)");
+      topScrim.addColorStop(1, "rgba(2, 6, 23, 0)");
+      ctx.fillStyle = topScrim;
+      ctx.fillRect(0, 0, width, isStory ? 440 : 280);
 
-      ctx.fillStyle = "#00c068";
+      // Bottom dark scrim for product details + price + QR legibility
+      const bottomScrimStart = isStory ? height - 760 : height - 470;
+      const bottomScrim = ctx.createLinearGradient(0, bottomScrimStart, 0, height);
+      bottomScrim.addColorStop(0, "rgba(2, 6, 23, 0)");
+      bottomScrim.addColorStop(0.35, "rgba(2, 6, 23, 0.62)");
+      bottomScrim.addColorStop(0.75, "rgba(2, 6, 23, 0.88)");
+      bottomScrim.addColorStop(1, "rgba(2, 6, 23, 0.96)");
+      ctx.fillStyle = bottomScrim;
+      ctx.fillRect(0, bottomScrimStart, width, height - bottomScrimStart);
+
+      // Top overlaid brand pill + promo headline badge
+      ctx.fillStyle = accentColor;
+      drawRoundedRect(64, 68, 72, 72, 20);
+      ctx.fill();
+      ctx.fillStyle = "#020617";
+      ctx.font = "900 38px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(vendor.businessName.charAt(0).toUpperCase(), 100, 118);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "800 38px system-ui, -apple-system, sans-serif";
+      ctx.fillText(vendor.businessName.slice(0, 26), 156, 104);
+      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+      ctx.fillText("✓ Verified Caterlog Store", 156, 138);
+
+      // Promo pill on top right
+      const headlineText = customHeadline.toUpperCase().slice(0, 22);
+      ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+      const pillW = Math.min(420, ctx.measureText(headlineText).width + 48);
+      const pillX = width - pillW - 64;
+      ctx.fillStyle = accentColor;
+      drawRoundedRect(pillX, 76, pillW, 52, 26);
+      ctx.fill();
+      ctx.fillStyle = "#020617";
+      ctx.textAlign = "center";
+      ctx.fillText(headlineText, pillX + pillW / 2, 110);
+      ctx.textAlign = "left";
+
+      // Bottom overlaid product details & QR code
+      const qrSize = 200;
+      const qrX = width - qrSize - 64;
+      const qrY = height - qrSize - 76;
+
+      // SKU pill
+      const skuLabel = `REPLY "${activeProduct?.skuCode || "CATALOG"}" TO ORDER`;
+      ctx.font = "800 22px monospace";
+      const skuPillW = ctx.measureText(skuLabel).width + 36;
+      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      drawRoundedRect(64, height - 395, skuPillW, 44, 22);
+      ctx.fill();
+      ctx.fillStyle = accentColor;
+      ctx.fillText(skuLabel, 82, height - 365);
+
+      // Product title
+      ctx.fillStyle = "#FFFFFF";
       ctx.font = "900 54px system-ui, -apple-system, sans-serif";
-      ctx.fillText(activeProduct?.basePriceFormatted || "Shop Now", 72, footerY + 72);
+      ctx.fillText((activeProduct?.name || vendor.businessName).slice(0, 24), 64, height - 290);
 
-      ctx.fillStyle = mutedColor;
-      ctx.font = "600 26px monospace";
-      ctx.fillText(storeUrl, 72, footerY + 130);
+      // Price (+ optional compare price)
+      ctx.fillStyle = accentColor;
+      ctx.font = "900 72px system-ui, -apple-system, sans-serif";
+      ctx.fillText(activeProduct?.basePriceFormatted || "Shop Now", 64, height - 200);
+
+      // Storefront URL + WhatsApp
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.font = "700 28px monospace";
+      ctx.fillText(storeUrl, 64, height - 130);
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`WhatsApp: ${vendor.whatsappPhone}`, 64, height - 86);
 
       if (qrImg) {
-        const qrSize = 180;
-        const qrX = width - qrSize - 72;
-        const qrY = footerY - 30;
         ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(qrX - 10, qrY - 10, qrSize + 20, qrSize + 20);
+        drawRoundedRect(qrX - 14, qrY - 14, qrSize + 28, qrSize + 28, 24);
+        ctx.fill();
         ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
       }
     }
@@ -475,85 +572,104 @@ export function SocialFlyerQrModal({
                   </div>
                 </div>
               ) : (
-                <div className="p-5 space-y-4">
-                  {/* Top Brand Strip */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-xl bg-emerald-500 text-white font-black text-xs flex items-center justify-center">
-                        {vendor.businessName.charAt(0)}
+                <div
+                  className={`relative w-full overflow-hidden bg-slate-950 text-white ${
+                    format === "STORY_9_16" ? "aspect-[9/16]" : "aspect-square"
+                  }`}
+                >
+                  {/* Full-bleed edge-to-edge product image */}
+                  {activeProduct?.primaryImageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={resolveImageUrl(activeProduct.primaryImageUrl)}
+                      alt={activeProduct.name}
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="absolute inset-0 bg-gradient-to-br from-[#0d5c3a] via-[#0b4b2f] to-[#063520] flex items-center justify-center text-6xl">
+                      🛍️
+                    </div>
+                  )}
+
+                  {/* Top & bottom editorial gradient scrims so overlaid text pops cleanly */}
+                  <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/80 via-black/40 to-transparent pointer-events-none" />
+                  <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/95 via-black/70 to-transparent pointer-events-none" />
+
+                  {/* Overlaid Top Brand Strip + Promo Pill */}
+                  <div className="relative z-10 flex items-center justify-between gap-2 p-4">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 shadow-sm ${
+                          themeStyle === "GOLD"
+                            ? "bg-amber-400 text-slate-950"
+                            : "bg-[#00c068] text-slate-950"
+                        }`}
+                      >
+                        {vendor.businessName.charAt(0).toUpperCase()}
                       </div>
-                      <div>
-                        <div className="text-xs font-extrabold leading-tight">
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold leading-tight truncate drop-shadow-sm">
                           {vendor.businessName}
                         </div>
-                        <div className="text-[10px] opacity-75">
+                        <div className="text-[10px] text-white/80">
                           ✓ Verified Store
                         </div>
                       </div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-[#00c068] text-slate-950">
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider shrink-0 shadow-sm ${
+                        themeStyle === "GOLD"
+                          ? "bg-amber-400 text-slate-950"
+                          : "bg-[#00c068] text-slate-950"
+                      }`}
+                    >
                       {customHeadline}
                     </span>
                   </div>
 
-                  {/* Product Photo */}
-                  <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-slate-100 border border-white/15 shadow-md">
-                    {activeProduct?.primaryImageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={resolveImageUrl(activeProduct.primaryImageUrl)}
-                        alt={activeProduct.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-4xl">
-                        🛍️
-                      </div>
-                    )}
-                    <div className="absolute bottom-2.5 left-2.5 right-2.5 bg-white/95 backdrop-blur-md text-gray-900 p-3 rounded-xl shadow-lg flex items-center justify-between">
-                      <div className="min-w-0 pr-2">
-                        <div className="text-[10px] font-mono font-bold text-emerald-700">
-                          Reply &ldquo;{activeProduct?.skuCode || "CATALOG"}&rdquo;
-                        </div>
-                        <div className="text-xs font-extrabold truncate">
+                  {/* Overlaid Bottom Product Details, Price & Scannable QR */}
+                  <div className="absolute inset-x-0 bottom-0 z-10 p-4 space-y-2.5">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-[10px] font-mono font-bold text-emerald-300">
+                      Reply &ldquo;{activeProduct?.skuCode || "CATALOG"}&rdquo; to Order
+                    </div>
+
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-base font-black leading-tight text-white drop-shadow-sm line-clamp-2">
                           {activeProduct?.name || vendor.businessName}
                         </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        {comparePrice &&
-                          activeProduct &&
-                          comparePrice > activeProduct.basePriceNaira && (
-                            <div className="text-[10px] line-through text-gray-400">
-                              ₦{comparePrice.toLocaleString()}
-                            </div>
-                          )}
-                        <div className="text-sm font-black text-[#0d5c3a]">
-                          {activeProduct?.basePriceFormatted || "Shop Now"}
+                        <div className="flex items-baseline gap-2">
+                          <span
+                            className={`text-xl font-black tracking-tight drop-shadow-sm ${
+                              themeStyle === "GOLD" ? "text-amber-400" : "text-[#00e67a]"
+                            }`}
+                          >
+                            {activeProduct?.basePriceFormatted || "Shop Now"}
+                          </span>
+                          {comparePrice &&
+                            activeProduct &&
+                            comparePrice > activeProduct.basePriceNaira && (
+                              <span className="text-[11px] line-through text-white/60">
+                                ₦{comparePrice.toLocaleString()}
+                              </span>
+                            )}
+                        </div>
+                        <div className="text-[11px] font-mono font-bold text-white/90 truncate max-w-[195px]">
+                          {storeUrl}
+                        </div>
+                        <div className="text-[10px] text-white/70">
+                          WhatsApp: {vendor.whatsappPhone}
                         </div>
                       </div>
-                    </div>
-                  </div>
 
-                  {/* Bottom Call to Action + Mini QR */}
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <div className="space-y-0.5">
-                      <div className="text-[10px] font-bold uppercase tracking-wider opacity-75">
-                        Instant Checkout Link
+                      <div className="w-16 h-16 p-1 rounded-xl bg-white shrink-0 shadow-lg">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={realQrSrc}
+                          alt={`Scannable QR code for ${qrTargetUrl}`}
+                          className="w-full h-full object-contain"
+                        />
                       </div>
-                      <div className="text-xs font-mono font-bold truncate max-w-[190px]">
-                        {storeUrl}
-                      </div>
-                      <div className="text-[10px] opacity-80">
-                        WhatsApp: {vendor.whatsappPhone}
-                      </div>
-                    </div>
-                    <div className="w-16 h-16 p-1 rounded-xl bg-white shrink-0 shadow-sm">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={realQrSrc}
-                        alt={`Scannable QR code for ${qrTargetUrl}`}
-                        className="w-full h-full object-contain"
-                      />
                     </div>
                   </div>
                 </div>

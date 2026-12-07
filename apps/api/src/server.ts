@@ -3932,6 +3932,34 @@ export function createCaterlogApiServer(
         });
       }
 
+      // 15i-sim. Dashboard REST API: Simulate Subscription Grace & Expiry States (`POST /api/v1/vendor/subscription/simulate-lifecycle`)
+      if (req.method === "POST" && path === "/api/v1/vendor/subscription/simulate-lifecycle") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          mode?:
+            | "GRACE_3_DAYS"
+            | "GRACE_5_HOURS"
+            | "GRACE_25_MINS"
+            | "GRACE_EXHAUSTED"
+            | "RESTORE_ACTIVE";
+        };
+        const allowed = new Set([
+          "GRACE_3_DAYS",
+          "GRACE_5_HOURS",
+          "GRACE_25_MINS",
+          "GRACE_EXHAUSTED",
+          "RESTORE_ACTIVE",
+        ]);
+        const mode = body.mode && allowed.has(body.mode) ? body.mode : "RESTORE_ACTIVE";
+        const subscription = await engine.simulateSubscriptionLifecycle(mode);
+        await engine.flushPersistence();
+        return sendJson(res, 200, {
+          status: "simulated",
+          mode,
+          subscription,
+          state: engine.serializeState(),
+        });
+      }
+
       // 15g-sf3. Dashboard REST API: Get or Update Storefront & Website Config (`GET/PUT/PATCH /api/v1/vendor/storefront`)
       if (req.method === "GET" && path === "/api/v1/vendor/storefront") {
         const tierOverride = url.searchParams.get("tier") ?? undefined;
