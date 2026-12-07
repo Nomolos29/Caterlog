@@ -296,18 +296,30 @@ export function StorefrontRenderer({
   };
 
   const handleQuickAddProduct = (product: StorefrontProduct) => {
+    if (product.variants && product.variants.length > 1) {
+      setQuickViewProduct(product);
+      return;
+    }
+    const firstInStock =
+      product.variants?.find((v) => (v.availableStock ?? v.stock) > 0) ?? product.variants?.[0];
     handleAddItemToCart({
       product,
-      variant: product.variants?.[0],
+      variant: firstInStock,
       quantity: 1,
     });
     setCartOpen(true);
   };
 
   const handleBuyNowProduct = (product: StorefrontProduct) => {
+    if (product.variants && product.variants.length > 1) {
+      setQuickViewProduct(product);
+      return;
+    }
+    const firstInStock =
+      product.variants?.find((v) => (v.availableStock ?? v.stock) > 0) ?? product.variants?.[0];
     handleAddItemToCart({
       product,
-      variant: product.variants?.[0],
+      variant: firstInStock,
       quantity: 1,
     });
     setCartOpen(false);

@@ -385,25 +385,6 @@ export const api = {
     });
   },
 
-  simulateSubscriptionLifecycle(
-    mode:
-      | "GRACE_3_DAYS"
-      | "GRACE_5_HOURS"
-      | "GRACE_25_MINS"
-      | "GRACE_EXHAUSTED"
-      | "RESTORE_ACTIVE"
-  ): Promise<{
-    status: string;
-    mode: string;
-    subscription: import("./types").SubscriptionInfo;
-    state: VendorState;
-  }> {
-    return request("/api/v1/vendor/subscription/simulate-lifecycle", {
-      method: "POST",
-      body: JSON.stringify({ mode }),
-    });
-  },
-
   deleteProduct(skuCode: string): Promise<VendorState> {
     return request<VendorState>(
       `/api/v1/vendor/products/${encodeURIComponent(skuCode)}`,

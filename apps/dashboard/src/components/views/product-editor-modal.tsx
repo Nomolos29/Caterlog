@@ -324,6 +324,105 @@ export function ProductEditorModal({
   const [newVariantPrice, setNewVariantPrice] = useState(sellingPrice);
   const [newVariantStock, setNewVariantStock] = useState(10);
 
+  // Structured Color & Size Matrix Builder
+  const [matrixColors, setMatrixColors] = useState<string[]>([]);
+  const [matrixSizes, setMatrixSizes] = useState<string[]>([]);
+  const [customColorInput, setCustomColorInput] = useState("");
+  const [customSizeInput, setCustomSizeInput] = useState("");
+  const [matrixDefaultStock, setMatrixDefaultStock] = useState(10);
+
+  const PRESET_COLORS: Array<{ label: string; hex: string }> = [
+    { label: "Black", hex: "#18181B" },
+    { label: "White", hex: "#F9FAFB" },
+    { label: "Navy", hex: "#1E3A8A" },
+    { label: "Red", hex: "#DC2626" },
+    { label: "Gold", hex: "#D4AF37" },
+    { label: "Emerald", hex: "#059669" },
+    { label: "Brown", hex: "#7C523E" },
+    { label: "Beige", hex: "#E5D8C5" },
+    { label: "Pink", hex: "#EC4899" },
+    { label: "Grey", hex: "#6B7280" },
+    { label: "Burgundy", hex: "#5B2333" },
+    { label: "Blue", hex: "#2563EB" },
+  ];
+  const PRESET_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "38", "39", "40", "41", "42", "43", "44", "45"];
+
+  const toggleMatrixColor = (label: string) => {
+    setMatrixColors((prev) =>
+      prev.includes(label) ? prev.filter((c) => c !== label) : [...prev, label]
+    );
+  };
+
+  const toggleMatrixSize = (label: string) => {
+    setMatrixSizes((prev) =>
+      prev.includes(label) ? prev.filter((s) => s !== label) : [...prev, label]
+    );
+  };
+
+  const handleGenerateMatrix = () => {
+    const colorsToUse = [
+      ...matrixColors,
+      ...customColorInput
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ];
+    const sizesToUse = [
+      ...matrixSizes,
+      ...customSizeInput
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean),
+    ];
+    const uniqueColors = Array.from(new Set(colorsToUse));
+    const uniqueSizes = Array.from(new Set(sizesToUse));
+    if (uniqueColors.length === 0 && uniqueSizes.length === 0) return;
+
+    const combos: string[] = [];
+    if (uniqueColors.length > 0 && uniqueSizes.length > 0) {
+      for (const c of uniqueColors) {
+        for (const s of uniqueSizes) {
+          combos.push(`${c} / ${s}`);
+        }
+      }
+    } else if (uniqueColors.length > 0) {
+      combos.push(...uniqueColors);
+    } else {
+      combos.push(...uniqueSizes);
+    }
+
+    const existingNames = new Set(variants.map((v) => v.name.trim().toLowerCase()));
+    const usedSkus = new Set(variants.map((v) => v.sku.toUpperCase()));
+    const additions: ProductVariant[] = [];
+    combos.forEach((comboName, idx) => {
+      if (existingNames.has(comboName.toLowerCase())) return;
+      existingNames.add(comboName.toLowerCase());
+      additions.push({
+        id: `v-${Date.now()}-${idx}`,
+        name: comboName,
+        sku: buildStructuredVariantSku(sku, comboName, variants.length + additions.length, usedSkus),
+        priceNaira: Number(sellingPrice) || 0,
+        stock: Math.max(0, Number(matrixDefaultStock) || 0),
+      });
+    });
+
+    if (additions.length > 0) {
+      setVariants((prev) => [...prev, ...additions]);
+    }
+    setCustomColorInput("");
+    setCustomSizeInput("");
+  };
+
+  const handleUpdateVariantField = (
+    id: string,
+    field: "priceNaira" | "stock",
+    value: number
+  ) => {
+    setVariants((prev) =>
+      prev.map((v) => (v.id === id ? { ...v, [field]: Math.max(0, value) } : v))
+    );
+  };
+
   // Hydrate fields whenever modal opens with a product
   useEffect(() => {
     if (product) {
@@ -997,8 +1096,112 @@ export function ProductEditorModal({
           )}
 
           {hasVariants && (
-            <div className="space-y-3">
-              {/* Variants Table */}
+            <div className="space-y-4">
+              {/* Structured Color & Size Variation Matrix Builder */}
+              <div className="bg-emerald-50/40 border border-emerald-200/70 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-extrabold text-gray-900">
+                      🎨 Color &amp; Size Matrix Generator
+                    </div>
+                    <p className="text-[11px] text-gray-500">
+                      Select colors and/or sizes to automatically generate structured combinations with live swatches on your storefront.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Color chips */}
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-gray-600">
+                    Colors ({matrixColors.length} selected)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRESET_COLORS.map((c) => {
+                      const active = matrixColors.includes(c.label);
+                      return (
+                        <button
+                          key={c.label}
+                          type="button"
+                          onClick={() => toggleMatrixColor(c.label)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                            active
+                              ? "border-emerald-600 bg-emerald-600 text-white shadow-2xs"
+                              : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
+                          }`}
+                        >
+                          <span
+                            className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                            style={{ backgroundColor: c.hex }}
+                          />
+                          <span>{c.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    value={customColorInput}
+                    onChange={(e) => setCustomColorInput(e.target.value)}
+                    placeholder="Or type custom colors separated by commas (e.g. Wine, Champagne, Olive)"
+                    className="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-[11px] text-gray-900 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                {/* Size chips */}
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-gray-600">
+                    Sizes ({matrixSizes.length} selected)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRESET_SIZES.map((sz) => {
+                      const active = matrixSizes.includes(sz);
+                      return (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => toggleMatrixSize(sz)}
+                          className={`min-w-[36px] px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                            active
+                              ? "border-emerald-600 bg-emerald-600 text-white"
+                              : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
+                          }`}
+                        >
+                          {sz}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    value={customSizeInput}
+                    onChange={(e) => setCustomSizeInput(e.target.value)}
+                    placeholder="Or type custom sizes/volumes separated by commas (e.g. 250ML, 500ML, 128GB)"
+                    className="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-[11px] text-gray-900 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="font-semibold text-gray-600">Default stock per variant:</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={matrixDefaultStock}
+                      onChange={(e) => setMatrixDefaultStock(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-20 bg-white border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-900"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateMatrix}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-1.5 rounded-lg cursor-pointer shadow-2xs"
+                  >
+                    ✨ Generate Variations
+                  </button>
+                </div>
+              </div>
+
+              {/* Variants Table with inline Price & Stock editing */}
               <div className="border border-gray-200 rounded-2xl overflow-hidden">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-gray-50 text-[10px] font-bold uppercase text-gray-400 border-b border-gray-200">
@@ -1013,20 +1216,35 @@ export function ProductEditorModal({
                   <tbody className="divide-y divide-gray-100">
                     {variants.map((v) => (
                       <tr key={v.id} className="hover:bg-gray-50/60">
-                        <td className="py-3 px-4 font-semibold text-gray-900">{v.name}</td>
-                        <td className="py-3 px-4 font-mono text-gray-500">{v.sku}</td>
-                        <td className="py-3 px-4 font-bold text-gray-900">₦{v.priceNaira.toLocaleString()}</td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`font-semibold ${
-                              v.stock <= lowStockThreshold ? "text-rose-600 font-bold" : "text-gray-900"
-                            }`}
-                          >
-                            {v.stock} units
-                          </span>
+                        <td className="py-2.5 px-4 font-semibold text-gray-900">{v.name}</td>
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-gray-500">{v.sku}</td>
+                        <td className="py-2.5 px-4">
+                          <input
+                            type="number"
+                            min={0}
+                            value={v.priceNaira}
+                            onChange={(e) =>
+                              handleUpdateVariantField(v.id, "priceNaira", Number(e.target.value) || 0)
+                            }
+                            className="w-28 bg-white border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-900 focus:outline-none focus:border-emerald-500"
+                          />
                         </td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-2.5 px-4">
+                          <input
+                            type="number"
+                            min={0}
+                            value={v.stock}
+                            onChange={(e) =>
+                              handleUpdateVariantField(v.id, "stock", Number(e.target.value) || 0)
+                            }
+                            className={`w-20 bg-white border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-bold focus:outline-none focus:border-emerald-500 ${
+                              v.stock <= lowStockThreshold ? "text-rose-600" : "text-gray-900"
+                            }`}
+                          />
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
                           <button
+                            type="button"
                             onClick={() => handleRemoveVariant(v.id)}
                             className="text-gray-400 hover:text-rose-600 font-bold px-1.5 cursor-pointer"
                           >

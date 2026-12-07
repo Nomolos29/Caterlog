@@ -33,98 +33,232 @@ export function resolveStorefrontImageUrl(url?: string): string {
   return url;
 }
 
-const NAMED_COLOR_MAP: Record<string, { label: string; hex: string }> = {
+export const NAMED_COLOR_MAP: Record<string, { label: string; hex: string }> = {
   black: { label: "Black", hex: "#18181B" },
   obsidian: { label: "Obsidian", hex: "#111827" },
   white: { label: "White", hex: "#F9FAFB" },
+  "off-white": { label: "Off-White", hex: "#F5F3EF" },
   ivory: { label: "Ivory", hex: "#FAF8F5" },
   cream: { label: "Cream", hex: "#F3EFEA" },
+  beige: { label: "Beige", hex: "#E5D8C5" },
+  nude: { label: "Nude", hex: "#DEC2AD" },
+  sand: { label: "Sand", hex: "#D6CFC7" },
   bone: { label: "Bone", hex: "#E7E2DA" },
+  khaki: { label: "Khaki", hex: "#C3B091" },
+  taupe: { label: "Taupe", hex: "#8B8589" },
   brown: { label: "Brown", hex: "#7C523E" },
+  chocolate: { label: "Chocolate", hex: "#4E2A1E" },
+  espresso: { label: "Espresso", hex: "#3B241A" },
+  coffee: { label: "Coffee", hex: "#6F4E37" },
+  caramel: { label: "Caramel", hex: "#C68642" },
   tan: { label: "Tan", hex: "#C89D7C" },
   camel: { label: "Camel", hex: "#C19A6B" },
   gold: { label: "Gold", hex: "#D4AF37" },
+  champagne: { label: "Champagne", hex: "#F7E7CE" },
+  bronze: { label: "Bronze", hex: "#CD7F32" },
+  copper: { label: "Copper", hex: "#B87333" },
   red: { label: "Red", hex: "#DC2626" },
+  crimson: { label: "Crimson", hex: "#B91C1C" },
   burgundy: { label: "Burgundy", hex: "#5B2333" },
   wine: { label: "Wine", hex: "#722F37" },
+  maroon: { label: "Maroon", hex: "#800000" },
+  coral: { label: "Coral", hex: "#F97316" },
+  peach: { label: "Peach", hex: "#FDBA74" },
   pink: { label: "Pink", hex: "#EC4899" },
+  blush: { label: "Blush", hex: "#F9A8D4" },
   rose: { label: "Rose", hex: "#E11D48" },
   blue: { label: "Blue", hex: "#2563EB" },
+  "sky blue": { label: "Sky Blue", hex: "#38BDF8" },
+  "navy blue": { label: "Navy Blue", hex: "#1E3A8A" },
   navy: { label: "Navy", hex: "#1E3A8A" },
+  "royal blue": { label: "Royal Blue", hex: "#1D4ED8" },
   indigo: { label: "Indigo", hex: "#4F46E5" },
+  teal: { label: "Teal", hex: "#0D9488" },
+  turquoise: { label: "Turquoise", hex: "#14B8A6" },
+  cyan: { label: "Cyan", hex: "#06B6D4" },
   green: { label: "Green", hex: "#16A34A" },
   emerald: { label: "Emerald", hex: "#059669" },
+  mint: { label: "Mint", hex: "#6EE7B7" },
   olive: { label: "Olive", hex: "#4D6B53" },
   sage: { label: "Sage", hex: "#84A98C" },
   forest: { label: "Forest", hex: "#14532D" },
   grey: { label: "Grey", hex: "#6B7280" },
   gray: { label: "Gray", hex: "#6B7280" },
   charcoal: { label: "Charcoal", hex: "#374151" },
+  slate: { label: "Slate", hex: "#64748B" },
   silver: { label: "Silver", hex: "#9CA3AF" },
   yellow: { label: "Yellow", hex: "#EAB308" },
+  mustard: { label: "Mustard", hex: "#CA8A04" },
   orange: { label: "Orange", hex: "#EA580C" },
+  terracotta: { label: "Terracotta", hex: "#B87D5B" },
   purple: { label: "Purple", hex: "#9333EA" },
+  lilac: { label: "Lilac", hex: "#C084FC" },
+  lavender: { label: "Lavender", hex: "#A78BFA" },
+  violet: { label: "Violet", hex: "#7C3AED" },
 };
 
-const FALLBACK_SWATCH_SETS: Array<Array<{ label: string; hex: string }>> = [
-  [
-    { label: "Obsidian", hex: "#18181B" },
-    { label: "Camel", hex: "#C89D7C" },
-    { label: "Stone", hex: "#9CA3AF" },
-  ],
-  [
-    { label: "Navy", hex: "#1E3A8A" },
-    { label: "Terracotta", hex: "#B87D5B" },
-    { label: "Sand", hex: "#D6CFC7" },
-  ],
-  [
-    { label: "Forest", hex: "#3F5244" },
-    { label: "Burgundy", hex: "#5B2333" },
-    { label: "Ivory", hex: "#EAE5DF" },
-  ],
-];
+// Longer multi-word colors first so "Navy Blue" matches before "Blue"
+const ORDERED_COLOR_KEYS = Object.keys(NAMED_COLOR_MAP).sort((a, b) => b.length - a.length);
+
+export function detectColorInText(text: string): { label: string; hex: string } | null {
+  const lower = text.toLowerCase();
+  for (const key of ORDERED_COLOR_KEYS) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`\\b${escaped}\\b`, "i").test(lower)) {
+      return NAMED_COLOR_MAP[key]!;
+    }
+  }
+  return null;
+}
+
+export function detectSizeInText(text: string): string | null {
+  const match = text.match(
+    /\b(XXS|XS|S|M|L|XL|XXL|2XL|3XL|4XL|EU\s?\d{2}|UK\s?\d{1,2}|US\s?\d{1,2}|SIZE\s?\d{1,2}|\d{2}(?:\.\d)?)\b/i
+  );
+  if (!match || !match[1]) return null;
+  return match[1].replace(/^size\s*/i, "").replace(/\s+/g, " ").toUpperCase();
+}
 
 export function extractProductSwatches(
   product: StorefrontProduct,
-  fallbackIndex = 0
+  _fallbackIndex = 0
 ): Array<{ label: string; hex: string }> {
   const found = new Map<string, { label: string; hex: string }>();
-  const textToScan = [
-    product.name,
-    product.customFields?.color ?? "",
-    product.customFields?.colors ?? "",
-    ...(product.variants?.map((v) => v.name) ?? []),
-  ]
-    .join(" ")
-    .toLowerCase();
 
-  for (const [key, swatch] of Object.entries(NAMED_COLOR_MAP)) {
-    if (new RegExp(`\\b${key}\\b`, "i").test(textToScan)) {
-      found.set(swatch.label, swatch);
+  // 1. Real colors declared on product variants
+  for (const v of product.variants ?? []) {
+    const detected = detectColorInText(v.name);
+    if (detected) {
+      found.set(detected.label.toLowerCase(), detected);
     }
   }
 
-  if (found.size > 0) {
-    return Array.from(found.values()).slice(0, 4);
+  // 2. Real colors explicitly declared in customFields (color / colors / Colour)
+  const rawColorField =
+    product.customFields?.color ??
+    product.customFields?.Color ??
+    product.customFields?.colors ??
+    product.customFields?.Colors ??
+    product.customFields?.colour ??
+    "";
+  if (rawColorField) {
+    for (const part of rawColorField.split(/[,/|]+/)) {
+      const clean = part.trim();
+      if (!clean) continue;
+      const detected = detectColorInText(clean);
+      if (detected) {
+        found.set(detected.label.toLowerCase(), detected);
+      } else {
+        found.set(clean.toLowerCase(), { label: clean, hex: "#64748B" });
+      }
+    }
   }
-  return FALLBACK_SWATCH_SETS[fallbackIndex % FALLBACK_SWATCH_SETS.length]!;
+
+  // Never invent fake fallback colors for products that don't have color variations
+  return Array.from(found.values()).slice(0, 12);
 }
 
 export function extractProductSizes(product: StorefrontProduct): string[] {
   const sizes = new Set<string>();
   for (const v of product.variants ?? []) {
-    const match = v.name.match(/\b(XXS|XS|S|M|L|XL|XXL|2XL|3XL|\d{2}(?:\.\d)?)\b/i);
-    if (match && match[1]) {
-      sizes.add(match[1].toUpperCase());
-    }
+    const sz = detectSizeInText(v.name);
+    if (sz) sizes.add(sz);
   }
-  if (product.customFields?.size) {
-    for (const part of product.customFields.size.split(/[,/]/)) {
+  const rawSizeField =
+    product.customFields?.size ??
+    product.customFields?.Size ??
+    product.customFields?.sizes ??
+    product.customFields?.Sizes ??
+    "";
+  if (rawSizeField) {
+    for (const part of rawSizeField.split(/[,/|]+/)) {
       const clean = part.trim().toUpperCase();
       if (clean) sizes.add(clean);
     }
   }
   return Array.from(sizes);
+}
+
+export interface ParsedVariantMatrix {
+  hasColorAxis: boolean;
+  hasSizeAxis: boolean;
+  colors: Array<{ label: string; hex: string }>;
+  sizes: string[];
+  /** True when variants cleanly map onto color and/or size axes */
+  useStructuredSelectors: boolean;
+  getVariantColor: (v: NonNullable<StorefrontProduct["variants"]>[number]) => string | null;
+  getVariantSize: (v: NonNullable<StorefrontProduct["variants"]>[number]) => string | null;
+}
+
+export function parseVariantMatrix(product: StorefrontProduct): ParsedVariantMatrix {
+  const variants = product.variants ?? [];
+  const colorsMap = new Map<string, { label: string; hex: string }>();
+  const sizesSet = new Set<string>();
+
+  const getVariantColor = (v: NonNullable<StorefrontProduct["variants"]>[number]) => {
+    const parts = v.name.split(/[\/\-–|]+/).map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      const c = detectColorInText(part);
+      if (c) return c.label;
+    }
+    return detectColorInText(v.name)?.label ?? null;
+  };
+
+  const getVariantSize = (v: NonNullable<StorefrontProduct["variants"]>[number]) => {
+    const parts = v.name.split(/[\/\-–|]+/).map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      if (detectColorInText(part)) continue;
+      const sz = detectSizeInText(part);
+      if (sz) return sz;
+    }
+    return detectSizeInText(v.name);
+  };
+
+  let colorHits = 0;
+  let sizeHits = 0;
+  for (const v of variants) {
+    const cLabel = getVariantColor(v);
+    if (cLabel) {
+      colorHits++;
+      const cObj = detectColorInText(cLabel) ?? { label: cLabel, hex: "#64748B" };
+      colorsMap.set(cLabel.toLowerCase(), cObj);
+    }
+    const sz = getVariantSize(v);
+    if (sz) {
+      sizeHits++;
+      sizesSet.add(sz);
+    }
+  }
+
+  // Also include customField colors/sizes if product has no variants
+  if (variants.length === 0) {
+    for (const sw of extractProductSwatches(product)) {
+      colorsMap.set(sw.label.toLowerCase(), sw);
+    }
+    for (const sz of extractProductSizes(product)) {
+      sizesSet.add(sz);
+    }
+  }
+
+  const colors = Array.from(colorsMap.values());
+  const sizes = Array.from(sizesSet);
+  const hasColorAxis = colors.length > 0;
+  const hasSizeAxis = sizes.length > 0;
+  const useStructuredSelectors =
+    variants.length > 0 &&
+    ((hasColorAxis && hasSizeAxis && colorHits === variants.length && sizeHits === variants.length) ||
+      (hasColorAxis && !hasSizeAxis && colorHits === variants.length) ||
+      (!hasColorAxis && hasSizeAxis && sizeHits === variants.length));
+
+  return {
+    hasColorAxis,
+    hasSizeAxis,
+    colors,
+    sizes,
+    useStructuredSelectors,
+    getVariantColor,
+    getVariantSize,
+  };
 }
 
 export function computeSyntheticRating(product: StorefrontProduct, index = 0): {

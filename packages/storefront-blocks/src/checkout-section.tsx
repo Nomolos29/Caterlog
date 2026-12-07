@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type {
   StorefrontDiscount,
   StorefrontOrderReceipt,
@@ -17,6 +17,7 @@ import {
 import {
   computeSyntheticRating,
   extractProductSwatches,
+  parseVariantMatrix,
   resolveStorefrontImageUrl,
   StorefrontButton,
   StorefrontColorSwatches,
@@ -55,12 +56,89 @@ export function StorefrontProductQuickViewModal({
   const headingFont = resolveHeadingFontStyle(theme.fontPairing);
   const cardRadius = resolveRadiusClass(theme.borderRadius, "card");
 
-  const swatches = extractProductSwatches(product);
+  const matrix = useMemo(() => parseVariantMatrix(product), [product]);
+  const swatches = matrix.colors;
+  const firstInStockVariant =
+    product.variants?.find((v) => (v.availableStock ?? v.stock) > 0) ?? product.variants?.[0];
+
   const [selectedVariant, setSelectedVariant] = useState<StorefrontProductVariant | undefined>(
-    product.variants?.[0]
+    firstInStockVariant
   );
-  const [selectedColor, setSelectedColor] = useState<string>(swatches[0]?.label ?? "");
+  const [selectedColor, setSelectedColor] = useState<string>(
+    (firstInStockVariant ? matrix.getVariantColor(firstInStockVariant) : null) ??
+      swatches[0]?.label ??
+      ""
+  );
+  const [selectedSize, setSelectedSize] = useState<string>(
+    (firstInStockVariant ? matrix.getVariantSize(firstInStockVariant) : null) ??
+      matrix.sizes[0] ??
+      ""
+  );
   const [quantity, setQuantity] = useState(1);
+
+  useEffect(() => {
+    const initialVar =
+      product.variants?.find((v) => (v.availableStock ?? v.stock) > 0) ?? product.variants?.[0];
+    setSelectedVariant(initialVar);
+    setSelectedColor(
+      (initialVar ? matrix.getVariantColor(initialVar) : null) ?? matrix.colors[0]?.label ?? ""
+    );
+    setSelectedSize(
+      (initialVar ? matrix.getVariantSize(initialVar) : null) ?? matrix.sizes[0] ?? ""
+    );
+    setQuantity(1);
+    setActiveImageIdx(0);
+  }, [product.id]);
+
+  const handleSelectColor = (colorLabel: string) => {
+    setSelectedColor(colorLabel);
+    if (product.variants && product.variants.length > 0) {
+      const matchingColor = product.variants.filter(
+        (v) => matrix.getVariantColor(v)?.toLowerCase() === colorLabel.toLowerCase()
+      );
+      if (matchingColor.length > 0) {
+        const exact = selectedSize
+          ? matchingColor.find(
+              (v) =>
+                matrix.getVariantSize(v)?.toLowerCase() === selectedSize.toLowerCase() &&
+                (v.availableStock ?? v.stock) > 0
+            )
+          : undefined;
+        const chosen =
+          exact ??
+          matchingColor.find((v) => (v.availableStock ?? v.stock) > 0) ??
+          matchingColor[0]!;
+        setSelectedVariant(chosen);
+        const nextSize = matrix.getVariantSize(chosen);
+        if (nextSize) setSelectedSize(nextSize);
+      }
+    }
+  };
+
+  const handleSelectSize = (sizeLabel: string) => {
+    setSelectedSize(sizeLabel);
+    if (product.variants && product.variants.length > 0) {
+      const matchingSize = product.variants.filter(
+        (v) => matrix.getVariantSize(v)?.toLowerCase() === sizeLabel.toLowerCase()
+      );
+      if (matchingSize.length > 0) {
+        const exact = selectedColor
+          ? matchingSize.find(
+              (v) =>
+                matrix.getVariantColor(v)?.toLowerCase() === selectedColor.toLowerCase() &&
+                (v.availableStock ?? v.stock) > 0
+            )
+          : undefined;
+        const chosen =
+          exact ??
+          matchingSize.find((v) => (v.availableStock ?? v.stock) > 0) ??
+          matchingSize[0]!;
+        setSelectedVariant(chosen);
+        const nextColor = matrix.getVariantColor(chosen);
+        if (nextColor) setSelectedColor(nextColor);
+      }
+    }
+  };
 
   const galleryList = useMemo(() => {
     if (product.customFields?.galleryUrls) {
@@ -199,53 +277,134 @@ export function StorefrontProductQuickViewModal({
                 `Authentic ${product.name} from ${businessName}. Includes instant stock reservation and doorway courier delivery.`}
             </p>
 
-            {product.variants && product.variants.length > 0 && (
-              <div className="mb-4">
-                <label
-                  className="block text-[11px] font-bold uppercase tracking-wider mb-2"
-                  style={{ color: palette.textMuted }}
-                >
-                  Select Option / Size
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {product.variants.map((v) => {
-                    const isSelected = selectedVariant?.id === v.id;
-                    const vAvail = (v.availableStock ?? v.stock) > 0;
-                    return (
-                      <button
-                        key={v.id}
-                        type="button"
-                        disabled={!vAvail}
-                        onClick={() => setSelectedVariant(v)}
-                        className="px-3 py-1.5 text-xs font-semibold border transition-all cursor-pointer disabled:opacity-40"
-                        style={{
-                          borderColor: isSelected ? theme.accentColor : palette.borderSubtle,
-                          backgroundColor: isSelected ? theme.accentColor : "transparent",
-                          color: isSelected ? "#FFFFFF" : palette.textPrimary,
-                        }}
-                      >
-                        {v.name} (₦{v.priceNaira.toLocaleString()})
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            {matrix.useStructuredSelectors ? (
+              <div className="space-y-4 mb-4">
+                {matrix.hasColorAxis && (
+                  <div>
+                    <label
+                      className="block text-[11px] font-bold uppercase tracking-wider mb-2"
+                      style={{ color: palette.textMuted }}
+                    >
+                      Color: <span style={{ color: palette.textPrimary }}>{selectedColor}</span>
+                    </label>
+                    <StorefrontColorSwatches
+                      swatches={swatches}
+                      selectedColor={selectedColor}
+                      onSelectColor={handleSelectColor}
+                      size="md"
+                    />
+                  </div>
+                )}
 
-            <div className="mb-4">
-              <label
-                className="block text-[11px] font-bold uppercase tracking-wider mb-2"
-                style={{ color: palette.textMuted }}
-              >
-                Color: <span style={{ color: palette.textPrimary }}>{selectedColor}</span>
-              </label>
-              <StorefrontColorSwatches
-                swatches={swatches}
-                selectedColor={selectedColor}
-                onSelectColor={setSelectedColor}
-                size="md"
-              />
-            </div>
+                {matrix.hasSizeAxis && (
+                  <div>
+                    <label
+                      className="block text-[11px] font-bold uppercase tracking-wider mb-2"
+                      style={{ color: palette.textMuted }}
+                    >
+                      Size: <span style={{ color: palette.textPrimary }}>{selectedSize}</span>
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {matrix.sizes.map((sz) => {
+                        const matchingVar = matrix.hasColorAxis
+                          ? product.variants?.find(
+                              (v) =>
+                                matrix.getVariantSize(v)?.toLowerCase() === sz.toLowerCase() &&
+                                matrix.getVariantColor(v)?.toLowerCase() ===
+                                  selectedColor.toLowerCase()
+                            )
+                          : product.variants?.find(
+                              (v) => matrix.getVariantSize(v)?.toLowerCase() === sz.toLowerCase()
+                            );
+                        const szAvail = matchingVar
+                          ? (matchingVar.availableStock ?? matchingVar.stock) > 0
+                          : false;
+                        const isSelected = selectedSize.toLowerCase() === sz.toLowerCase();
+                        return (
+                          <button
+                            key={sz}
+                            type="button"
+                            disabled={!szAvail}
+                            onClick={() => handleSelectSize(sz)}
+                            className="min-w-[44px] px-3 py-1.5 text-xs font-bold border rounded-lg transition-all cursor-pointer disabled:opacity-35 disabled:line-through"
+                            style={{
+                              borderColor: isSelected ? theme.accentColor : palette.borderSubtle,
+                              backgroundColor: isSelected ? theme.accentColor : "transparent",
+                              color: isSelected ? "#FFFFFF" : palette.textPrimary,
+                            }}
+                          >
+                            {sz}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {selectedVariant && (
+                  <div className="text-[11px] font-medium" style={{ color: palette.textMuted }}>
+                    Selected: <strong style={{ color: palette.textPrimary }}>{selectedVariant.name}</strong> ·{" "}
+                    <span>{availableStock > 0 ? `${availableStock} in stock` : "Out of stock"}</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                {product.variants && product.variants.length > 0 && (
+                  <div className="mb-4">
+                    <label
+                      className="block text-[11px] font-bold uppercase tracking-wider mb-2"
+                      style={{ color: palette.textMuted }}
+                    >
+                      Select Option
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {product.variants.map((v) => {
+                        const isSelected = selectedVariant?.id === v.id;
+                        const vAvail = (v.availableStock ?? v.stock) > 0;
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            disabled={!vAvail}
+                            onClick={() => {
+                              setSelectedVariant(v);
+                              const c = matrix.getVariantColor(v);
+                              if (c) setSelectedColor(c);
+                            }}
+                            className="px-3 py-1.5 text-xs font-semibold border rounded-lg transition-all cursor-pointer disabled:opacity-40"
+                            style={{
+                              borderColor: isSelected ? theme.accentColor : palette.borderSubtle,
+                              backgroundColor: isSelected ? theme.accentColor : "transparent",
+                              color: isSelected ? "#FFFFFF" : palette.textPrimary,
+                            }}
+                          >
+                            {v.name} (₦{v.priceNaira.toLocaleString()})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {swatches.length > 0 && (
+                  <div className="mb-4">
+                    <label
+                      className="block text-[11px] font-bold uppercase tracking-wider mb-2"
+                      style={{ color: palette.textMuted }}
+                    >
+                      Color: <span style={{ color: palette.textPrimary }}>{selectedColor}</span>
+                    </label>
+                    <StorefrontColorSwatches
+                      swatches={swatches}
+                      selectedColor={selectedColor}
+                      onSelectColor={handleSelectColor}
+                      size="md"
+                    />
+                  </div>
+                )}
+              </>
+            )}
 
             <div className="flex items-center gap-3">
               <span

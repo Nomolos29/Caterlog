@@ -2523,18 +2523,120 @@ export class CaterlogStage1Engine {
       return { step: "PROMPTED_FOR_SHIPPING_ZONE" };
     }
 
-    // 1. Cart Management Commands (View Cart / Clear Cart)
-    const isCartView = /^(?:view\s+cart|cart|my\s+cart|show\s+cart)$/i.test(trimmed);
-    const isCartClear = /^(?:clear\s+cart|empty\s+cart|reset\s+cart)$/i.test(trimmed);
+    // 1. Cart Management, Tracking, Delivery Info & Reset Commands (ALWAYS prioritized so buyer is never trapped!)
+    const isCartView =
+      /\b(?:view\s+(?:my\s+)?(?:cart|bag)|show\s+(?:my\s+)?(?:cart|bag)|what(?:'s|\s+is)\s+in\s+my\s+(?:cart|bag)|my\s+(?:cart|bag))\b/i.test(
+        trimmed
+      ) || /^(?:cart|bag)$/i.test(trimmed);
+    const isCartClear =
+      /\b(?:clear\s+(?:my\s+)?(?:cart|bag)|empty\s+(?:my\s+)?(?:cart|bag)|reset\s+(?:my\s+)?(?:cart|bag)|start\s+over|cancel\s+(?:my\s+)?order)\b/i.test(
+        trimmed
+      ) || /^(?:cancel|reset|never\s*mind)$/i.test(trimmed);
+    const isOrderTrackIntent =
+      /\b(?:track(?:\s+my)?\s+order|where\s+is\s+my\s+order|order\s+status|check\s+(?:my\s+)?order|my\s+orders?)\b/i.test(
+        trimmed
+      ) || /\bCAT-[A-Z0-9]{3,}\b/i.test(trimmed);
+    const isStoreLinkIntent =
+      /\b(?:website|store\s*link|shop\s*link|storefront\s*link|send\s+(?:your\s+)?link)\b/i.test(
+        trimmed
+      );
 
     if (isCartClear) {
       this.clearBuyerCart(params.buyerPhone);
       this.buyerSessions.delete(params.buyerPhone);
-      const clearMsg = "🗑️ Your shopping cart has been cleared.\nReply with a product name or SKU (e.g. *SHOE-01*) to start shopping!";
+      const clearMsg = "🗑️ Your shopping cart and active session have been cleared.\nReply with a product name, SKU, or *catalog* whenever you're ready to shop!";
       await this.dispatchWhatsAppAndRecordChat({
         channel: "BUYER_SHOP_WA",
         toPhone: params.buyerPhone,
         text: clearMsg,
+        quickReplies: [{ label: "🛍️ Browse Catalog", replyText: "catalog" }],
+      });
+      await this.broadcastStateChange();
+      return { step: "UNMATCHED" };
+    }
+
+    if (isOrderTrackIntent) {
+      const explicitCode = trimmed.match(/\b(CAT-[A-Z0-9]{3,})\b/i)?.[1]?.toUpperCase();
+      const buyerOrders = this.orders
+        .filter(
+          (o) =>
+            (explicitCode && o.shortCode.toUpperCase() === explicitCode) ||
+            (!explicitCode && o.customerPhone === params.buyerPhone)
+        )
+        .slice()
+        .reverse();
+      const latestOrder = buyerOrders[0];
+      if (!latestOrder) {
+        await this.dispatchWhatsAppAndRecordChat({
+          channel: "BUYER_SHOP_WA",
+          toPhone: params.buyerPhone,
+          text: explicitCode
+            ? `🔎 I couldn't find an order with code *${explicitCode}*. Please double-check the code or tap below to browse our catalog.`
+            : `🔎 You don't have any recent orders with *${this.vendor.businessName}* yet. Tap below to browse our catalog!`,
+          quickReplies: [
+            { label: "🛍️ Browse Catalog", replyText: "catalog" },
+            { label: "💬 Chat with Vendor", replyText: "talk to vendor" },
+          ],
+          headerText: "Order Tracking",
+        });
+        await this.broadcastStateChange();
+        return { step: "UNMATCHED" };
+      }
+
+      const statusLabels: Record<string, string> = {
+        PENDING_PAYMENT: "⏳ Awaiting Payment",
+        PARTIALLY_PAID: "💳 Partially Paid",
+        PAID: "✅ Paid — Preparing for Dispatch",
+        DISPATCHED: "🛵 Dispatched — Rider En Route",
+        DELIVERED: "🎉 Delivered",
+        EXPIRED: "⌛ Payment Window Expired",
+        CANCELLED: "❌ Cancelled",
+      };
+      const remainingKobo =
+        latestOrder.totalAmountKobo > latestOrder.amountPaidKobo
+          ? latestOrder.totalAmountKobo - latestOrder.amountPaidKobo
+          : 0n;
+      const trackLines = [
+        `📦 *Order Status — ${latestOrder.shortCode}*`,
+        `🛍️ Item: *${latestOrder.productName}${latestOrder.variantName ? ` (${latestOrder.variantName})` : ""}* ×${latestOrder.quantity}`,
+        `📌 Status: *${statusLabels[latestOrder.status] ?? latestOrder.status}*`,
+        `💰 Total: *${formatNaira(latestOrder.totalAmountKobo)}*${
+          remainingKobo > 0n && (latestOrder.status === "PENDING_PAYMENT" || latestOrder.status === "PARTIALLY_PAID")
+            ? ` (Balance Due: *${formatNaira(remainingKobo)}*)`
+            : ""
+        }`,
+        `📍 Zone: *${latestOrder.shippingZoneName}*`,
+        ...(latestOrder.deliveryAddress ? [`🏠 Address: ${latestOrder.deliveryAddress}`] : []),
+        ...(latestOrder.status === "PENDING_PAYMENT" || latestOrder.status === "PARTIALLY_PAID"
+          ? [``, `🏦 *Pay to:* ${latestOrder.bankName} — \`${latestOrder.accountNumber}\``]
+          : []),
+      ].join("\n");
+
+      await this.dispatchWhatsAppAndRecordChat({
+        channel: "BUYER_SHOP_WA",
+        toPhone: params.buyerPhone,
+        text: trackLines,
+        quickReplies: [
+          { label: "🛍️ Shop More", replyText: "catalog" },
+          { label: "💬 Chat with Vendor", replyText: "talk to vendor" },
+        ],
+        headerText: "Live Order Status",
+      });
+      await this.broadcastStateChange();
+      return { step: "UNMATCHED" };
+    }
+
+    if (isStoreLinkIntent) {
+      const storeUrl = `https://caterlog.store/${this.vendor.slug}`;
+      await this.dispatchWhatsAppAndRecordChat({
+        channel: "BUYER_SHOP_WA",
+        toPhone: params.buyerPhone,
+        text: `🌐 *Shop ${this.vendor.businessName} Online:*\n${storeUrl}\n\nYou can also order directly right here on WhatsApp — reply *catalog* to browse items!`,
+        quickReplies: [
+          { label: "🛍️ Browse Catalog", replyText: "catalog" },
+          { label: "🛒 View Cart", replyText: "cart" },
+        ],
+        headerText: "Storefront Link",
       });
       await this.broadcastStateChange();
       return { step: "UNMATCHED" };
@@ -2606,6 +2708,18 @@ export class CaterlogStage1Engine {
     const { product: explicitlyMentionedProduct, variant: explicitlyMentionedVariant } =
       this.findProductAndVariantInBuyerMessage(params.text, params.quotedStatusImagePhash);
 
+    // Natural Direct Checkout / Payment Intent (recognized BEFORE session traps!)
+    const isDirectCheckout =
+      /\b(?:i\s+(?:want|would\s+like|'d\s+like|am\s+ready|'m\s+ready)\s+to\s+(?:check\s*out|pay|order|complete)|(?:want|ready)\s+to\s+(?:check\s*out|pay)|proceed\s+to\s+(?:check\s*out|payment|pay)|complete\s+(?:my\s+)?order|finish\s+(?:my\s+)?order|make\s+payment|pay\s+now|check\s*out|send\s+(?:me\s+)?(?:the\s+)?account(?:\s+(?:details|number))?|how\s+do\s+i\s+pay|let\s+me\s+pay|can\s+i\s+pay|that'?s\s+all|i'?m\s+done(?:\s+shopping)?|order\s+now|buy\s+now)\b/i.test(
+        trimmed
+      ) || /^(?:pay|transfer)$/i.test(trimmed);
+
+    const isDeliveryInfoIntent =
+      !explicitlyMentionedProduct &&
+      /\b(?:delivery\s+(?:fee|cost|price|charge|zones?|areas?)|shipping\s+(?:fee|cost|price|rates?)|how\s+much\s+is\s+(?:delivery|shipping)|do\s+you\s+deliver|where\s+are\s+you\s+located|your\s+location|store\s+address)\b/i.test(
+        trimmed
+      );
+
     // Check if the buyer's message selects a shipping zone
     const allowZoneNumeric = Boolean(
       existingSession && existingSession.state === "AWAITING_SHIPPING_ZONE" && !explicitlyMentionedProduct
@@ -2621,8 +2735,161 @@ export class CaterlogStage1Engine {
       .filter((d) => this.isDiscountUsable(d))
       .find((d) => params.text.toUpperCase().includes(d.code));
 
+    if (isDeliveryInfoIntent) {
+      const zoneLines =
+        activeZones.length > 0
+          ? activeZones.map((z) => `• *${z.code}. ${z.name}* — *${formatNaira(z.feeKobo)}*`).join("\n")
+          : "• Contact vendor for delivery rates.";
+      await this.dispatchWhatsAppAndRecordChat({
+        channel: "BUYER_SHOP_WA",
+        toPhone: params.buyerPhone,
+        text: [
+          `🚚 *Delivery Zones & Location — ${this.vendor.businessName}*`,
+          `📍 Based in: *${this.vendor.baseCity || "Lagos"}, ${this.vendor.baseState || "Nigeria"}*`,
+          ``,
+          zoneLines,
+          ``,
+          currentCart.length > 0
+            ? `_Reply with your delivery zone above to checkout your cart!_`
+            : `_Reply *catalog* to browse items and order!_`,
+        ].join("\n"),
+        quickReplies: [
+          ...(currentCart.length > 0
+            ? [{ label: "⚡ Checkout Now", replyText: "I want to checkout" }]
+            : [{ label: "🛍️ Browse Catalog", replyText: "catalog" }]),
+          { label: "💬 Chat with Vendor", replyText: "talk to vendor" },
+        ],
+        headerText: "Delivery & Location",
+      });
+      await this.broadcastStateChange();
+      return { step: "UNMATCHED" };
+    }
+
+    // Direct Checkout / Payment Handler (runs before AWAITING_QUANTITY/VARIANT so buyer can checkout anytime!)
+    if (isDirectCheckout && !explicitlyMentionedProduct) {
+      let cartToCheckout = this.getBuyerCart(params.buyerPhone);
+      if (cartToCheckout.length === 0 && existingSession?.activeProductId) {
+        const prod = this.products.find((p) => p.id === existingSession.activeProductId);
+        if (prod) {
+          const vr = prod.variants?.find((v) => v.id === existingSession.activeVariantId);
+          cartToCheckout = [
+            {
+              productId: prod.id,
+              productSku: prod.skuCode,
+              productName: prod.name,
+              variantId: vr?.id,
+              variantSku: vr?.skuCode,
+              variantName: vr?.name,
+              quantity: existingSession.quantity ?? 1,
+              unitPriceKobo: vr?.priceKobo ?? prod.basePriceKobo,
+            },
+          ];
+        }
+      }
+
+      if (cartToCheckout.length > 0) {
+        // If buyer specified a zone OR vendor only has 1 zone -> finalize immediately!
+        const effectiveZone =
+          matchedZone ?? (activeZones.length === 1 ? activeZones[0] : undefined);
+
+        if (effectiveZone) {
+          this.buyerSessions.delete(params.buyerPhone);
+          const discountCode = mentionedDiscount?.code ?? existingSession?.discountCode;
+          const order = await this.finalizeOrderAndSendVirtualAccount({
+            buyerPhone: params.buyerPhone,
+            buyerName: params.buyerName,
+            cartItems: cartToCheckout,
+            shippingZone: effectiveZone,
+            discountCode,
+          });
+          this.clearBuyerCart(params.buyerPhone);
+          return {
+            step: order ? "INVOICE_CREATED" : "OUT_OF_STOCK",
+            createdOrder: order,
+          };
+        }
+
+        if (activeZones.length > 1) {
+          // Prompt buyer to pick their exact delivery zone to complete checkout
+          this.buyerSessions.set(params.buyerPhone, {
+            buyerPhone: params.buyerPhone,
+            buyerName: params.buyerName,
+            activeProductId: cartToCheckout[0]!.productId,
+            activeVariantId: cartToCheckout[0]!.variantId,
+            quantity: cartToCheckout[0]!.quantity,
+            discountCode: mentionedDiscount?.code ?? existingSession?.discountCode,
+            state: "AWAITING_SHIPPING_ZONE",
+            updatedAt: new Date(),
+          });
+
+          const cartTotalKobo = cartToCheckout.reduce(
+            (sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity),
+            0n
+          );
+          const summaryLines = cartToCheckout
+            .map((it, idx) => {
+              const lineTotal = it.unitPriceKobo * BigInt(it.quantity);
+              const vDisplay = it.variantName ? ` (${it.variantName})` : "";
+              return `*${idx + 1}.* ${it.productName}${vDisplay} ×${it.quantity} — *${formatNaira(lineTotal)}*`;
+            })
+            .join("\n");
+          const zoneOptions = activeZones
+            .map((z) => `*${z.code}.* ${z.name} — *${formatNaira(z.feeKobo)}*`)
+            .join("\n");
+
+          await this.dispatchWhatsAppAndRecordChat({
+            channel: "BUYER_SHOP_WA",
+            toPhone: params.buyerPhone,
+            text: [
+              `⚡ *Ready to Checkout!*`,
+              ``,
+              summaryLines,
+              `💰 *Items Subtotal:* *${formatNaira(cartTotalKobo)}*`,
+              ``,
+              `📍 *Select your delivery zone to generate your payment details:*`,
+              zoneOptions,
+            ].join("\n"),
+            quickReplies: [
+              ...activeZones.slice(0, 3).map((z) => ({
+                label: `🚚 ${z.code}. ${z.name} (${formatNaira(z.feeKobo)})`,
+                replyText: z.name,
+              })),
+            ],
+            headerText: "Choose Delivery Zone",
+          });
+          await this.broadcastStateChange();
+          return { step: "PROMPTED_FOR_SHIPPING_ZONE" };
+        }
+
+        await this.dispatchWhatsAppAndRecordChat({
+          channel: "BUYER_SHOP_WA",
+          toPhone: params.buyerPhone,
+          text: "⚠️ Please set up at least one delivery zone in Settings before checking out.",
+        });
+        await this.broadcastStateChange();
+        return { step: "UNMATCHED" };
+      } else {
+        await this.dispatchWhatsAppAndRecordChat({
+          channel: "BUYER_SHOP_WA",
+          toPhone: params.buyerPhone,
+          text: "🛒 Your shopping cart is empty!\nReply with an item name, SKU, or tap *Browse Catalog* below to pick what you'd like to order.",
+          quickReplies: [{ label: "🛍️ Browse Catalog", replyText: "catalog" }],
+          headerText: "Empty Cart",
+        });
+        await this.broadcastStateChange();
+        return { step: "UNMATCHED" };
+      }
+    }
+
     // CASE A0: Buyer is in `AWAITING_DELIVERY_ADDRESS` and sending their delivery address!
-    if (existingSession && existingSession.state === "AWAITING_DELIVERY_ADDRESS" && !explicitlyMentionedProduct) {
+    const isLikelyNonAddressCommand =
+      /^(?:hi|hello|hey|catalog|menu|shop|help|cart|checkout|track|cancel)$/i.test(trimmed);
+    if (
+      existingSession &&
+      existingSession.state === "AWAITING_DELIVERY_ADDRESS" &&
+      !explicitlyMentionedProduct &&
+      !isLikelyNonAddressCommand
+    ) {
       const order =
         (existingSession.activeOrderId ? this.orders.find((o) => o.id === existingSession.activeOrderId) : undefined) ||
         this.orders.slice().reverse().find((o) => o.customerPhone === params.buyerPhone && o.status === "PAID");
@@ -2968,76 +3235,7 @@ export class CaterlogStage1Engine {
       }
     }
 
-    // 3. Direct Checkout / Payment Command (e.g. "checkout", "pay", "pay now", "order now", "make payment")
-    const isDirectCheckout =
-      /^(?:checkout|pay|pay\s+now|make\s+payment|order\s+now|transfer|proceed\s+to\s+(?:checkout|payment)|buy\s+now)$/i.test(
-        trimmed
-      ) ||
-      /^checkout\s+/i.test(trimmed);
-
-    if (isDirectCheckout && !explicitlyMentionedProduct) {
-      let cartToCheckout = this.getBuyerCart(params.buyerPhone);
-      if (cartToCheckout.length === 0 && existingSession?.activeProductId) {
-        const prod = this.products.find((p) => p.id === existingSession.activeProductId);
-        if (prod) {
-          const vr = prod.variants?.find((v) => v.id === existingSession.activeVariantId);
-          cartToCheckout = [
-            {
-              productId: prod.id,
-              productSku: prod.skuCode,
-              productName: prod.name,
-              variantId: vr?.id,
-              variantSku: vr?.skuCode,
-              variantName: vr?.name,
-              quantity: existingSession.quantity ?? 1,
-              unitPriceKobo: vr?.priceKobo ?? prod.basePriceKobo,
-            },
-          ];
-        }
-      }
-
-      if (cartToCheckout.length > 0) {
-        const effectiveZone =
-          matchedZone ??
-          (activeZones.length > 0 ? activeZones[0] : undefined);
-
-        if (!effectiveZone) {
-          const noZoneMsg = "⚠️ Please set up at least one delivery zone in Settings before checking out.";
-          await this.dispatchWhatsAppAndRecordChat({
-            channel: "BUYER_SHOP_WA",
-            toPhone: params.buyerPhone,
-            text: noZoneMsg,
-          });
-          await this.broadcastStateChange();
-          return { step: "UNMATCHED" };
-        }
-
-        this.buyerSessions.delete(params.buyerPhone);
-        const discountCode = mentionedDiscount?.code ?? existingSession?.discountCode;
-        const order = await this.finalizeOrderAndSendVirtualAccount({
-          buyerPhone: params.buyerPhone,
-          buyerName: params.buyerName,
-          cartItems: cartToCheckout,
-          shippingZone: effectiveZone,
-          discountCode,
-        });
-        this.clearBuyerCart(params.buyerPhone);
-        return {
-          step: order ? "INVOICE_CREATED" : "OUT_OF_STOCK",
-          createdOrder: order,
-        };
-      } else {
-        const emptyMsg =
-          "🛒 Your shopping cart is empty!\nReply with an item name or SKU (e.g. *SHOE-01*) to browse items.";
-        await this.dispatchWhatsAppAndRecordChat({
-          channel: "BUYER_SHOP_WA",
-          toPhone: params.buyerPhone,
-          text: emptyMsg,
-        });
-        await this.broadcastStateChange();
-        return { step: "UNMATCHED" };
-      }
-    }
+    // (Direct checkout handled above before session traps)
 
     // Resolve target product & variant
     const product = explicitlyMentionedProduct;
@@ -3805,20 +4003,45 @@ export class CaterlogStage1Engine {
       });
       if (bySku) return { product: activeProduct, variant: bySku };
 
-      // Distinct variant words that do NOT appear in the parent product name
+      // Distinct variant words (including 1-letter sizes S/M/L) scored by exact token matches
       const parentWords = new Set(
-        activeProduct.name.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 2)
+        activeProduct.name
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, " ")
+          .split(/\s+/)
+          .filter((w) => w.length >= 2)
+      );
+      const buyerTokens = new Set(
+        lower
+          .replace(/[^a-z0-9\s]/g, " ")
+          .split(/\s+/)
+          .filter(Boolean)
       );
 
-      const matched = activeProduct.variants.find((v) => {
+      let bestVariant: RuntimeProductVariant | undefined;
+      let bestScore = 0;
+      for (const v of activeProduct.variants) {
         const distinctWords = v.name
           .toLowerCase()
           .replace(/[^a-z0-9\s]/g, " ")
           .split(/\s+/)
-          .filter((w) => w.length >= 2 && !parentWords.has(w));
-        return distinctWords.some((w) => lower.includes(w));
-      });
-      if (matched) return { product: activeProduct, variant: matched };
+          .filter((w) => w.length >= 1 && !parentWords.has(w));
+        let score = 0;
+        for (const w of distinctWords) {
+          if (buyerTokens.has(w)) {
+            score += w.length >= 2 ? 2 : 1;
+          } else if (w.length >= 3 && lower.includes(w)) {
+            score += 1;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestVariant = v;
+        }
+      }
+      if (bestVariant && bestScore > 0) {
+        return { product: activeProduct, variant: bestVariant };
+      }
     }
 
     // 1. Check if text explicitly names a variant SKU across all products
@@ -3866,24 +4089,52 @@ export class CaterlogStage1Engine {
 
     if (!product) return {};
 
-    // 3. If product has variants, check if text ALSO specified a distinct variant
+    // 3. If product has variants, check if text ALSO specified a distinct variant (color + size token scoring)
     let matchedVariant: RuntimeProductVariant | undefined;
     if (product.variants && product.variants.length > 0) {
       const parentWords = new Set(
-        product.name.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 2)
+        product.name
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, " ")
+          .split(/\s+/)
+          .filter((w) => w.length >= 2)
+      );
+      const buyerTokens = new Set(
+        lower
+          .replace(/[^a-z0-9\s]/g, " ")
+          .split(/\s+/)
+          .filter(Boolean)
       );
 
-      matchedVariant = product.variants.find((v) => {
+      let bestScore = 0;
+      for (const v of product.variants) {
         const vSkuClean = v.skuCode.toLowerCase().replace(/[^a-z0-9]/g, "");
-        if (upper.includes(v.skuCode.toUpperCase()) || (vSkuClean.length >= 4 && cleanAlpha.includes(vSkuClean))) return true;
+        if (
+          upper.includes(v.skuCode.toUpperCase()) ||
+          (vSkuClean.length >= 4 && cleanAlpha.includes(vSkuClean))
+        ) {
+          matchedVariant = v;
+          break;
+        }
 
         const distinctWords = v.name
           .toLowerCase()
           .replace(/[^a-z0-9\s]/g, " ")
           .split(/\s+/)
-          .filter((w) => w.length >= 2 && !parentWords.has(w));
-        return distinctWords.length > 0 && distinctWords.some((w) => lower.includes(w));
-      });
+          .filter((w) => w.length >= 1 && !parentWords.has(w));
+        let score = 0;
+        for (const w of distinctWords) {
+          if (buyerTokens.has(w)) {
+            score += w.length >= 2 ? 2 : 1;
+          } else if (w.length >= 3 && lower.includes(w)) {
+            score += 1;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          matchedVariant = v;
+        }
+      }
     }
 
     return { product, variant: matchedVariant };
@@ -4798,65 +5049,6 @@ export class CaterlogStage1Engine {
         );
       }
     }
-  }
-
-  public async simulateSubscriptionLifecycle(
-    mode:
-      | "GRACE_3_DAYS"
-      | "GRACE_5_HOURS"
-      | "GRACE_25_MINS"
-      | "GRACE_EXHAUSTED"
-      | "RESTORE_ACTIVE"
-  ): Promise<RuntimeSubscriptionInfo> {
-    const now = new Date();
-    const DAY_MS = 24 * 60 * 60 * 1000;
-    const HOUR_MS = 60 * 60 * 1000;
-    const MIN_MS = 60 * 1000;
-    const GRACE_MS = 7 * DAY_MS;
-
-    if (!this.vendor.subscription) {
-      await this.setSubscriptionAutoRenew(true);
-    }
-    const sub = this.vendor.subscription!;
-
-    if (mode === "RESTORE_ACTIVE") {
-      sub.status = "ACTIVE";
-      sub.autoRenew = true;
-      sub.cancelAtPeriodEnd = false;
-      sub.currentPeriodStart = now.toISOString();
-      sub.currentPeriodEnd = new Date(now.getTime() + 30 * DAY_MS).toISOString();
-      sub.gracePeriodEndsAt = new Date(now.getTime() + 30 * DAY_MS + GRACE_MS).toISOString();
-      sub.inGracePeriod = false;
-      sub.gracePeriodExhausted = false;
-      sub.graceDaysRemaining = 7;
-      sub.remindersSent = {};
-    } else {
-      sub.autoRenew = false;
-      sub.cancelAtPeriodEnd = true;
-      let periodEndMs = now.getTime() - 4 * DAY_MS;
-      if (mode === "GRACE_3_DAYS") {
-        // 3 days left in 7-day grace => ended 4 days ago
-        periodEndMs = now.getTime() - 4 * DAY_MS;
-      } else if (mode === "GRACE_5_HOURS") {
-        // 5 hours left in 7-day grace => ended (7 days - 5 hours) ago
-        periodEndMs = now.getTime() - (GRACE_MS - 5 * HOUR_MS);
-      } else if (mode === "GRACE_25_MINS") {
-        // 25 mins left in 7-day grace => ended (7 days - 25 mins) ago
-        periodEndMs = now.getTime() - (GRACE_MS - 25 * MIN_MS);
-      } else if (mode === "GRACE_EXHAUSTED") {
-        // Grace period expired 1 day ago => ended 8 days ago
-        periodEndMs = now.getTime() - 8 * DAY_MS;
-      }
-      sub.currentPeriodStart = new Date(periodEndMs - 30 * DAY_MS).toISOString();
-      sub.currentPeriodEnd = new Date(periodEndMs).toISOString();
-      await this.checkSubscriptionRemindersAndGrace(now);
-    }
-
-    await this.persistNow("simulateSubscriptionLifecycle", () =>
-      this.persistence.saveVendor(this.vendor)
-    );
-    await this.broadcastStateChange();
-    return this.vendor.subscription!;
   }
 
   public async setSubscriptionAutoRenew(autoRenew: boolean): Promise<RuntimeSubscriptionInfo> {

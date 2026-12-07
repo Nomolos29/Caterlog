@@ -53,17 +53,9 @@ export function BillingSubscriptionView({
   onNavigateToKyc,
   onNavigateToPlans,
 }: BillingSubscriptionViewProps) {
-  const [simulatedSub, setSimulatedSub] = useState<SubscriptionInfo | null>(null);
-  const [simulatingMode, setSimulatingMode] = useState<string | null>(null);
-  const [showLifecycleTester, setShowLifecycleTester] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  useEffect(() => {
-    setSimulatedSub(null);
-  }, [subscription?.currentPeriodEnd, subscription?.status, subscription?.gracePeriodExhausted, subscription?.inGracePeriod]);
-
-  const currentSub: SubscriptionInfo = simulatedSub ||
-    subscription ||
+  const currentSub: SubscriptionInfo = subscription ||
     vendor.subscription || {
       planId: "GROWTH",
       planName: "Growth Vendor (Market Boost)",
@@ -143,38 +135,6 @@ export function BillingSubscriptionView({
     }
     const mins = Math.max(1, Math.ceil(diffMs / MIN_MS));
     return `${mins} ${mins === 1 ? "min" : "mins"} left`;
-  };
-
-  const handleSimulateLifecycle = async (
-    mode:
-      | "GRACE_3_DAYS"
-      | "GRACE_5_HOURS"
-      | "GRACE_25_MINS"
-      | "GRACE_EXHAUSTED"
-      | "RESTORE_ACTIVE"
-  ) => {
-    setSimulatingMode(mode);
-    try {
-      const res = await api.simulateSubscriptionLifecycle(mode);
-      setSimulatedSub(res.subscription);
-      setNowMs(Date.now());
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("caterlog:vendor-state", { detail: res.state }));
-      }
-      const labels: Record<typeof mode, string> = {
-        GRACE_3_DAYS: "Simulated 3 days remaining in 1-week grace period.",
-        GRACE_5_HOURS: "Simulated 5 hours remaining (< 1 day switches to hours countdown).",
-        GRACE_25_MINS: "Simulated 25 mins remaining (< 1 hour switches to mins countdown).",
-        GRACE_EXHAUSTED:
-          "Simulated grace period exhausted. Open Storefront Studio, Market Boost, Bookings, Team, or Analytics to verify the premium lock screen.",
-        RESTORE_ACTIVE: "Subscription restored to Active (30 days, Auto-Renew ON).",
-      };
-      notify.success(labels[mode], "Subscription Lifecycle Test");
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not simulate subscription state.");
-    } finally {
-      setSimulatingMode(null);
-    }
   };
 
   const handleToggleAutoRenew = async () => {
@@ -603,55 +563,6 @@ export function BillingSubscriptionView({
               </button>
             )}
           </div>
-        </div>
-
-        {/* Collapsible QA / Test Controls for Grace Countdown & Premium Deactivation */}
-        <div className="pt-3 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={() => setShowLifecycleTester((v) => !v)}
-            className="text-[11px] font-bold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <span>🧪 Test Grace Countdown &amp; Premium Expiry</span>
-            <span>{showLifecycleTester ? "▴" : "▾"}</span>
-          </button>
-
-          {showLifecycleTester && (
-            <div className="mt-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                Preview how the 1-week grace countdown switches from <strong>days</strong> →{" "}
-                <strong>hours</strong> → <strong>mins</strong>, and test the premium-feature lock
-                screen once grace expires.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {(
-                  [
-                    { mode: "GRACE_3_DAYS", label: "3 Days Grace", tone: "amber" },
-                    { mode: "GRACE_5_HOURS", label: "5 Hours Grace", tone: "amber" },
-                    { mode: "GRACE_25_MINS", label: "25 Mins Grace", tone: "amber" },
-                    { mode: "GRACE_EXHAUSTED", label: "Exhaust Grace (Lock Premium)", tone: "rose" },
-                    { mode: "RESTORE_ACTIVE", label: "Restore Active", tone: "emerald" },
-                  ] as const
-                ).map((btn) => (
-                  <button
-                    key={btn.mode}
-                    type="button"
-                    disabled={simulatingMode !== null}
-                    onClick={() => void handleSimulateLifecycle(btn.mode)}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-60 ${
-                      btn.tone === "rose"
-                        ? "bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-200"
-                        : btn.tone === "emerald"
-                          ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200"
-                          : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200"
-                    }`}
-                  >
-                    {simulatingMode === btn.mode ? "Applying..." : btn.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 

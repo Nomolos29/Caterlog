@@ -39,9 +39,9 @@ export function SocialFlyerQrModal({
   products,
   initialProduct = null,
 }: SocialFlyerQrModalProps) {
-  const [format, setFormat] = useState<"STORY_9_16" | "SQUARE_1_1" | "QR_TABLE_TENT">(
-    "STORY_9_16"
-  );
+  const [format, setFormat] = useState<
+    "STORY_9_16" | "SQUARE_1_1" | "STORE_LINK_CARD" | "QR_TABLE_TENT"
+  >("STORY_9_16");
   const [selectedSku, setSelectedSku] = useState<string>(
     initialProduct?.skuCode || products[0]?.skuCode || ""
   );
@@ -60,15 +60,33 @@ export function SocialFlyerQrModal({
   const storeUrl = `${getStorefrontHostDisplay()}/${vendor.slug}`;
   const fullStoreUrl = buildStorefrontUrl(vendor.slug);
   const qrTargetUrl =
-    format !== "QR_TABLE_TENT" && activeProduct
+    format !== "QR_TABLE_TENT" && format !== "STORE_LINK_CARD" && activeProduct
       ? buildStorefrontUrl(vendor.slug, `sku=${encodeURIComponent(activeProduct.skuCode)}`)
       : fullStoreUrl;
   const realQrSrc = buildRealQrImageUrl(qrTargetUrl, 320);
 
+  const topFourProducts = products.slice(0, 4);
+  const storeAccent =
+    themeStyle === "GOLD"
+      ? "#B45309"
+      : themeStyle === "DAYLIGHT"
+        ? "#0F172A"
+        : vendor.storefrontConfig?.theme?.accentColor || "#556B45";
+  const storeHeroHeadline =
+    vendor.storefrontConfig?.copy?.heroTitle || "Elevate Your Everyday";
+  const storeHeroSub =
+    vendor.storefrontConfig?.copy?.heroDescription ||
+    `Timeless quality & curated essentials from ${vendor.businessName}.`;
+  const storeHeroImg =
+    vendor.storefrontConfig?.copy?.heroImageUrl ||
+    topFourProducts[0]?.primaryImageUrl ||
+    "";
+
   const renderFlyerPngBlob = async (): Promise<Blob | null> => {
     const isStory = format === "STORY_9_16";
+    const isStoreCard = format === "STORE_LINK_CARD";
     const width = 1080;
-    const height = isStory ? 1920 : 1080;
+    const height = isStoreCard ? 1520 : isStory ? 1920 : 1080;
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -100,7 +118,194 @@ export function SocialFlyerQrModal({
 
     const qrImg = await loadImageCrossOrigin(realQrSrc);
 
-    if (format === "QR_TABLE_TENT") {
+    if (format === "STORE_LINK_CARD") {
+      // Exact shared storelink.jpg studio showcase layout
+      const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+      bgGrad.addColorStop(0, "#FFFFFF");
+      bgGrad.addColorStop(0.55, "#F8FAFC");
+      bgGrad.addColorStop(1, "#F1F5F9");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle corner dot grids
+      ctx.fillStyle = "rgba(15, 23, 42, 0.08)";
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 6; c++) {
+          ctx.beginPath();
+          ctx.arc(48 + c * 22, 48 + r * 22, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(width - 170 + c * 22, height - 340 + r * 22, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Centered store mark
+      ctx.fillStyle = storeAccent;
+      drawRoundedRect(width / 2 - 34, 54, 68, 68, 18);
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "900 34px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(vendor.businessName.charAt(0).toUpperCase(), width / 2, 100);
+
+      // Bold centered display title + accent underline + subtitle
+      ctx.fillStyle = "#111827";
+      ctx.font = "900 62px system-ui, -apple-system, sans-serif";
+      ctx.fillText(vendor.businessName.toUpperCase().slice(0, 22), width / 2, 198);
+      ctx.fillStyle = storeAccent;
+      drawRoundedRect(width / 2 - 44, 222, 88, 6, 3);
+      ctx.fill();
+      ctx.fillStyle = "#475569";
+      ctx.font = "600 26px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`Official Online Storefront • ${storeUrl}`, width / 2, 272);
+
+      // Elevated browser/tablet showcase card
+      const fx = 68;
+      const fy = 316;
+      const fw = width - 136;
+      const fh = 1010;
+      ctx.save();
+      ctx.shadowColor = "rgba(15, 23, 42, 0.16)";
+      ctx.shadowBlur = 48;
+      ctx.shadowOffsetY = 24;
+      ctx.fillStyle = "#FFFFFF";
+      drawRoundedRect(fx, fy, fw, fh, 28);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = "#E2E8F0";
+      ctx.lineWidth = 2;
+      drawRoundedRect(fx, fy, fw, fh, 28);
+      ctx.stroke();
+
+      // Announcement strip
+      ctx.save();
+      drawRoundedRect(fx, fy, fw, fh, 28);
+      ctx.clip();
+
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(fx, fy, fw, 42);
+      ctx.fillStyle = "#F8FAFC";
+      ctx.font = "700 16px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        `VERIFIED ONLINE STORE · ${(vendor.baseCity || "LAGOS").toUpperCase()} · INSTANT CHECKOUT`,
+        width / 2,
+        fy + 27
+      );
+
+      // Navbar
+      ctx.fillStyle = "#111827";
+      ctx.font = "900 22px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(vendor.businessName.toUpperCase().slice(0, 18), fx + 34, fy + 86);
+      ctx.fillStyle = "#64748B";
+      ctx.font = "700 15px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SHOP     COLLECTIONS     BEST SELLERS     CONTACT", width / 2 + 20, fy + 85);
+
+      // Split Hero section
+      const hy = fy + 112;
+      const hh = 360;
+      ctx.fillStyle = "#F3F4F3";
+      ctx.fillRect(fx + 28, hy, fw - 56, hh);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#64748B";
+      ctx.font = "800 16px system-ui, -apple-system, sans-serif";
+      ctx.fillText("NEW COLLECTION", fx + 62, hy + 68);
+
+      ctx.fillStyle = "#111827";
+      ctx.font = "900 44px system-ui, -apple-system, sans-serif";
+      const hWords = storeHeroHeadline.split(/\s+/);
+      const hLine1 = hWords.slice(0, Math.ceil(hWords.length / 2)).join(" ");
+      const hLine2 = hWords.slice(Math.ceil(hWords.length / 2)).join(" ");
+      ctx.fillText(hLine1.slice(0, 20), fx + 62, hy + 126);
+      if (hLine2) {
+        ctx.fillStyle = storeAccent;
+        ctx.fillText(hLine2.slice(0, 20), fx + 62, hy + 178);
+      }
+
+      ctx.fillStyle = "#64748B";
+      ctx.font = "500 19px system-ui, -apple-system, sans-serif";
+      ctx.fillText(storeHeroSub.slice(0, 42), fx + 62, hy + 224);
+
+      ctx.fillStyle = storeAccent;
+      drawRoundedRect(fx + 62, hy + 258, 174, 48, 8);
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "800 16px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SHOP NOW", fx + 62 + 87, hy + 288);
+
+      // Hero photo on right
+      const heroImgEl = await loadImageCrossOrigin(resolveImageUrl(storeHeroImg));
+      if (heroImgEl && heroImgEl.naturalWidth > 0) {
+        ctx.drawImage(heroImgEl, fx + fw / 2 + 12, hy + 18, fw / 2 - 58, hh - 36);
+      }
+
+      // 4-item Trust Strip
+      const ty = hy + hh + 34;
+      const trustLabels = ["FAST DELIVERY", "PREMIUM QUALITY", "VERIFIED STORE", "SECURE CHECKOUT"];
+      trustLabels.forEach((lbl, idx) => {
+        const tx = fx + 36 + idx * ((fw - 72) / 4) + (fw - 72) / 8;
+        ctx.fillStyle = "#111827";
+        ctx.font = "800 14px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(lbl, tx, ty);
+      });
+
+      // BEST SELLERS title + 4 cards
+      ctx.fillStyle = "#111827";
+      ctx.font = "900 22px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("BEST SELLERS", width / 2, ty + 54);
+
+      const gridY = ty + 82;
+      const cardGap = 18;
+      const cardW = (fw - 72 - cardGap * 3) / 4;
+      for (let i = 0; i < Math.min(4, topFourProducts.length); i++) {
+        const prod = topFourProducts[i]!;
+        const cx = fx + 36 + i * (cardW + cardGap);
+        ctx.fillStyle = "#F4F5F6";
+        drawRoundedRect(cx, gridY, cardW, 210, 12);
+        ctx.fill();
+
+        const pImg = await loadImageCrossOrigin(resolveImageUrl(prod.primaryImageUrl));
+        if (pImg && pImg.naturalWidth > 0) {
+          ctx.save();
+          drawRoundedRect(cx, gridY, cardW, 210, 12);
+          ctx.clip();
+          ctx.drawImage(pImg, cx, gridY, cardW, 210);
+          ctx.restore();
+        }
+
+        ctx.fillStyle = "#111827";
+        ctx.font = "800 15px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(prod.name.toUpperCase().slice(0, 16), cx + cardW / 2, gridY + 240);
+        ctx.fillStyle = "#64748B";
+        ctx.font = "700 16px system-ui, -apple-system, sans-serif";
+        ctx.fillText(prod.basePriceFormatted, cx + cardW / 2, gridY + 268);
+
+        ctx.fillStyle = storeAccent;
+        drawRoundedRect(cx + 16, gridY + 284, cardW - 32, 34, 6);
+        ctx.fill();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "800 12px system-ui, -apple-system, sans-serif";
+        ctx.fillText("ADD TO CART", cx + cardW / 2, gridY + 306);
+      }
+
+      ctx.restore();
+
+      // Bottom CTA footer
+      ctx.fillStyle = "#111827";
+      ctx.font = "800 24px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`SHOP LIVE → ${storeUrl}`, width / 2, height - 76);
+      ctx.textAlign = "left";
+    } else if (format === "QR_TABLE_TENT") {
       const grad = ctx.createLinearGradient(0, 0, width, height);
       if (themeStyle === "EMERALD") {
         grad.addColorStop(0, "#0d5c3a");
@@ -399,6 +604,11 @@ export function SocialFlyerQrModal({
                     desc: "Square product showcase card with strike-through discount support",
                   },
                   {
+                    id: "STORE_LINK_CARD" as const,
+                    title: "🔗 Storefront Link Showcase Card",
+                    desc: "Editorial storefront mockup with your Hero, Theme & Top 4 Best Sellers",
+                  },
+                  {
                     id: "QR_TABLE_TENT" as const,
                     title: "🖨️ Printable Storefront QR Table Tent",
                     desc: "Countertop QR standee for walk-in shoppers to scan & order",
@@ -421,7 +631,7 @@ export function SocialFlyerQrModal({
               </div>
             </div>
 
-            {format !== "QR_TABLE_TENT" && (
+            {format !== "QR_TABLE_TENT" && format !== "STORE_LINK_CARD" && (
               <>
                 <div>
                   <label className="block font-bold text-gray-700 mb-1">
@@ -541,7 +751,129 @@ export function SocialFlyerQrModal({
                     : "bg-white text-gray-900 border-slate-200"
               }`}
             >
-              {format === "QR_TABLE_TENT" ? (
+              {format === "STORE_LINK_CARD" ? (
+                <div className="bg-gradient-to-b from-white via-slate-50 to-slate-100 text-slate-900 p-4 space-y-3">
+                  {/* Top Editorial Centered Brand Header (matches shared storelink.jpg) */}
+                  <div className="text-center space-y-1">
+                    <div
+                      className="w-7 h-7 rounded-lg text-white font-black text-xs flex items-center justify-center mx-auto shadow-xs"
+                      style={{ backgroundColor: storeAccent }}
+                    >
+                      {vendor.businessName.charAt(0).toUpperCase()}
+                    </div>
+                    <h3 className="text-base font-black tracking-wide uppercase text-slate-900 leading-tight">
+                      {vendor.businessName}
+                    </h3>
+                    <div
+                      className="w-8 h-0.5 rounded-full mx-auto"
+                      style={{ backgroundColor: storeAccent }}
+                    />
+                    <p className="text-[9px] font-semibold text-slate-500">
+                      Official Online Storefront • {storeUrl}
+                    </p>
+                  </div>
+
+                  {/* Elevated Browser / Tablet Storefront Frame */}
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-[0_18px_40px_-14px_rgba(15,23,42,0.2)] overflow-hidden">
+                    <div className="bg-slate-900 text-white text-[7px] font-bold tracking-widest uppercase text-center py-1 px-2 truncate">
+                      VERIFIED ONLINE STORE · {vendor.baseCity || "LAGOS"} · INSTANT CHECKOUT
+                    </div>
+                    <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-100 text-[7px]">
+                      <span className="font-black tracking-wider uppercase truncate max-w-[90px]">
+                        {vendor.businessName}
+                      </span>
+                      <div className="flex items-center gap-2 text-slate-400 font-bold">
+                        <span className="text-slate-900">SHOP</span>
+                        <span>COLLECTIONS</span>
+                        <span>BEST SELLERS</span>
+                      </div>
+                      <span>🛍️</span>
+                    </div>
+
+                    {/* Split Hero */}
+                    <div className="bg-[#F3F4F3] p-3 grid grid-cols-12 gap-2 items-center">
+                      <div className="col-span-6 space-y-1">
+                        <div className="text-[7px] font-extrabold tracking-widest uppercase text-slate-500">
+                          NEW COLLECTION
+                        </div>
+                        <div className="text-xs font-black leading-tight text-slate-900">
+                          {storeHeroHeadline}
+                        </div>
+                        <p className="text-[8px] text-slate-500 line-clamp-2 leading-snug">
+                          {storeHeroSub}
+                        </p>
+                        <span
+                          className="inline-block text-[7px] font-extrabold uppercase tracking-wider text-white px-2.5 py-1 rounded"
+                          style={{ backgroundColor: storeAccent }}
+                        >
+                          SHOP NOW
+                        </span>
+                      </div>
+                      <div className="col-span-6 aspect-[4/3] rounded-lg overflow-hidden bg-slate-200">
+                        {storeHeroImg ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={resolveImageUrl(storeHeroImg)}
+                            alt={vendor.businessName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-xl">
+                            🛍️
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 4-Item Trust Strip */}
+                    <div className="grid grid-cols-4 gap-1 px-2.5 py-1.5 border-y border-slate-100 text-center text-[6.5px] font-bold text-slate-600">
+                      <div>📦 FAST DELIVERY</div>
+                      <div>★ TOP QUALITY</div>
+                      <div>✓ VERIFIED</div>
+                      <div>🔒 SECURE PAY</div>
+                    </div>
+
+                    {/* Best Sellers 4-Column Grid */}
+                    <div className="p-2.5 space-y-1.5">
+                      <div className="text-center text-[8px] font-black tracking-widest uppercase text-slate-800">
+                        BEST SELLERS
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {topFourProducts.map((p) => (
+                          <div key={p.id} className="flex flex-col items-center text-center gap-1">
+                            <div className="w-full aspect-square rounded-md overflow-hidden bg-slate-100 border border-slate-200/70">
+                              {p.primaryImageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={resolveImageUrl(p.primaryImageUrl)}
+                                  alt={p.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-xs">
+                                  🛍️
+                                </div>
+                              )}
+                            </div>
+                            <div className="text-[7px] font-extrabold uppercase truncate w-full text-slate-900">
+                              {p.name}
+                            </div>
+                            <div className="text-[7px] font-bold text-slate-500">
+                              {p.basePriceFormatted}
+                            </div>
+                            <span
+                              className="w-full text-[6.5px] font-extrabold text-white py-0.5 rounded"
+                              style={{ backgroundColor: storeAccent }}
+                            >
+                              ADD TO CART
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : format === "QR_TABLE_TENT" ? (
                 <div className="p-7 text-center space-y-5">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-400/30">
                     <span>✓ Verified Caterlog Storefront</span>
