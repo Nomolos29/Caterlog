@@ -1299,7 +1299,8 @@ export class TenantEnginePool {
 
   public async getOrLoadBySlug(
     vendorSlug: string,
-    forceRefreshSuppliers = false
+    forceRefreshSuppliers = false,
+    fastWebhookMode = false
   ): Promise<CaterlogStage1Engine | null> {
     const cleanSlug = vendorSlug.trim().toLowerCase();
     if (!cleanSlug) return null;
@@ -1307,9 +1308,11 @@ export class TenantEnginePool {
     const cached = this.pool.get(cleanSlug);
     if (cached) {
       cached.lastAccessMs = Date.now();
-      await cached.engine.expireOverdueOrders().catch(() => {});
-      await refreshMirroredProductsFromSuppliers(cached.engine);
-      if (forceRefreshSuppliers) {
+      if (!fastWebhookMode) {
+        await cached.engine.expireOverdueOrders().catch(() => {});
+        await refreshMirroredProductsFromSuppliers(cached.engine);
+      }
+      if (forceRefreshSuppliers && !fastWebhookMode) {
         const [liveSuppliers, downstreamResellers] = await Promise.all([
           listPublishedNetworkSuppliers(cached.engine.vendor.id),
           listDownstreamResellersForSupplier(
@@ -1344,21 +1347,23 @@ export class TenantEnginePool {
       const store = new PrismaPersistenceStore(cleanSlug);
       await engine.attachPersistence(store, cleanSlug);
 
-      // Always expire overdue pending orders, refresh mirrored stock, and populate suppliers/resellers
+      // Always expire overdue pending orders & refresh mirrored stock; skip global directory scans in fast webhook mode
       await engine.expireOverdueOrders().catch(() => {});
       await refreshMirroredProductsFromSuppliers(engine);
-      const [liveSuppliers, downstreamResellers] = await Promise.all([
-        listPublishedNetworkSuppliers(engine.vendor.id),
-        listDownstreamResellersForSupplier(engine.vendor.id, engine.vendor.slug),
-      ]);
-      engine.suppliers = liveSuppliers;
-      if (downstreamResellers.length > 0) {
-        engine.resellerMirrors = [
-          ...downstreamResellers,
-          ...engine.resellerMirrors.filter(
-            (m) => !downstreamResellers.some((d) => d.id === m.id)
-          ),
-        ];
+      if (!fastWebhookMode) {
+        const [liveSuppliers, downstreamResellers] = await Promise.all([
+          listPublishedNetworkSuppliers(engine.vendor.id),
+          listDownstreamResellersForSupplier(engine.vendor.id, engine.vendor.slug),
+        ]);
+        engine.suppliers = liveSuppliers;
+        if (downstreamResellers.length > 0) {
+          engine.resellerMirrors = [
+            ...downstreamResellers,
+            ...engine.resellerMirrors.filter(
+              (m) => !downstreamResellers.some((d) => d.id === m.id)
+            ),
+          ];
+        }
       }
 
       // Evict oldest tenant if pool is full

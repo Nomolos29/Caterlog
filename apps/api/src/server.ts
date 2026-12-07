@@ -4,6 +4,7 @@ import { URL } from "node:url";
 import { formatNaira, nairaToKobo, parseVendorWhatsAppCommand } from "@caterlog/commerce-core";
 import { isTerritoryDeliverable } from "@caterlog/shared";
 import { CaterlogStage1Engine } from "./runtime-engine.ts";
+import { encodeVoiceNoteDataUrl } from "./voice/voice-note.service.ts";
 import type { StaffPermissionKey, VendorSession } from "./runtime-types.ts";
 import { createEngineFromEnv } from "./bootstrap.ts";
 import { renderDynamicProductOgSvg } from "./og-card.ts";
@@ -1359,8 +1360,17 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                 messages?: Array<{
                   from?: string;
                   from_user_id?: string;
+                  type?: string;
                   text?: { body?: string };
                   image?: { caption?: string; sha256?: string; id?: string; url?: string; link?: string };
+                  audio?: {
+                    id?: string;
+                    mime_type?: string;
+                    voice?: boolean;
+                    sha256?: string;
+                    url?: string;
+                    link?: string;
+                  };
                   interactive?: {
                     type?: string;
                     button_reply?: { id?: string; title?: string };
@@ -1384,13 +1394,14 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
           for (const entry of body.entry ?? []) {
             for (const change of entry.changes ?? []) {
               const val = change.value;
-              if (isDatabaseMode) {
+                if (isDatabaseMode) {
                 const targetSlug = await findVendorSlugByWhatsApp(
                   val?.metadata?.phone_number_id,
                   val?.metadata?.display_phone_number
                 );
                 if (targetSlug) {
-                  const loadedTenant = await tenantPool.getOrLoadBySlug(targetSlug);
+                  // Fast webhook load: skip global supplier/reseller directory queries for instant response
+                  const loadedTenant = await tenantPool.getOrLoadBySlug(targetSlug, false, true);
                   if (loadedTenant) {
                     engine = loadedTenant;
                   }
@@ -1435,6 +1446,40 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
                     ? rawFrom
                     : `+${rawFrom}`
                   : "";
+
+                // Handle inbound WhatsApp Voice Notes / Audio Messages (`msg.audio`) — 100% $0 AI Cost
+                if (msg.audio && (msg.audio.id || msg.audio.url || msg.audio.link)) {
+                  let audioBuffer: Buffer | undefined;
+                  let audioMime = msg.audio.mime_type || "audio/ogg";
+                  try {
+                    if (msg.audio.id) {
+                      const downloaded = await engine.whatsapp.downloadMedia(msg.audio.id);
+                      if (downloaded) {
+                        audioBuffer = downloaded.buffer;
+                        audioMime = downloaded.contentType || audioMime;
+                      }
+                    } else if (msg.audio.url || msg.audio.link) {
+                      const rawUrl = (msg.audio.url || msg.audio.link)!;
+                      const resp = await fetch(rawUrl, { signal: AbortSignal.timeout(15_000) });
+                      if (resp.ok) {
+                        audioBuffer = Buffer.from(await resp.arrayBuffer());
+                        audioMime = resp.headers.get("content-type") || audioMime;
+                      }
+                    }
+                  } catch (err) {
+                    console.warn("[whatsapp:voice] Failed to download audio media:", err);
+                  }
+
+                  const audioUrl = encodeVoiceNoteDataUrl(audioBuffer, audioMime);
+                  await engine.handleInboundSocialVoiceNote({
+                    buyerPhone: fromPhone,
+                    audioUrl,
+                    sourceChannel: "WHATSAPP",
+                  });
+                  await engine.flushPersistence();
+                  continue;
+                }
+
                 // Handle text messages, image captions, and WhatsApp interactive button/list replies
                 const text =
                   msg.text?.body ??
@@ -1538,21 +1583,20 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
               }
             }
           }
+          // Always persist buyerSessions, chat messages, and orders BEFORE returning 200 OK
+          // so serverless containers never drop state mid-conversation.
+          await engine.flushPersistence();
         };
 
-        // Fast-Ack (<3s SLA for Meta Graph API):
-        // Complete synchronously if fast (<2.2s), or immediately acknowledge 200 OK while continuing in background.
+        // Always await completion before responding 200 OK on Vercel serverless (up to 18s safety cap).
+        // Returning 200 OK early at 2.2s caused Vercel to freeze/kill the Lambda mid-reply!
         const processingPromise = processInboundWebhook().catch((err) => {
-          console.error("[caterlog:whatsapp-webhook] Background processing error:", err);
+          console.error("[caterlog:whatsapp-webhook] Processing error:", err);
         });
-
-        if (process.env.WHATSAPP_FAST_ACK === "true") {
-          return sendJson(res, 200, { status: "acknowledged", mode: "fast-ack" });
-        }
 
         await Promise.race([
           processingPromise,
-          new Promise<void>((resolve) => setTimeout(resolve, 2200)),
+          new Promise<void>((resolve) => setTimeout(resolve, 18_000)),
         ]);
 
         return sendJson(res, 200, { status: "acknowledged" });
@@ -3642,6 +3686,36 @@ export function createCaterlogApiServer(defaultEngine = new CaterlogStage1Engine
         return sendJson(res, 200, {
           status: "acknowledged",
           ...socialResult,
+          state: engine.serializeState(),
+        });
+      }
+
+      // 16b. Social Voice Note Order & Booking Simulator (`POST /api/v1/vendor/simulator/voice-note` — Zero AI Cost)
+      if (req.method === "POST" && path === "/api/v1/vendor/simulator/voice-note") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          buyerPhone?: string;
+          buyerName?: string;
+          audioBase64?: string;
+          mimeType?: string;
+          transcript?: string;
+          sourceChannel?: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK";
+        };
+        const audioUrl = body.audioBase64?.startsWith("data:")
+          ? body.audioBase64
+          : body.audioBase64
+          ? `data:${body.mimeType || "audio/webm"};base64,${body.audioBase64}`
+          : undefined;
+        const result = await engine.handleInboundSocialVoiceNote({
+          buyerPhone: body.buyerPhone?.trim() || "+2348091112222",
+          buyerName: body.buyerName?.trim() || "Voice Shopper",
+          transcript: body.transcript?.trim() || "",
+          audioUrl,
+          sourceChannel: body.sourceChannel || "WHATSAPP",
+        });
+        await engine.flushPersistence();
+        return sendJson(res, 200, {
+          ...result,
+          provider: body.transcript?.trim() ? "on-device-free" : "audio-passthrough",
           state: engine.serializeState(),
         });
       }

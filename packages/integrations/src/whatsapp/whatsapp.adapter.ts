@@ -437,25 +437,45 @@ export class WhatsAppCloudAdapter implements MessagingChannelPort {
     vendorPhoneId?: string | null;
   }): Promise<void> {
     let resolvedMediaId = params.mediaId;
+    let effectiveBuffer = params.mediaBuffer;
+    let effectiveContentType = params.mediaContentType;
+    let safeImageUrl = params.imageUrl;
 
-    // In live mode, if mediaBuffer is provided (or if imageUrl is local and we have buffer),
-    // upload directly to Meta Graph API so recipients receive the image directly from Meta's CDN!
-    if (!this.isMockMode() && !resolvedMediaId && params.mediaBuffer) {
-      resolvedMediaId = (await this.uploadMedia({
-        buffer: params.mediaBuffer,
-        contentType: params.mediaContentType,
-        cacheKey: params.imageUrl,
-        vendorPhoneId: params.vendorPhoneId,
-      })) ?? undefined;
+    // Dashboard stores product images as `data:image/...;base64,...` in PostgreSQL (central source of truth).
+    // Meta Graph API cannot fetch `data:` URLs via `link:`, so decode to Buffer & upload to Meta Media CDN
+    // (cached by hash so each Dashboard image is only uploaded once).
+    if (safeImageUrl && /^data:image\/([a-zA-Z0-9+.-]+);base64,/i.test(safeImageUrl)) {
+      const m = safeImageUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/i);
+      if (m) {
+        effectiveContentType = m[1];
+        effectiveBuffer = Buffer.from(m[2]!, "base64");
+        safeImageUrl = undefined; // Never pass a raw data: URL as `link:` to Meta
+      }
+    }
+
+    // In live mode, upload Dashboard image buffer directly to Meta's Media CDN
+    if (!this.isMockMode() && !resolvedMediaId && effectiveBuffer) {
+      resolvedMediaId =
+        (await this.uploadMedia({
+          buffer: effectiveBuffer,
+          contentType: effectiveContentType,
+          cacheKey: params.imageUrl?.slice(0, 128),
+          vendorPhoneId: params.vendorPhoneId,
+        })) ?? undefined;
     }
 
     const isPublicImage = Boolean(
       resolvedMediaId ||
-      (params.imageUrl &&
-        (this.isMockMode() || !/^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1)/i.test(params.imageUrl)))
+        (safeImageUrl &&
+          (this.isMockMode() ||
+            (/^https?:\/\//i.test(safeImageUrl) &&
+              !/^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1)/i.test(safeImageUrl))))
     );
 
-    const hasImage = Boolean(isPublicImage && (resolvedMediaId || params.imageUrl));
+    const hasImage = Boolean(isPublicImage && (resolvedMediaId || safeImageUrl));
+    // Enforce Meta's strict 1,024-char limit on interactive button body text so Meta never rejects messages
+    const safeInteractiveBody =
+      params.text.length > 1020 ? `${params.text.slice(0, 1017)}...` : params.text;
 
     // 1. Interactive Buttons (1 to 3 quick-reply options, OR whenever an image is attached so Image + Details + Buttons stay in 1 single message)
     if (
@@ -466,13 +486,13 @@ export class WhatsAppCloudAdapter implements MessagingChannelPort {
       try {
         await this.sendInteractiveButtonsMessage({
           toPhone: params.toPhone,
-          bodyText: params.text,
+          bodyText: safeInteractiveBody,
           buttons: params.quickReplies.slice(0, 3).map((qr) => ({
             id: qr.replyText,
             title: qr.label,
           })),
           headerMediaId: resolvedMediaId,
-          headerImageUrl: isPublicImage ? params.imageUrl : undefined,
+          headerImageUrl: !resolvedMediaId && isPublicImage ? safeImageUrl : undefined,
           footerText: params.footerText,
           vendorPhoneId: params.vendorPhoneId,
         });
@@ -488,7 +508,7 @@ export class WhatsAppCloudAdapter implements MessagingChannelPort {
         await this.sendInteractiveListMessage({
           toPhone: params.toPhone,
           headerText: params.headerText,
-          bodyText: params.text,
+          bodyText: safeInteractiveBody,
           buttonText: "View Options",
           sections: [
             {

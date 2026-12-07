@@ -142,6 +142,7 @@ export interface ChatMessage {
   fromPhone: string;
   text: string;
   imageUrl?: string;
+  audioUrl?: string;
   quickReplies?: QuickReplyOption[];
   timestamp: string;
 }

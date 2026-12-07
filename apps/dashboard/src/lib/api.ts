@@ -354,6 +354,26 @@ export const api = {
     return request(`/api/v1/vendor/products/${encodeURIComponent(skuCode)}/cart-impact`);
   },
 
+  sendVoiceNote(input: {
+    buyerPhone?: string;
+    buyerName?: string;
+    audioBase64?: string;
+    mimeType?: string;
+    transcript?: string;
+    sourceChannel?: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK";
+  }): Promise<{
+    intent: string;
+    transcript: string;
+    bookingId?: string;
+    provider: string;
+    state: VendorState;
+  }> {
+    return request("/api/v1/vendor/simulator/voice-note", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
   deleteProduct(skuCode: string): Promise<VendorState> {
     return request<VendorState>(
       `/api/v1/vendor/products/${encodeURIComponent(skuCode)}`,

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { parseVoiceOrderOrBookingIntent } from "./voice/voice-note.service.ts";
 import {
   assertValidOrderTransition,
   computeDiscountKobo,
@@ -2155,7 +2156,12 @@ export class CaterlogStage1Engine {
       return { copilotDecision: decision };
     }
 
-    if (decision.action === "RESPOND_IMMEDIATELY" || params.simulateFastForwardIdleTimer) {
+    const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    if (
+      decision.action === "RESPOND_IMMEDIATELY" ||
+      params.simulateFastForwardIdleTimer ||
+      (isServerless && decision.action === "SCHEDULE_IDLE_TAKEOVER")
+    ) {
       const flowResult = await this.processBuyerConversationTurn({
         buyerPhone: params.buyerPhone,
         buyerName: params.buyerName ?? "Chidinma Okafor",
@@ -3117,9 +3123,28 @@ export class CaterlogStage1Engine {
             })
           : [];
 
+      const INTERNAL_CUSTOM_KEYS = new Set([
+        "galleryurls",
+        "isbookable",
+        "bookingmoq",
+        "bookingdepositpercent",
+        "bookingleadtimedays",
+        "supplierslug",
+        "suppliersku",
+        "wholesalepricenaira",
+        "wholesalepricekobo",
+      ]);
       const customFieldLines =
         product.customFields && Object.keys(product.customFields).length > 0
-          ? Object.entries(product.customFields).map(([k, v]) => `• ${k}: *${v}*`)
+          ? Object.entries(product.customFields)
+              .filter(
+                ([k, v]) =>
+                  !INTERNAL_CUSTOM_KEYS.has(k.toLowerCase()) &&
+                  typeof v === "string" &&
+                  !v.startsWith("data:image") &&
+                  v.length <= 120
+              )
+              .map(([k, v]) => `• ${k}: *${v}*`)
           : [];
 
       const promptText = [
@@ -9461,6 +9486,200 @@ export class CaterlogStage1Engine {
 
     await this.broadcastStateChange();
     return { order: ord, receipt };
+  }
+
+  /**
+   * Handles an inbound social voice note (WhatsApp / Instagram / Facebook) with $0 AI cost:
+   * - Saves the playable voice-note audio directly into the vendor's Dashboard chat & alerts
+   *   the vendor to listen & fulfill.
+   * - If a free on-device transcript is provided (e.g. browser Web Speech API), runs the
+   *   zero-cost deterministic parser to auto-create a Booking or route into Order checkout.
+   * - Otherwise replies politely on WhatsApp with the vendor's live Storefront link + catalog
+   *   so the buyer can browse/order immediately while the vendor listens to the voice note.
+   */
+  public async handleInboundSocialVoiceNote(input: {
+    buyerPhone: string;
+    buyerName?: string;
+    transcript?: string;
+    audioUrl?: string;
+    sourceChannel?: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK";
+  }): Promise<{
+    intent: "BOOKING" | "ORDER" | "INQUIRY" | "AUDIO_LOGGED";
+    transcript: string;
+    audioUrl?: string;
+    bookingId?: string;
+    replySummary: string;
+  }> {
+    const channel = input.sourceChannel ?? "WHATSAPP";
+    const buyerName = input.buyerName?.trim() || "Voice Shopper";
+    const cleanTranscript = (input.transcript || "").trim();
+
+    if (!cleanTranscript) {
+      this.appendChat({
+        channel: "BUYER_SHOP_WA",
+        sender: "BUYER",
+        fromPhone: input.buyerPhone,
+        text: "🎤 Voice Note received — click play below to listen",
+        audioUrl: input.audioUrl,
+        sourceChannel: channel,
+      });
+
+      const sfBase = (
+        process.env.STOREFRONT_URL ||
+        process.env.NEXT_PUBLIC_STOREFRONT_URL ||
+        "https://caterlog-storefront.vercel.app"
+      ).replace(/\/+$/, "");
+      const storeLink = `${sfBase}/${encodeURIComponent(this.vendor.slug || "store")}`;
+
+      const audioReply = [
+        `🎤 *Voice note received!*`,
+        ``,
+        `Our team at *${this.vendor.businessName}* has your voice note and will listen & respond shortly.`,
+        ``,
+        `Want to place your order or booking right away?`,
+        `🛍️ Browse & Order Live: ${storeLink}`,
+        `Or simply reply *catalog* to see our items right here in chat.`,
+      ].join("\n");
+
+      await this.dispatchWhatsAppAndRecordChat({
+        channel: "BUYER_SHOP_WA",
+        toPhone: input.buyerPhone,
+        text: audioReply,
+      });
+
+      const voiceNotif: RuntimeVendorNotification = {
+        id: `notif-voice-msg-${Date.now()}`,
+        notificationKey: `notif-voice-msg-${input.buyerPhone}-${Date.now()}`,
+        title: `🎤 New Voice Note from ${buyerName}`,
+        message: `${buyerName} (${input.buyerPhone}) sent a voice note on ${channel}. Open chat to listen and create their order or booking.`,
+        category: "ORDERS",
+        isRead: false,
+        isDismissed: false,
+        linkText: "Open Chat",
+        targetView: "orders",
+        createdAt: new Date(),
+      };
+      this.notifications.unshift(voiceNotif);
+      if (this.persistence.saveNotification) {
+        await this.persistNow("saveVoiceNoteNotification", () =>
+          this.persistence.saveNotification!(voiceNotif)
+        );
+      }
+
+      await this.broadcastStateChange();
+      return {
+        intent: "AUDIO_LOGGED",
+        transcript: "",
+        audioUrl: input.audioUrl,
+        replySummary: audioReply,
+      };
+    }
+
+    // Record the voice note (with playable audio + free on-device transcript)
+    this.appendChat({
+      channel: "BUYER_SHOP_WA",
+      sender: "BUYER",
+      fromPhone: input.buyerPhone,
+      text: `🎤 Voice Note: "${cleanTranscript}"`,
+      audioUrl: input.audioUrl,
+      sourceChannel: channel,
+    });
+
+    const parsed = parseVoiceOrderOrBookingIntent(cleanTranscript, this.products);
+
+    // 1. Voice-Note Booking Intent -> Create real Booking + Confirm on WhatsApp/Social
+    if (parsed.intent === "BOOKING" && parsed.matchedProduct) {
+      const targetDate =
+        parsed.targetDeliveryDate ||
+        new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const booking = this.saveWholesaleBooking({
+        clientName: buyerName,
+        clientPhone: input.buyerPhone,
+        clientType: "VIP_BUYER",
+        channel: "WHATSAPP",
+        productSku: parsed.matchedProduct.skuCode,
+        quantity: Math.max(1, parsed.quantity),
+        targetDeliveryDate: targetDate,
+        notes: [
+          parsed.notes,
+          parsed.deliveryAddress ? `Delivery Address: ${parsed.deliveryAddress}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      });
+
+      const confirmText = [
+        `🎤 *Voice Booking Confirmed — ${booking.reference}*`,
+        ``,
+        `I heard: _"${cleanTranscript}"_`,
+        ``,
+        `📦 *Item:* ${parsed.matchedProduct.name} (${parsed.matchedProduct.skuCode})`,
+        `🔢 *Quantity:* ${booking.quantity} unit(s)`,
+        `📅 *Target Date:* ${booking.targetDeliveryDate}`,
+        `💰 *Estimated Total:* ₦${booking.totalAmountNaira.toLocaleString("en-NG")}`,
+        `💳 *Deposit Required:* ₦${booking.depositRequiredNaira.toLocaleString("en-NG")}`,
+        parsed.deliveryAddress ? `📍 *Delivery:* ${parsed.deliveryAddress}` : "",
+        ``,
+        `Our team at *${this.vendor.businessName}* has logged your booking and will confirm your schedule shortly!`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      await this.dispatchWhatsAppAndRecordChat({
+        channel: "BUYER_SHOP_WA",
+        toPhone: input.buyerPhone,
+        text: confirmText,
+      });
+
+      const voiceNotif: RuntimeVendorNotification = {
+        id: `notif-voice-bk-${booking.reference}-${Date.now()}`,
+        notificationKey: `notif-voice-booking-${booking.reference}`,
+        title: `🎤 New Voice Booking ${booking.reference}`,
+        message: `${buyerName} (${input.buyerPhone}) booked ${booking.quantity}x ${parsed.matchedProduct.name} via voice note.`,
+        category: "ORDERS",
+        isRead: false,
+        isDismissed: false,
+        linkText: "View Bookings",
+        targetView: "bookings",
+        targetRef: booking.reference,
+        createdAt: new Date(),
+      };
+      this.notifications.unshift(voiceNotif);
+      if (this.persistence.saveNotification) {
+        await this.persistNow("saveVoiceBookingNotification", () =>
+          this.persistence.saveNotification!(voiceNotif)
+        );
+      }
+
+      await this.broadcastStateChange();
+      return {
+        intent: "BOOKING",
+        transcript: cleanTranscript,
+        bookingId: booking.id,
+        replySummary: confirmText,
+      };
+    }
+
+    // 2. Voice-Note Order or Inquiry -> Route directly into the conversational buyer checkout engine
+    const structuredPrompt =
+      parsed.intent === "ORDER" && parsed.matchedProduct
+        ? `I want to buy ${parsed.quantity} ${parsed.matchedProduct.name}${
+            parsed.deliveryAddress ? ` deliver to ${parsed.deliveryAddress}` : ""
+          }`
+        : cleanTranscript;
+
+    await this.handleBuyerWhatsAppInquiry({
+      buyerPhone: input.buyerPhone,
+      buyerName,
+      text: structuredPrompt,
+      sourceChannel: channel,
+    });
+
+    return {
+      intent: parsed.intent,
+      transcript: cleanTranscript,
+      replySummary: `Routed voice note (${parsed.intent}) into buyer checkout flow.`,
+    };
   }
 
   private appendChat(msg: Omit<ChatThreadMessage, "id" | "timestamp">) {

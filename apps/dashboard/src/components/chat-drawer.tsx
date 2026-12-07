@@ -8,7 +8,8 @@ import {
   InstagramBadgeIcon,
   FacebookMessengerBadgeIcon,
 } from "./icons";
-import { resolveImageUrl } from "@/lib/api";
+import { api, resolveImageUrl } from "@/lib/api";
+import { notify } from "./ui/feedback-provider";
 
 export interface ChatDrawerProps {
   isOpen: boolean;
@@ -80,6 +81,105 @@ export function ChatDrawer({
   const [inputText, setInputText] = useState("");
   const [attachedImage, setAttachedImage] = useState("");
   const [sending, setSending] = useState(false);
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+
+  const handleVoiceNoteButton = async () => {
+    // 1. If recording is active -> stop & submit audio to backend STT
+    if (recordingVoice && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setRecordingVoice(false);
+      return;
+    }
+
+    // 2. If user typed text in the box -> send immediately as a simulated Voice Note transcript
+    if (inputText.trim()) {
+      setSending(true);
+      try {
+        const res = await api.sendVoiceNote({
+          buyerPhone: currentBuyerPhone,
+          buyerName: currentBuyerName,
+          transcript: inputText.trim(),
+          sourceChannel: activeSocialChannel,
+        });
+        setInputText("");
+        if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+          const bc = new BroadcastChannel("caterlog_realtime_sync");
+          bc.postMessage({ type: "VOICE_NOTE_PROCESSED", intent: res.intent });
+          bc.close();
+        }
+        notify.success(
+          `Voice note processed as ${res.intent}${res.bookingId ? " (Booking created)" : ""}.`,
+          "🎤 Voice Note Processed"
+        );
+      } catch (err) {
+        notify.error(err instanceof Error ? err.message : "Failed to process voice note.");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    // 3. Otherwise record live microphone audio via MediaRecorder
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      notify.info(
+        "Type a sample voice-note message in the box (e.g. 'I want to book 10 bags for next week') and tap 🎤 to test voice orders & bookings.",
+        "Voice Note Simulator"
+      );
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      voiceChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) voiceChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          const base64 = typeof reader.result === "string" ? reader.result : "";
+          setSending(true);
+          try {
+            const res = await api.sendVoiceNote({
+              buyerPhone: currentBuyerPhone,
+              buyerName: currentBuyerName,
+              audioBase64: base64,
+              mimeType: blob.type || "audio/webm",
+              sourceChannel: activeSocialChannel,
+            });
+            if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+              const bc = new BroadcastChannel("caterlog_realtime_sync");
+              bc.postMessage({ type: "VOICE_NOTE_PROCESSED", intent: res.intent });
+              bc.close();
+            }
+            notify.success(
+              res.transcript
+                ? `Heard: "${res.transcript}" → ${res.intent}`
+                : "Voice note received.",
+              "🎤 Voice Note Processed"
+            );
+          } catch (err) {
+            notify.error(err instanceof Error ? err.message : "Failed to transcribe voice note.");
+          } finally {
+            setSending(false);
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingVoice(true);
+    } catch {
+      notify.warning(
+        "Microphone permission denied. You can still type a spoken message in the box and tap 🎤 to simulate a voice note.",
+        "Microphone Unavailable"
+      );
+    }
+  };
   const [sendError, setSendError] = useState<string | null>(null);
   const [transferring, setTransferring] = useState(false);
   const [transferSuccess, setTransferSuccess] = useState<string | null>(null);
@@ -878,6 +978,17 @@ export function ChatDrawer({
                     />
                   )}
 
+                  {m.audioUrl && (
+                    <div className="mb-2">
+                      <audio
+                        controls
+                        preload="metadata"
+                        src={m.audioUrl}
+                        className="w-full max-w-[260px] h-9 rounded-lg"
+                      />
+                    </div>
+                  )}
+
                   <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.text}</div>
 
                   {/* Interactive Quick Replies */}
@@ -1012,6 +1123,28 @@ export function ChatDrawer({
             onChange={(e) => setInputText(e.target.value)}
             className="flex-1 min-w-0 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 focus:outline-none focus:border-emerald-500"
           />
+
+          {activeChannel === "BUYER_SHOP_WA" && senderRole === "CUSTOMER" && (
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => void handleVoiceNoteButton()}
+              title={
+                recordingVoice
+                  ? "Stop recording & send voice note"
+                  : inputText.trim()
+                  ? "Send typed text as a Voice Note order/booking"
+                  : "Record a live Voice Note for order or booking"
+              }
+              className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 ${
+                recordingVoice
+                  ? "bg-rose-600 text-white border-rose-600 animate-pulse"
+                  : "bg-gray-100 hover:bg-emerald-50 text-gray-700 hover:text-emerald-700 border-gray-200"
+              }`}
+            >
+              {recordingVoice ? "⏹️" : "🎤"}
+            </button>
+          )}
 
           <button
             type="submit"
