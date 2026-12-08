@@ -526,9 +526,63 @@ export function SettingsView({
   }, [vendor.businessName, vendor.whatsappPhone, vendor.instagramHandle, vendor.baseState, vendor.baseCity]);
 
   // Notification Preferences State (centralized in Settings -> Notifications)
+  const [inAppNotifications, setInAppNotifications] = useState(true);
   const [waNotifications, setWaNotifications] = useState(true);
   const [emailDigest, setEmailDigest] = useState(true);
   const [soundAlerts, setSoundAlerts] = useState(false);
+  const [notifTypes, setNotifTypes] = useState<{
+    orders: boolean;
+    payouts: boolean;
+    inventory: boolean;
+    customerMessages: boolean;
+    supplierBookings: boolean;
+    securityBilling: boolean;
+  }>({
+    orders: true,
+    payouts: true,
+    inventory: true,
+    customerMessages: true,
+    supplierBookings: true,
+    securityBilling: true,
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem("caterlog_notif_prefs");
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          channels?: { inApp?: boolean; wa?: boolean; email?: boolean; sound?: boolean };
+          types?: Partial<typeof notifTypes>;
+        };
+        if (parsed.channels) {
+          if (typeof parsed.channels.inApp === "boolean") setInAppNotifications(parsed.channels.inApp);
+          if (typeof parsed.channels.wa === "boolean") setWaNotifications(parsed.channels.wa);
+          if (typeof parsed.channels.email === "boolean") setEmailDigest(parsed.channels.email);
+          if (typeof parsed.channels.sound === "boolean") setSoundAlerts(parsed.channels.sound);
+        }
+        if (parsed.types) {
+          setNotifTypes((prev) => ({ ...prev, ...parsed.types }));
+        }
+      }
+    } catch {
+      // Ignore malformed stored prefs
+    }
+  }, []);
+
+  const persistNotifPrefs = (
+    nextChannels: { inApp: boolean; wa: boolean; email: boolean; sound: boolean },
+    nextTypes: typeof notifTypes
+  ) => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem(
+        "caterlog_notif_prefs",
+        JSON.stringify({ channels: nextChannels, types: nextTypes })
+      );
+    }
+    setNotifSavedToast(true);
+    setTimeout(() => setNotifSavedToast(false), 2000);
+  };
   const [lowStockAlerts, setLowStockAlerts] = useState(true);
   const [notifSavedToast, setNotifSavedToast] = useState(false);
 
@@ -1395,14 +1449,30 @@ export function SettingsView({
   /* Settings · Notifications                                                   */
   /* -------------------------------------------------------------------------- */
   if (activeTab === "notifications") {
+    const activeChannelCount = [
+      inAppNotifications,
+      waNotifications,
+      emailDigest,
+      soundAlerts,
+    ].filter(Boolean).length;
+    const activeTypeCount = Object.values(notifTypes).filter(Boolean).length;
+
     return (
       <div className="space-y-6 max-w-6xl mx-auto w-full pb-24">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-h-[52px]">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">Notification Settings</h1>
             <p className="text-xs text-gray-500 mt-0.5">
-              Control how and where you receive business, order, payout, and inventory alerts.
+              Choose how many channels deliver your alerts, which notification types you want to receive, and manage your 30-slot inbox policy.
             </p>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
+              {activeChannelCount} / 4 Channels Active
+            </span>
+            <span className="px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-bold">
+              {activeTypeCount} / 6 Types Active
+            </span>
           </div>
         </div>
 
@@ -1410,86 +1480,167 @@ export function SettingsView({
 
         {notifSavedToast && (
           <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-xl">
-            ✓ Notification preferences updated
+            ✓ Notification preferences saved
           </div>
         )}
 
+        {/* Section 1: Delivery Channels */}
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-5 text-xs">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="font-bold text-gray-900">WhatsApp Instant Alerts</div>
-              <div className="text-[11px] text-gray-500 mt-0.5">
-                Receive 1-tap alerts on {vendor.whatsappPhone} whenever an order is paid or requires confirmation.
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={waNotifications}
-              onChange={(e) => {
-                setWaNotifications(e.target.checked);
-                setNotifSavedToast(true);
-                setTimeout(() => setNotifSavedToast(false), 2000);
-              }}
-              className="rounded text-emerald-600 cursor-pointer mt-0.5"
-            />
+          <div className="border-b border-gray-100 pb-3">
+            <h2 className="text-sm font-extrabold text-gray-900">
+              1. Notification Channels ({activeChannelCount} enabled)
+            </h2>
+            <p className="text-[11px] text-gray-500 mt-0.5">
+              Select how many channels should alert you when store events occur.
+            </p>
           </div>
 
-          <div className="flex items-start justify-between gap-4 border-t border-gray-100 pt-4">
-            <div>
-              <div className="font-bold text-gray-900">Daily Financial Digest</div>
-              <div className="text-[11px] text-gray-500 mt-0.5">
-                Daily summary of Monnify split settlements and net payouts at 9:00 PM WAT.
+          {[
+            {
+              key: "inApp" as const,
+              title: "In-App Dashboard Inbox (30-slot limit)",
+              desc: "Displays alerts inside your Notifications center with single-item detail cards and bulk deletion.",
+              checked: inAppNotifications,
+              onChange: (val: boolean) => {
+                setInAppNotifications(val);
+                persistNotifPrefs(
+                  { inApp: val, wa: waNotifications, email: emailDigest, sound: soundAlerts },
+                  notifTypes
+                );
+              },
+            },
+            {
+              key: "wa" as const,
+              title: "WhatsApp Instant Alerts",
+              desc: `Receive instant WhatsApp alerts on ${vendor.whatsappPhone || "your store WhatsApp line"} for paid orders and customer messages.`,
+              checked: waNotifications,
+              onChange: (val: boolean) => {
+                setWaNotifications(val);
+                persistNotifPrefs(
+                  { inApp: inAppNotifications, wa: val, email: emailDigest, sound: soundAlerts },
+                  notifTypes
+                );
+              },
+            },
+            {
+              key: "email" as const,
+              title: "Email Alerts & Daily Financial Digest",
+              desc: "Receive payment confirmations, security alerts, and a daily settlement summary by email.",
+              checked: emailDigest,
+              onChange: (val: boolean) => {
+                setEmailDigest(val);
+                persistNotifPrefs(
+                  { inApp: inAppNotifications, wa: waNotifications, email: val, sound: soundAlerts },
+                  notifTypes
+                );
+              },
+            },
+            {
+              key: "sound" as const,
+              title: "Dashboard Sound Chime",
+              desc: "Play a subtle audio chime when new customer messages or paid orders arrive while the tab is open.",
+              checked: soundAlerts,
+              onChange: (val: boolean) => {
+                setSoundAlerts(val);
+                persistNotifPrefs(
+                  { inApp: inAppNotifications, wa: waNotifications, email: emailDigest, sound: val },
+                  notifTypes
+                );
+              },
+            },
+          ].map((ch, idx) => (
+            <div
+              key={ch.key}
+              className={`flex items-start justify-between gap-4 ${idx > 0 ? "border-t border-gray-100 pt-4" : ""}`}
+            >
+              <div>
+                <div className="font-bold text-gray-900">{ch.title}</div>
+                <div className="text-[11px] text-gray-500 mt-0.5">{ch.desc}</div>
               </div>
+              <input
+                type="checkbox"
+                checked={ch.checked}
+                onChange={(e) => ch.onChange(e.target.checked)}
+                className="rounded text-emerald-600 cursor-pointer mt-0.5"
+              />
             </div>
-            <input
-              type="checkbox"
-              checked={emailDigest}
-              onChange={(e) => {
-                setEmailDigest(e.target.checked);
-                setNotifSavedToast(true);
-                setTimeout(() => setNotifSavedToast(false), 2000);
-              }}
-              className="rounded text-emerald-600 cursor-pointer mt-0.5"
-            />
+          ))}
+        </div>
+
+        {/* Section 2: Notification Types */}
+        <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-5 text-xs">
+          <div className="border-b border-gray-100 pb-3">
+            <h2 className="text-sm font-extrabold text-gray-900">
+              2. Notification Types ({activeTypeCount} enabled)
+            </h2>
+            <p className="text-[11px] text-gray-500 mt-0.5">
+              Choose which categories of alerts are delivered across your enabled channels.
+            </p>
           </div>
 
-          <div className="flex items-start justify-between gap-4 border-t border-gray-100 pt-4">
-            <div>
-              <div className="font-bold text-gray-900">Low Stock &amp; Mirror Sync Alerts</div>
-              <div className="text-[11px] text-gray-500 mt-0.5">
-                Alert when mirrored supplier inventory drops below 5 units or goes out of stock.
+          {(
+            [
+              {
+                key: "orders",
+                title: "New Orders & Checkout Activity",
+                desc: "Alerts when a customer places an order, reserves stock, or completes checkout.",
+              },
+              {
+                key: "payouts",
+                title: "Payouts & Monnify Split Settlements",
+                desc: "Alerts when transfers are verified and net revenue is credited to your wallet.",
+              },
+              {
+                key: "inventory",
+                title: "Low Stock & Sold-Out Alerts",
+                desc: "Alerts when any product or color/size variant drops to 5 units or fewer.",
+              },
+              {
+                key: "customerMessages",
+                title: "Customer Messages & Assistance",
+                desc: "Alerts when a customer sends a WhatsApp message or requests direct owner help.",
+              },
+              {
+                key: "supplierBookings",
+                title: "Supplier Catalog & Advance Bookings",
+                desc: "Alerts when wholesale bookings are confirmed or mirrored supplier stock changes.",
+              },
+              {
+                key: "securityBilling",
+                title: "Security, Login & Subscription Reminders",
+                desc: "1-week, 3-day, and 1-day renewal reminders plus bank-change security alerts.",
+              },
+            ] as const
+          ).map((item, idx) => (
+            <div
+              key={item.key}
+              className={`flex items-start justify-between gap-4 ${idx > 0 ? "border-t border-gray-100 pt-4" : ""}`}
+            >
+              <div>
+                <div className="font-bold text-gray-900">{item.title}</div>
+                <div className="text-[11px] text-gray-500 mt-0.5">{item.desc}</div>
               </div>
+              <input
+                type="checkbox"
+                checked={notifTypes[item.key]}
+                onChange={(e) => {
+                  const next = { ...notifTypes, [item.key]: e.target.checked };
+                  setNotifTypes(next);
+                  if (item.key === "inventory") setLowStockAlerts(e.target.checked);
+                  persistNotifPrefs(
+                    {
+                      inApp: inAppNotifications,
+                      wa: waNotifications,
+                      email: emailDigest,
+                      sound: soundAlerts,
+                    },
+                    next
+                  );
+                }}
+                className="rounded text-emerald-600 cursor-pointer mt-0.5"
+              />
             </div>
-            <input
-              type="checkbox"
-              checked={lowStockAlerts}
-              onChange={(e) => {
-                setLowStockAlerts(e.target.checked);
-                setNotifSavedToast(true);
-                setTimeout(() => setNotifSavedToast(false), 2000);
-              }}
-              className="rounded text-emerald-600 cursor-pointer mt-0.5"
-            />
-          </div>
-
-          <div className="flex items-start justify-between gap-4 border-t border-gray-100 pt-4">
-            <div>
-              <div className="font-bold text-gray-900">Dashboard Audio Alert</div>
-              <div className="text-[11px] text-gray-500 mt-0.5">
-                Play a subtle sound chime when a live WhatsApp buyer message arrives while the dashboard is open.
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={soundAlerts}
-              onChange={(e) => {
-                setSoundAlerts(e.target.checked);
-                setNotifSavedToast(true);
-                setTimeout(() => setNotifSavedToast(false), 2000);
-              }}
-              className="rounded text-emerald-600 cursor-pointer mt-0.5"
-            />
-          </div>
+          ))}
         </div>
       </div>
     );

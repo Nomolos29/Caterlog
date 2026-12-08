@@ -160,42 +160,8 @@ export function BillingSubscriptionView({
     invoices.length > 0
       ? invoices
       : vendor.platformInvoices?.length
-      ? vendor.platformInvoices
-      : [
-          {
-            id: "inv-003",
-            invoiceNumber: "INV-2026-003",
-            description: "Growth Plan Subscription - Nov 2026",
-            amountNaira: 9500,
-            amountFormatted: "₦9,500",
-            status: "PAID",
-            paidAt: "2026-11-01T08:15:00.000Z",
-            pdfUrl: "/invoices/INV-2026-003.pdf",
-            planId: "GROWTH",
-          },
-          {
-            id: "inv-002",
-            invoiceNumber: "INV-2026-002",
-            description: "Growth Plan Subscription - Oct 2026",
-            amountNaira: 9500,
-            amountFormatted: "₦9,500",
-            status: "PAID",
-            paidAt: "2026-10-01T08:15:00.000Z",
-            pdfUrl: "/invoices/INV-2026-002.pdf",
-            planId: "GROWTH",
-          },
-          {
-            id: "inv-001",
-            invoiceNumber: "INV-2026-001",
-            description: "Growth Plan Subscription - Sep 2026",
-            amountNaira: 9500,
-            amountFormatted: "₦9,500",
-            status: "PAID",
-            paidAt: "2026-09-01T08:15:00.000Z",
-            pdfUrl: "/invoices/INV-2026-001.pdf",
-            planId: "GROWTH",
-          },
-        ];
+        ? vendor.platformInvoices
+        : [];
 
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
   const [fastTracking, setFastTracking] = useState(false);
@@ -223,7 +189,7 @@ export function BillingSubscriptionView({
   const [localPendingBankUpdate, setLocalPendingBankUpdate] = useState(vendor.pendingBankUpdate || null);
   const [localIsFrozen, setLocalIsFrozen] = useState(vendor.isPayoutFrozen || false);
 
-  const verifiedLegalName = vendor.verifiedLegalName || vendor.bankAccountName || "AMAKA LUXURY SHOES LTD";
+  const verifiedLegalName = vendor.verifiedLegalName || vendor.bankAccountName || vendor.businessName;
 
   const handleDownloadInvoice = (inv: PlatformInvoiceItem) => {
     setDownloadingInvoiceId(inv.id);

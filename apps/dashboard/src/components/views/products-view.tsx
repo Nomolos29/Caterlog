@@ -402,6 +402,11 @@ export function ProductsView({
   // Catalog filter state for All products / My inventory
   const [catalogSearch, setCatalogSearch] = useState("");
   const [catalogCategory, setCatalogCategory] = useState("ALL");
+  const [catalogStockFilter, setCatalogStockFilter] = useState<
+    "ALL" | "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK"
+  >("ALL");
+  const [selectedCatalogSkus, setSelectedCatalogSkus] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Mirror & Set Margins Wizard state
   const [flaskPrice, setFlaskPrice] = useState("10000");
@@ -1786,7 +1791,7 @@ export function ProductsView({
           <select
             value={catalogCategory}
             onChange={(e) => setCatalogCategory(e.target.value)}
-            className="text-xs px-3.5 py-2 bg-white border border-gray-200 rounded-xl sm:w-52"
+            className="text-xs px-3.5 py-2 bg-white border border-gray-200 rounded-xl sm:w-48"
           >
             <option value="ALL">All Categories</option>
             {Array.from(
@@ -1797,6 +1802,66 @@ export function ProductsView({
               </option>
             ))}
           </select>
+          <select
+            value={catalogStockFilter}
+            onChange={(e) =>
+              setCatalogStockFilter(
+                e.target.value as "ALL" | "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK"
+              )
+            }
+            className="text-xs px-3.5 py-2 bg-white border border-gray-200 rounded-xl sm:w-44"
+          >
+            <option value="ALL">All Stock Levels</option>
+            <option value="IN_STOCK">In Stock (&gt; 5)</option>
+            <option value="LOW_STOCK">Low Stock (1–5)</option>
+            <option value="OUT_OF_STOCK">Out of Stock (0)</option>
+          </select>
+        </div>
+      )}
+
+      {/* Bulk Action Bar for Selected Products */}
+      {selectedCatalogSkus.size > 0 && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-emerald-950">
+            {selectedCatalogSkus.size} product{selectedCatalogSkus.size === 1 ? "" : "s"} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={bulkDeleting}
+              onClick={async () => {
+                const skus = Array.from(selectedCatalogSkus);
+                const confirmed = await confirmAction({
+                  title: `Delete ${skus.length} selected product${skus.length === 1 ? "" : "s"}?`,
+                  message:
+                    "Selected products will be permanently removed from your storefront and catalog. Already-paid orders remain unaffected.",
+                  confirmLabel: `Delete (${skus.length})`,
+                  cancelLabel: "Keep Products",
+                  tone: "danger",
+                });
+                if (!confirmed) return;
+                setBulkDeleting(true);
+                try {
+                  for (const skuCode of skus) {
+                    if (onDeleteProduct) await onDeleteProduct(skuCode);
+                  }
+                  setSelectedCatalogSkus(new Set());
+                } finally {
+                  setBulkDeleting(false);
+                }
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold cursor-pointer"
+            >
+              {bulkDeleting ? "Deleting..." : `🗑️ Delete Selected (${selectedCatalogSkus.size})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedCatalogSkus(new Set())}
+              className="px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-900 font-bold hover:bg-emerald-100 cursor-pointer"
+            >
+              Clear
+            </button>
+          </div>
         </div>
       )}
 
@@ -1822,6 +1887,14 @@ export function ProductsView({
           ) {
             return false;
           }
+          if (catalogStockFilter === "IN_STOCK" && p.availableStock <= 5) return false;
+          if (
+            catalogStockFilter === "LOW_STOCK" &&
+            (p.availableStock <= 0 || p.availableStock > 5)
+          ) {
+            return false;
+          }
+          if (catalogStockFilter === "OUT_OF_STOCK" && p.availableStock > 0) return false;
           return true;
         });
 
@@ -1880,6 +1953,30 @@ export function ProductsView({
         }
 
         return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-xs text-gray-500">
+              <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={
+                    displayedProducts.length > 0 &&
+                    displayedProducts.every((p) => selectedCatalogSkus.has(p.skuCode))
+                  }
+                  onChange={() => {
+                    if (
+                      displayedProducts.length > 0 &&
+                      displayedProducts.every((p) => selectedCatalogSkus.has(p.skuCode))
+                    ) {
+                      setSelectedCatalogSkus(new Set());
+                    } else {
+                      setSelectedCatalogSkus(new Set(displayedProducts.map((p) => p.skuCode)));
+                    }
+                  }}
+                  className="rounded text-emerald-600 cursor-pointer"
+                />
+                <span>Select all ({displayedProducts.length})</span>
+              </label>
+            </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {displayedProducts.map((p) => (
               <div
@@ -1891,6 +1988,25 @@ export function ProductsView({
                 className="bg-white rounded-2xl border border-gray-100 hover:border-gray-300 overflow-hidden shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
               >
                 <div className="h-44 bg-gray-50 flex items-center justify-center border-b border-gray-100 overflow-hidden relative">
+                  <div
+                    className="absolute top-2.5 left-2.5 z-10"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedCatalogSkus.has(p.skuCode)}
+                      onChange={() => {
+                        setSelectedCatalogSkus((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(p.skuCode)) next.delete(p.skuCode);
+                          else next.add(p.skuCode);
+                          return next;
+                        });
+                      }}
+                      className="w-4 h-4 rounded text-emerald-600 bg-white/90 border-gray-300 shadow-xs cursor-pointer"
+                      title="Select product for bulk actions"
+                    />
+                  </div>
                   {(() => {
                     let cardImg = p.primaryImageUrl || "";
                     if (!cardImg || cardImg.includes("/api/v1/media/")) {
@@ -2043,6 +2159,7 @@ export function ProductsView({
                 </div>
               </div>
             ))}
+          </div>
           </div>
         );
       })()}

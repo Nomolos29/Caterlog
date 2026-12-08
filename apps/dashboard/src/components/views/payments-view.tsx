@@ -1488,8 +1488,13 @@ export function PaymentsView({
               </div>
             )}
 
-            {/* Test Payment Console for Pending Orders */}
+            {/* Test Payment Console for Pending Orders (local dev only) */}
             {(() => {
+              const isLocalDev =
+                typeof window !== "undefined" &&
+                (window.location.hostname === "localhost" ||
+                  window.location.hostname === "127.0.0.1");
+              if (!isLocalDev) return null;
               const pendingOrders = orders.filter(
                 (o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID"
               );

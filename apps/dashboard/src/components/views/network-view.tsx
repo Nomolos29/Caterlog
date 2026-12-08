@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { buildStorefrontUrl } from "@/lib/api";
+import { api, buildStorefrontUrl } from "@/lib/api";
+import { notify } from "../ui/feedback-provider";
 import type {
   SupplierProfile as DbSupplierProfile,
   ResellerMirror,
@@ -40,6 +41,9 @@ interface SupplierProduct {
   stock: number;
   imageUrl: string;
   moq: number;
+  isBookable?: boolean;
+  bookingDepositPercent?: number;
+  bookingLeadTimeDays?: number;
 }
 
 interface SupplierProfile {
@@ -379,7 +383,10 @@ export function NetworkView({
           imageUrl:
             (raw.imageUrl as string | undefined) ||
             "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=500&auto=format&fit=crop&q=60",
-          moq: cp.moq || 1,
+          moq: Number(raw.bookingMoq ?? cp.moq ?? 1) || 1,
+          isBookable: raw.isBookable !== false && raw.isBookable !== "false",
+          bookingDepositPercent: Number(raw.bookingDepositPercent ?? 30) || 30,
+          bookingLeadTimeDays: Number(raw.bookingLeadTimeDays ?? 7) || 7,
         };
       }),
     }));
@@ -396,16 +403,16 @@ export function NetworkView({
   const isPro = workspaceRole === "pro";
   const isGrowth = workspaceRole === "growth";
   const showResellersTab = isPro || isGrowth;
-  const showSuppliersTabs = !isPro; // Starter, Growth, and Reseller have Suppliers
+  const showSuppliersTabs = true; // Every role (Solo Brand / Starter, Reseller, Growth, Pro) can browse suppliers & book products
 
-  // Default tab based on role (Dropshippers default to Find Suppliers when they have no mirrors yet)
+  // Default tab based on role (defaults to Find Suppliers when user has no connected suppliers yet)
   const [activeTab, setActiveTab] = useState<
     "my-suppliers" | "find-suppliers" | "supplier-catalog" | "my-resellers"
   >(
     initialTab ||
       (isPro
         ? "my-resellers"
-        : isReseller && resellerMirrors.length === 0
+        : resellerMirrors.length === 0
           ? "find-suppliers"
           : "my-suppliers")
   );
@@ -417,12 +424,10 @@ export function NetworkView({
   }, [initialTab]);
 
   useEffect(() => {
-    if (isPro && activeTab !== "my-resellers") {
-      setActiveTab("my-resellers");
-    } else if (!showResellersTab && activeTab === "my-resellers") {
-      setActiveTab("my-suppliers");
+    if (!showResellersTab && activeTab === "my-resellers") {
+      setActiveTab("find-suppliers");
     }
-  }, [isPro, showResellersTab, activeTab]);
+  }, [showResellersTab, activeTab]);
 
   // Supplier Catalog selection
   const [selectedProductSkus, setSelectedProductSkus] = useState<string[]>([]);
@@ -437,12 +442,95 @@ export function NetworkView({
     pendingMirroredSkus?: string[];
   } | null>(null);
 
-  // Reseller operating location & Geographic visibility filters
+  // Global supplier directory search & nationwide-by-default shipping filter
+  const [directorySearch, setDirectorySearch] = useState("");
+  const [directoryShippingFilter, setDirectoryShippingFilter] = useState<
+    "NATIONWIDE" | "MY_STATE" | "ALL"
+  >("NATIONWIDE");
   const [resellerState, setResellerState] = useState("Lagos");
   const [resellerLga, setResellerLga] = useState("All LGAs");
   const [filterDeliverableOnly, setFilterDeliverableOnly] = useState(false);
   const [incompatibleModalSup, setIncompatibleModalSup] =
     useState<SupplierProfile | null>(null);
+
+  // Direct Supplier Booking Modal (Starters / Solo Brands & Resellers following supplier MOQ, deposit & lead-time rules)
+  const [bookingTarget, setBookingTarget] = useState<{
+    supplier: SupplierProfile;
+    product: SupplierProduct;
+  } | null>(null);
+  const [bookingQty, setBookingQty] = useState<number>(5);
+  const [bookingDate, setBookingDate] = useState<string>("");
+  const [bookingNotes, setBookingNotes] = useState<string>("");
+  const [submittingBooking, setSubmittingBooking] = useState(false);
+
+  const openSupplierBookingModal = (supplier: SupplierProfile, product: SupplierProduct) => {
+    const minMoq = Math.max(1, product.moq || supplier.wholesaleTerms.moqWholesale || 1);
+    const leadDays = Math.max(1, product.bookingLeadTimeDays ?? 7);
+    const earliestDate = new Date(Date.now() + leadDays * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    setBookingTarget({ supplier, product });
+    setBookingQty(minMoq);
+    setBookingDate(earliestDate);
+    setBookingNotes("");
+  };
+
+  const handleSubmitSupplierBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookingTarget) return;
+    const { supplier, product } = bookingTarget;
+    const minMoq = Math.max(1, product.moq || supplier.wholesaleTerms.moqWholesale || 1);
+    const leadDays = Math.max(1, product.bookingLeadTimeDays ?? 7);
+    const earliestDate = new Date(Date.now() + leadDays * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+
+    if (bookingQty < minMoq) {
+      notify.error(`Minimum booking quantity set by ${supplier.name} is ${minMoq} unit(s).`);
+      return;
+    }
+    if (bookingDate < earliestDate) {
+      notify.error(
+        `${supplier.name} requires at least ${leadDays} days lead time (earliest date: ${earliestDate}).`
+      );
+      return;
+    }
+
+    setSubmittingBooking(true);
+    try {
+      const depositPct = product.bookingDepositPercent ?? 30;
+      const totalNaira = product.wholesaleCost * bookingQty;
+      const depositNaira = Math.round((totalNaira * depositPct) / 100);
+      await api.saveWholesaleBooking({
+        clientName: `Supplier Booking → ${supplier.name}`,
+        clientPhone: supplier.phone || supplier.whatsapp,
+        clientType: workspaceRole === "starter" ? "CORPORATE" : "RESELLER_NETWORK",
+        channel: "PORTAL",
+        productSku: product.sku,
+        quantity: bookingQty,
+        targetDeliveryDate: bookingDate,
+        depositRequiredNaira: depositNaira,
+        totalAmountNaira: totalNaira,
+        notes: [
+          `Supplier: ${supplier.name} (${supplier.slug})`,
+          `Item: ${product.name}`,
+          `Wholesale Unit Cost: ₦${product.wholesaleCost.toLocaleString()} · Deposit (${depositPct}%): ₦${depositNaira.toLocaleString()}`,
+          bookingNotes.trim(),
+        ]
+          .filter(Boolean)
+          .join(" | "),
+      });
+      notify.success(
+        `Booked ${bookingQty}× ${product.name} with ${supplier.name}. Escrow deposit (${depositPct}%): ₦${depositNaira.toLocaleString()}.`,
+        "Supplier Booking Confirmed"
+      );
+      setBookingTarget(null);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "Could not submit supplier booking.");
+    } finally {
+      setSubmittingBooking(false);
+    }
+  };
 
   const checkSupplierDeliverable = (
     sup: SupplierProfile,
@@ -1315,16 +1403,28 @@ export function NetworkView({
                             </span>
                           </td>
                           <td className="py-3.5 px-6 text-right">
-                            <button
-                              onClick={() => toggleSelectSku(p.sku)}
-                              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                                isSelected
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : "border border-gray-300 hover:border-gray-500 hover:bg-gray-100 text-gray-700"
-                              }`}
-                            >
-                              {isSelected ? "✓ Mirrored" : "+ Mirror SKU"}
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              {p.isBookable !== false && (
+                                <button
+                                  type="button"
+                                  onClick={() => openSupplierBookingModal(selectedSupplier, p)}
+                                  className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition-all cursor-pointer"
+                                  title={`Book wholesale units (MOQ: ${p.moq}, Deposit: ${p.bookingDepositPercent ?? 30}%, Lead: ${p.bookingLeadTimeDays ?? 7}d)`}
+                                >
+                                  📅 Book
+                                </button>
+                              )}
+                              <button
+                                onClick={() => toggleSelectSku(p.sku)}
+                                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                  isSelected
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "border border-gray-300 hover:border-gray-500 hover:bg-gray-100 text-gray-700"
+                                }`}
+                              >
+                                {isSelected ? "✓ Mirrored" : "+ Mirror SKU"}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1354,93 +1454,135 @@ export function NetworkView({
             </p>
           </div>
 
-          {/* Reseller Business Location & Coverage Filter Bar */}
-          <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-gray-900 flex items-center gap-1.5">
-                <span>📍</span>
-                <span>My Reseller Territory:</span>
-              </span>
-              <select
-                value={resellerState}
-                onChange={(e) => {
-                  setResellerState(e.target.value);
-                  setResellerLga("All LGAs");
-                }}
-                className="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 text-xs font-bold text-emerald-950 focus:outline-none focus:border-emerald-600"
-              >
-                {NIGERIAN_STATES.map((st) => (
-                  <option key={st} value={st}>
-                    {st} State
-                  </option>
-                ))}
-              </select>
+          {/* Global Supplier & Product Search + Nationwide Default Filter Bar */}
+          <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-2xs space-y-3 text-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="relative flex-1">
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400">
+                  🔍
+                </span>
+                <input
+                  type="text"
+                  value={directorySearch}
+                  onChange={(e) => setDirectorySearch(e.target.value)}
+                  placeholder="Global search suppliers, products, categories, or states (e.g. Flask, Fashion, Lagos)..."
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                />
+              </div>
 
-              <select
-                value={resellerLga}
-                onChange={(e) => setResellerLga(e.target.value)}
-                className="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 text-xs font-bold text-emerald-950 focus:outline-none focus:border-emerald-600"
-              >
-                <option value="All LGAs">All LGAs ({resellerState})</option>
-                {getLgasForState(resellerState).map((lga) => (
-                  <option key={lga} value={lga}>
-                    {lga}
-                  </option>
+              <div className="inline-flex items-center bg-gray-100 p-1 rounded-xl shrink-0">
+                {(
+                  [
+                    { id: "NATIONWIDE", label: "🌐 Nationwide (Default)" },
+                    { id: "MY_STATE", label: `📍 ${resellerState}` },
+                    { id: "ALL", label: "All Suppliers" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDirectoryShippingFilter(opt.id)}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      directoryShippingFilter === opt.id
+                        ? "bg-[#0d5c3a] text-white shadow-2xs"
+                        : "text-gray-600 hover:text-gray-900"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
                 ))}
-              </select>
-
-              <span className="text-gray-300">|</span>
-              <span className="text-gray-500 text-[11px]">
-                Showing wholesale suppliers delivering to{" "}
-                <strong>
-                  {resellerState}
-                  {resellerLga !== "All LGAs" ? ` (${resellerLga})` : ""}
-                </strong>
-              </span>
+              </div>
             </div>
 
-            <label className="flex items-center gap-2 cursor-pointer text-gray-700 font-medium">
-              <input
-                type="checkbox"
-                checked={filterDeliverableOnly}
-                onChange={(e) => setFilterDeliverableOnly(e.target.checked)}
-                className="rounded text-emerald-600 cursor-pointer"
-              />
-              <span>Hide out-of-zone suppliers</span>
-            </label>
+            {directoryShippingFilter === "MY_STATE" && (
+              <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-gray-100">
+                <span className="font-bold text-gray-900">📍 Target State:</span>
+                <select
+                  value={resellerState}
+                  onChange={(e) => {
+                    setResellerState(e.target.value);
+                    setResellerLga("All LGAs");
+                  }}
+                  className="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 text-xs font-bold text-emerald-950 focus:outline-none focus:border-emerald-600"
+                >
+                  {NIGERIAN_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st} State
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={resellerLga}
+                  onChange={(e) => setResellerLga(e.target.value)}
+                  className="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 text-xs font-bold text-emerald-950 focus:outline-none focus:border-emerald-600"
+                >
+                  <option value="All LGAs">All LGAs ({resellerState})</option>
+                  {getLgasForState(resellerState).map((lga) => (
+                    <option key={lga} value={lga}>
+                      {lga}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Directory Supplier Cards or Empty State */}
-          {directorySuppliers.filter(
-            (sup) => !filterDeliverableOnly || isSupplierDeliverable(sup),
-          ).length === 0 ? (
-            <div className="bg-white rounded-3xl border border-gray-100 p-12 text-center shadow-2xs space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-2xl mx-auto">
-                🏢
-              </div>
-              <h3 className="text-base font-bold text-gray-900">
-                No Suppliers Matching {resellerState} Delivery
-              </h3>
-              <p className="text-xs text-gray-500 max-w-md mx-auto leading-relaxed">
-                There are currently no verified wholesale suppliers delivering
-                to {resellerState}. Turn off &ldquo;Hide out-of-zone
-                suppliers&rdquo; to browse all nationwide and regional
-                suppliers.
-              </p>
-              <button
-                onClick={() => setFilterDeliverableOnly(false)}
-                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 underline cursor-pointer"
-              >
-                Show all directory suppliers
-              </button>
-            </div>
-          ) : (
+          {(() => {
+            const q = directorySearch.trim().toLowerCase();
+            const filteredSuppliers = directorySuppliers.filter((sup) => {
+              if (directoryShippingFilter === "NATIONWIDE" && sup.shippingScope !== "NATIONWIDE") {
+                return false;
+              }
+              if (directoryShippingFilter === "MY_STATE" && !isSupplierDeliverable(sup)) {
+                return false;
+              }
+              if (!q) return true;
+              const matchesSupplier =
+                sup.name.toLowerCase().includes(q) ||
+                sup.category.toLowerCase().includes(q) ||
+                sup.state.toLowerCase().includes(q) ||
+                sup.location.toLowerCase().includes(q);
+              const matchesProduct = sup.products.some(
+                (p) =>
+                  p.name.toLowerCase().includes(q) ||
+                  p.sku.toLowerCase().includes(q) ||
+                  p.category.toLowerCase().includes(q)
+              );
+              return matchesSupplier || matchesProduct;
+            });
+
+            if (filteredSuppliers.length === 0) {
+              return (
+                <div className="bg-white rounded-3xl border border-gray-100 p-12 text-center shadow-2xs space-y-4">
+                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-2xl mx-auto">
+                    🏢
+                  </div>
+                  <h3 className="text-base font-bold text-gray-900">
+                    No Suppliers Match Your Current Filter
+                  </h3>
+                  <p className="text-xs text-gray-500 max-w-md mx-auto leading-relaxed">
+                    {directoryShippingFilter === "NATIONWIDE"
+                      ? "No nationwide-shipping suppliers matched your search yet. Switch to All Suppliers to browse regional and local suppliers as well."
+                      : `No suppliers matched "${directorySearch || resellerState}".`}
+                  </p>
+                  <button
+                    onClick={() => {
+                      setDirectorySearch("");
+                      setDirectoryShippingFilter("ALL");
+                    }}
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 underline cursor-pointer"
+                  >
+                    Show all directory suppliers
+                  </button>
+                </div>
+              );
+            }
+
+            return (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {directorySuppliers
-                .filter(
-                  (sup) => !filterDeliverableOnly || isSupplierDeliverable(sup),
-                )
-                .map((sup) => {
+              {filteredSuppliers.map((sup) => {
                   const deliverable = isSupplierDeliverable(sup);
                   const badge = getShippingBadge(sup);
 
@@ -1555,7 +1697,8 @@ export function NetworkView({
                   );
                 })}
             </div>
-          )}
+            );
+          })()}
         </div>
       )}
 
@@ -1957,6 +2100,153 @@ export function NetworkView({
           </div>
         </div>
       )}
+
+      {/* Supplier Product Booking Modal (Enforces Supplier MOQ, Deposit %, and Lead-Time Rules) */}
+      {bookingTarget &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-md flex items-center justify-center p-4"
+            onClick={() => setBookingTarget(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-gray-100 space-y-5 text-xs"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-4">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                    Supplier Advance Booking
+                  </span>
+                  <h3 className="text-base font-extrabold text-gray-900 mt-1">
+                    {bookingTarget.product.name}
+                  </h3>
+                  <p className="text-[11px] text-gray-500">
+                    Supplier: <strong>{bookingTarget.supplier.name}</strong> · Wholesale Unit Cost:{" "}
+                    <strong>₦{bookingTarget.product.wholesaleCost.toLocaleString()}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBookingTarget(null)}
+                  className="text-gray-400 hover:text-gray-700 font-bold px-2 py-1 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Supplier Enforced Rules Summary */}
+              <div className="grid grid-cols-3 gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-center">
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Min. Order (MOQ)</div>
+                  <div className="text-sm font-black text-slate-900 mt-0.5">
+                    {Math.max(1, bookingTarget.product.moq || bookingTarget.supplier.wholesaleTerms.moqWholesale || 1)} units
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Escrow Deposit</div>
+                  <div className="text-sm font-black text-emerald-700 mt-0.5">
+                    {bookingTarget.product.bookingDepositPercent ?? 30}%
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Lead Time</div>
+                  <div className="text-sm font-black text-slate-900 mt-0.5">
+                    {bookingTarget.product.bookingLeadTimeDays ?? 7} days
+                  </div>
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmitSupplierBooking} className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Quantity to Book *
+                    </label>
+                    <input
+                      type="number"
+                      min={Math.max(1, bookingTarget.product.moq || bookingTarget.supplier.wholesaleTerms.moqWholesale || 1)}
+                      required
+                      value={bookingQty}
+                      onChange={(e) => setBookingQty(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Target Delivery Date *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={new Date(
+                        Date.now() +
+                          Math.max(1, bookingTarget.product.bookingLeadTimeDays ?? 7) *
+                            24 *
+                            60 *
+                            60 *
+                            1000
+                      )
+                        .toISOString()
+                        .slice(0, 10)}
+                      value={bookingDate}
+                      onChange={(e) => setBookingDate(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-900"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                    Customization / Delivery Notes (Optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={bookingNotes}
+                    onChange={(e) => setBookingNotes(e.target.value)}
+                    placeholder="Specify preferred colors, sizes, packaging, or delivery instructions..."
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-gray-900"
+                  />
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
+                  <div>
+                    <div className="text-[11px] font-semibold text-emerald-900">
+                      Total Value: ₦{(bookingTarget.product.wholesaleCost * bookingQty).toLocaleString()}
+                    </div>
+                    <div className="text-xs font-black text-emerald-800 mt-0.5">
+                      Upfront Escrow Deposit ({bookingTarget.product.bookingDepositPercent ?? 30}%): ₦
+                      {Math.round(
+                        (bookingTarget.product.wholesaleCost *
+                          bookingQty *
+                          (bookingTarget.product.bookingDepositPercent ?? 30)) /
+                          100
+                      ).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setBookingTarget(null)}
+                    className="px-4 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingBooking}
+                    className="px-5 py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-60 text-white font-extrabold cursor-pointer"
+                  >
+                    {submittingBooking ? "Booking..." : "Confirm Supplier Booking →"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

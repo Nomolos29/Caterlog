@@ -58,6 +58,13 @@ export function OrdersView({
   onOpenTour,
 }: OrdersViewProps) {
   const [statusFilter, setStatusFilter] = useState<string>(initialStatusFilter);
+  const [channelFilter, setChannelFilter] = useState<string>("ALL");
+  const [dateFilter, setDateFilter] = useState<"ALL" | "TODAY" | "7D" | "30D">("ALL");
+  const [zoneFilter, setZoneFilter] = useState<string>("ALL");
+  const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+  const isLocalDevHost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
 
   useEffect(() => {
@@ -206,10 +213,27 @@ export function OrdersView({
     }
   }, [showPrintModal, selectedOrder]);
 
+  const uniqueOrderZones = Array.from(
+    new Set(orders.map((o) => o.shippingZoneName).filter((z): z is string => Boolean(z)))
+  );
+  const activeAdvancedFilterCount =
+    (channelFilter !== "ALL" ? 1 : 0) +
+    (dateFilter !== "ALL" ? 1 : 0) +
+    (zoneFilter !== "ALL" ? 1 : 0);
+
   const filteredOrders = orders.filter((o) => {
     if (statusFilter === "PENDING_PAYMENT" && o.status !== "PENDING_PAYMENT" && o.status !== "PARTIALLY_PAID") return false;
     if (statusFilter === "OUT_FOR_DELIVERY" && o.status !== "OUT_FOR_DELIVERY" && o.status !== "FULFILLED") return false;
     if (statusFilter !== "ALL" && statusFilter !== "PENDING_PAYMENT" && statusFilter !== "OUT_FOR_DELIVERY" && o.status !== statusFilter) return false;
+    if (channelFilter !== "ALL" && (o.salesChannel || "WHATSAPP") !== channelFilter) return false;
+    if (zoneFilter !== "ALL" && (o.shippingZoneName || "") !== zoneFilter) return false;
+    if (dateFilter !== "ALL") {
+      const createdMs = new Date(o.createdAt).getTime();
+      const nowMs = Date.now();
+      if (dateFilter === "TODAY" && nowMs - createdMs > 24 * 60 * 60 * 1000) return false;
+      if (dateFilter === "7D" && nowMs - createdMs > 7 * 24 * 60 * 60 * 1000) return false;
+      if (dateFilter === "30D" && nowMs - createdMs > 30 * 24 * 60 * 60 * 1000) return false;
+    }
     if (search.trim()) {
       const q = search.toLowerCase();
       return (
@@ -522,7 +546,8 @@ export function OrdersView({
                   : ""}
               </div>
 
-              {/* Sandbox Courier Webhook Progression Simulator */}
+              {/* Sandbox Courier Webhook Progression Simulator (local dev only) */}
+              {isLocalDevHost && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-semibold text-gray-500 mr-1">
                   Courier Webhook Test:
@@ -555,6 +580,7 @@ export function OrdersView({
                   ✅ Delivered (Unlock Escrow)
                 </button>
               </div>
+              )}
             </div>
           </div>
         )}
@@ -737,7 +763,7 @@ export function OrdersView({
               </div>
 
               <div className="flex flex-wrap gap-2 pt-1">
-                {(selectedOrder.status === "PENDING_PAYMENT" || selectedOrder.status === "PARTIALLY_PAID") && onSimulateTransfer && (
+                {isLocalDevHost && (selectedOrder.status === "PENDING_PAYMENT" || selectedOrder.status === "PARTIALLY_PAID") && onSimulateTransfer && (
                   <button
                     onClick={() => {
                       const amountNaira = Number(
@@ -1701,7 +1727,9 @@ export function OrdersView({
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-gray-300 hover:border-gray-500 hover:bg-gray-100 text-gray-700 hover:text-gray-900 shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95"
           >
             <FilterIcon className="w-3.5 h-3.5 text-gray-500" />
-            <span>Filter</span>
+            <span>
+              Filter{activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount})` : ""}
+            </span>
           </button>
           <button
             onClick={handleExportOrders}
@@ -1796,10 +1824,78 @@ export function OrdersView({
         </EmptyState>
       ) : (
         <div data-tour="orders-table-wrapper" className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
+          {selectedOrderIds.size > 0 && (
+            <div className="bg-emerald-50 border-b border-emerald-200 px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-emerald-950">
+                {selectedOrderIds.size} order{selectedOrderIds.size === 1 ? "" : "s"} selected
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const chosen = filteredOrders.filter((o) => selectedOrderIds.has(o.id));
+                    const csvRows = [
+                      ["Order ID", "Customer", "Phone", "Product", "Qty", "Amount", "Status", "Zone", "Created"],
+                      ...chosen.map((o) => [
+                        o.shortCode,
+                        `"${(o.customerName || "").replace(/"/g, '""')}"`,
+                        o.customerPhone,
+                        `"${(o.productName || "").replace(/"/g, '""')}"`,
+                        String(o.quantity),
+                        String(o.totalAmountNaira),
+                        o.status,
+                        `"${(o.shippingZoneName || "").replace(/"/g, '""')}"`,
+                        o.createdAt,
+                      ]),
+                    ]
+                      .map((r) => r.join(","))
+                      .join("\n");
+                    const blob = new Blob([csvRows], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `caterlog-orders-selected-${Date.now()}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="px-3 py-1 rounded-lg bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white font-bold cursor-pointer"
+                >
+                  📥 Export Selected CSV ({selectedOrderIds.size})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrderIds(new Set())}
+                  className="px-3 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-900 font-bold hover:bg-emerald-100 cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs min-w-[760px]">
               <thead className="bg-gray-50/70 border-b border-gray-100 text-[11px] font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">
                 <tr>
+                  <th className="py-3.5 pl-5 pr-2 w-10">
+                    <input
+                      type="checkbox"
+                      checked={
+                        filteredOrders.length > 0 &&
+                        filteredOrders.every((o) => selectedOrderIds.has(o.id))
+                      }
+                      onChange={() => {
+                        if (
+                          filteredOrders.length > 0 &&
+                          filteredOrders.every((o) => selectedOrderIds.has(o.id))
+                        ) {
+                          setSelectedOrderIds(new Set());
+                        } else {
+                          setSelectedOrderIds(new Set(filteredOrders.map((o) => o.id)));
+                        }
+                      }}
+                      className="rounded text-emerald-600 cursor-pointer"
+                    />
+                  </th>
                   <th className="py-3.5 px-5 whitespace-nowrap">Order ID</th>
                   <th className="py-3.5 px-5 whitespace-nowrap">Customer</th>
                   <th className="py-3.5 px-5 whitespace-nowrap">Product</th>
@@ -1811,7 +1907,7 @@ export function OrdersView({
               <tbody className="divide-y divide-gray-100 text-gray-700 whitespace-nowrap">
                 {filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-gray-400">
+                    <td colSpan={7} className="py-12 text-center text-gray-400">
                       <div className="flex flex-col items-center justify-center">
                         <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3 text-lg font-bold">
                           🛒
@@ -1830,6 +1926,24 @@ export function OrdersView({
                       onClick={() => onSelectOrder(o)}
                       className="hover:bg-gray-50 cursor-pointer transition-colors whitespace-nowrap"
                     >
+                      <td
+                        className="py-3.5 pl-5 pr-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedOrderIds.has(o.id)}
+                          onChange={() => {
+                            setSelectedOrderIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(o.id)) next.delete(o.id);
+                              else next.add(o.id);
+                              return next;
+                            });
+                          }}
+                          className="rounded text-emerald-600 cursor-pointer"
+                        />
+                      </td>
                       <td className="py-3.5 px-5 whitespace-nowrap">
                         <span className="font-mono font-bold text-gray-900 whitespace-nowrap">{o.shortCode}</span>
                       </td>
@@ -1935,18 +2049,45 @@ export function OrdersView({
             </div>
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block text-gray-500 font-semibold mb-1">Status</label>
+                <label className="block text-gray-500 font-semibold mb-1">Sales Channel</label>
                 <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  value={channelFilter}
+                  onChange={(e) => setChannelFilter(e.target.value)}
                   className="w-full p-2 border rounded-lg bg-white cursor-pointer"
                 >
-                  <option value="ALL">All Statuses</option>
-                  <option value="PAID">Paid</option>
-                  <option value="PENDING_PAYMENT">Pending</option>
-                  <option value="PROCESSING">Processing</option>
-                  <option value="OUT_FOR_DELIVERY">Fulfilled / Shipped</option>
-                  <option value="EXPIRED">Expired</option>
+                  <option value="ALL">All Channels</option>
+                  <option value="WHATSAPP">WhatsApp</option>
+                  <option value="STOREFRONT">Online Storefront</option>
+                  <option value="INSTAGRAM">Instagram</option>
+                  <option value="MANUAL_POS">Manual / POS</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-gray-500 font-semibold mb-1">Date Window</label>
+                <select
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value as "ALL" | "TODAY" | "7D" | "30D")}
+                  className="w-full p-2 border rounded-lg bg-white cursor-pointer"
+                >
+                  <option value="ALL">All Time</option>
+                  <option value="TODAY">Last 24 Hours</option>
+                  <option value="7D">Last 7 Days</option>
+                  <option value="30D">Last 30 Days</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-gray-500 font-semibold mb-1">Delivery Zone</label>
+                <select
+                  value={zoneFilter}
+                  onChange={(e) => setZoneFilter(e.target.value)}
+                  className="w-full p-2 border rounded-lg bg-white cursor-pointer"
+                >
+                  <option value="ALL">All Delivery Zones</option>
+                  {uniqueOrderZones.map((z) => (
+                    <option key={z} value={z}>
+                      {z}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -1954,6 +2095,9 @@ export function OrdersView({
               <button
                 onClick={() => {
                   setStatusFilter("ALL");
+                  setChannelFilter("ALL");
+                  setDateFilter("ALL");
+                  setZoneFilter("ALL");
                   setSearch("");
                   setShowFilterModal(false);
                 }}
