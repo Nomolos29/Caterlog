@@ -513,6 +513,35 @@ export const api = {
     });
   },
 
+  payAndConfirmBooking(input: {
+    paymentMethod: "WALLET_BALANCE" | "CARD" | "BANK_TRANSFER";
+    supplierName: string;
+    supplierSlug: string;
+    supplierPhone?: string;
+    productSku: string;
+    productName: string;
+    quantity: number;
+    targetDeliveryDate: string;
+    totalAmountNaira: number;
+    depositRequiredNaira: number;
+    depositPercent: number;
+    clientType?: "CORPORATE" | "RESELLER_NETWORK";
+    paymentReference?: string;
+    cardLast4?: string;
+    notes?: string;
+  }): Promise<{
+    status: string;
+    paymentMethod: string;
+    paymentReference: string;
+    booking: import("./types").WholesaleBookingItem;
+    state: VendorState;
+  }> {
+    return request("/api/v1/vendor/bookings/pay-and-confirm", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
   saveWholesaleBooking(
     input: Partial<import("./types").WholesaleBookingItem> & {
       productSku: string;

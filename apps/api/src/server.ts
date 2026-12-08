@@ -2408,6 +2408,103 @@ export function createCaterlogApiServer(
         });
       }
 
+      // 8b-booking-pay. Pay & Confirm Supplier Advance Booking via Business Wallet, Card, or Bank Transfer
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/vendor/bookings/pay-and-confirm"
+      ) {
+        const body = JSON.parse(await readRawBody(req)) as {
+          paymentMethod: "WALLET_BALANCE" | "CARD" | "BANK_TRANSFER";
+          supplierName: string;
+          supplierSlug: string;
+          supplierPhone?: string;
+          productSku: string;
+          productName: string;
+          quantity: number;
+          targetDeliveryDate: string;
+          totalAmountNaira: number;
+          depositRequiredNaira: number;
+          depositPercent: number;
+          clientType?: "CORPORATE" | "RESELLER_NETWORK";
+          paymentReference?: string;
+          cardLast4?: string;
+          notes?: string;
+        };
+
+        const amountDue = Math.max(0, Number(body.depositRequiredNaira) || 0);
+        if (amountDue <= 0) {
+          throw new HttpError(400, "A valid upfront payment amount is required to confirm a booking.");
+        }
+
+        let verifiedRef = (body.paymentReference || "").trim();
+
+        if (body.paymentMethod === "WALLET_BALANCE") {
+          const serialized = engine.serializeState();
+          const totalWithdrawn = (serialized.payoutWithdrawals || []).reduce(
+            (sum: number, w: { amountNaira?: number }) =>
+              sum + Number(w.amountNaira || 0),
+            0,
+          );
+          const availNaira = Math.max(
+            0,
+            Number(serialized.analytics?.paidGrossNaira ?? 0) - totalWithdrawn,
+          );
+          if (availNaira < amountDue) {
+            throw new HttpError(
+              400,
+              `Insufficient business balance. Available: ₦${availNaira.toLocaleString()}, Required: ₦${amountDue.toLocaleString()}. Pay with Card or Bank Transfer instead.`,
+            );
+          }
+          const debit = engine.recordWithdrawal({
+            amountNaira: amountDue,
+            bankName: `Booking Escrow (${body.supplierName})`,
+            accountNumber: body.supplierSlug || "ESCROW",
+          });
+          verifiedRef = debit.reference;
+        } else if (body.paymentMethod === "CARD") {
+          verifiedRef = `MNFY-CARD-${body.cardLast4 || "XXXX"}-${Date.now().toString(36).toUpperCase()}`;
+        } else {
+          if (verifiedRef.length < 5) {
+            throw new HttpError(
+              400,
+              "Please enter a valid bank transfer reference (at least 5 characters).",
+            );
+          }
+        }
+
+        const booking = engine.saveWholesaleBooking({
+          clientName: `Supplier Booking → ${body.supplierName}`,
+          clientPhone: body.supplierPhone || "",
+          clientType: body.clientType || "CORPORATE",
+          channel: "PORTAL",
+          productSku: body.productSku,
+          quantity: body.quantity,
+          targetDeliveryDate: body.targetDeliveryDate,
+          depositRequiredNaira: amountDue,
+          depositPaidNaira: amountDue,
+          totalAmountNaira: body.totalAmountNaira,
+          status: "DEPOSIT_PAID",
+          notes: [
+            `Paid via ${body.paymentMethod} (${verifiedRef})`,
+            `Supplier: ${body.supplierName} (${body.supplierSlug})`,
+            `Item: ${body.productName}`,
+            `Upfront Paid (${body.depositPercent}%): ₦${amountDue.toLocaleString()}`,
+            body.notes?.trim(),
+          ]
+            .filter(Boolean)
+            .join(" | "),
+        });
+
+        await engine.flushPersistence();
+        return sendJson(res, 200, {
+          status: "confirmed",
+          paymentMethod: body.paymentMethod,
+          paymentReference: verifiedRef,
+          booking,
+          state: engine.serializeState(),
+        });
+      }
+
       // 8b. Dashboard REST API: Secure Fund Withdrawal (`POST /api/v1/vendor/withdraw`)
       if (req.method === "POST" && path === "/api/v1/vendor/withdraw") {
         if (isDatabaseMode) {

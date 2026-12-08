@@ -1649,6 +1649,15 @@ export function Dashboard() {
               workspaceRole={activeWorkspace}
               suppliers={state.suppliers}
               resellerMirrors={state.resellerMirrors}
+              availableBalanceNaira={Math.max(
+                0,
+                (state.analytics?.paidGrossNaira ?? 0) -
+                  (state.payoutWithdrawals || []).reduce(
+                    (sum, w) => sum + Number(w.amountNaira || 0),
+                    0
+                  )
+              )}
+              onStateChange={setState}
               onMirrorSupplier={handleMirrorSupplier}
               onMirrorProducts={(skus) => {
                 setProductsTab("reselling");

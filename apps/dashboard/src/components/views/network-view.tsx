@@ -23,6 +23,8 @@ interface NetworkViewProps {
   workspaceRole?: PlatformRole;
   suppliers?: DbSupplierProfile[];
   resellerMirrors?: ResellerMirror[];
+  availableBalanceNaira?: number;
+  onStateChange?: (nextState: import("@/lib/types").VendorState) => void;
   onMirrorSupplier?: (
     supplierIdOrSlug: string,
     productSkus?: string[],
@@ -306,6 +308,8 @@ export function NetworkView({
   workspaceRole = "growth",
   suppliers: dbSuppliers = [],
   resellerMirrors = [],
+  availableBalanceNaira = 0,
+  onStateChange,
   onMirrorSupplier,
   onMirrorProducts,
   onOpenTour,
@@ -461,6 +465,12 @@ export function NetworkView({
     product: SupplierProduct;
   } | null>(null);
   const [bookingStep, setBookingStep] = useState<"DETAILS" | "PAYMENT">("DETAILS");
+  const [bookingPayMethod, setBookingPayMethod] = useState<
+    "WALLET_BALANCE" | "CARD" | "BANK_TRANSFER"
+  >("WALLET_BALANCE");
+  const [bookingCardNumber, setBookingCardNumber] = useState("");
+  const [bookingCardExpiry, setBookingCardExpiry] = useState("");
+  const [bookingCardCvv, setBookingCardCvv] = useState("");
   const [bookingQty, setBookingQty] = useState<number>(5);
   const [bookingDate, setBookingDate] = useState<string>("");
   const [bookingNotes, setBookingNotes] = useState<string>("");
@@ -528,48 +538,71 @@ export function NetworkView({
     e.preventDefault();
     if (!bookingTarget) return;
     const { supplier, product } = bookingTarget;
-    const cleanRef = bookingPaymentRef.trim();
-    if (!bookingPaymentConfirmed || cleanRef.length < 5) {
+    const depositPct = product.bookingDepositPercent ?? 30;
+    const totalNaira = product.wholesaleCost * bookingQty;
+    const depositNaira = Math.round((totalNaira * depositPct) / 100);
+
+    if (bookingPayMethod === "WALLET_BALANCE" && availableBalanceNaira < depositNaira) {
       notify.error(
-        "Payment is required before confirming a booking. Complete the transfer and enter your payment reference (min. 5 characters)."
+        `Insufficient business balance (₦${availableBalanceNaira.toLocaleString()} available). Switch to Card or Bank Transfer.`
+      );
+      return;
+    }
+
+    let cardLast4: string | undefined;
+    if (bookingPayMethod === "CARD") {
+      const digits = bookingCardNumber.replace(/\D/g, "");
+      if (digits.length < 12 || bookingCardExpiry.trim().length < 4 || bookingCardCvv.replace(/\D/g, "").length < 3) {
+        notify.error("Please enter valid card details (card number, expiry MM/YY, and CVV).");
+        return;
+      }
+      cardLast4 = digits.slice(-4);
+    }
+
+    const cleanRef = bookingPaymentRef.trim();
+    if (bookingPayMethod === "BANK_TRANSFER" && (!bookingPaymentConfirmed || cleanRef.length < 5)) {
+      notify.error(
+        "Complete the bank transfer and enter your transfer reference (min. 5 characters)."
       );
       return;
     }
 
     setSubmittingBooking(true);
     try {
-      const depositPct = product.bookingDepositPercent ?? 30;
-      const totalNaira = product.wholesaleCost * bookingQty;
-      const depositNaira = Math.round((totalNaira * depositPct) / 100);
-      await api.saveWholesaleBooking({
-        clientName: `Supplier Booking → ${supplier.name}`,
-        clientPhone: supplier.phone || supplier.whatsapp,
-        clientType: workspaceRole === "starter" ? "CORPORATE" : "RESELLER_NETWORK",
-        channel: "PORTAL",
+      const res = await api.payAndConfirmBooking({
+        paymentMethod: bookingPayMethod,
+        supplierName: supplier.name,
+        supplierSlug: supplier.slug,
+        supplierPhone: supplier.phone || supplier.whatsapp,
         productSku: product.sku,
+        productName: product.name,
         quantity: bookingQty,
         targetDeliveryDate: bookingDate,
-        depositRequiredNaira: depositNaira,
-        depositPaidNaira: depositNaira,
         totalAmountNaira: totalNaira,
-        notes: [
-          `Invoice Ref: ${bookingInvoiceCode}`,
-          `Payment Ref: ${cleanRef}`,
-          `Supplier: ${supplier.name} (${supplier.slug})`,
-          `Item: ${product.name}`,
-          `Wholesale Unit Cost: ₦${product.wholesaleCost.toLocaleString()} · Paid Upfront (${depositPct}%): ₦${depositNaira.toLocaleString()}`,
-          bookingNotes.trim(),
-        ]
-          .filter(Boolean)
-          .join(" | "),
+        depositRequiredNaira: depositNaira,
+        depositPercent: depositPct,
+        clientType: workspaceRole === "starter" ? "CORPORATE" : "RESELLER_NETWORK",
+        paymentReference: bookingPayMethod === "BANK_TRANSFER" ? cleanRef : undefined,
+        cardLast4,
+        notes: bookingNotes.trim(),
       });
+      if (res.state) onStateChange?.(res.state);
       notify.success(
-        `Payment verified (${cleanRef})! Booked ${bookingQty}× ${product.name} with ${supplier.name}.`,
-        "Supplier Booking Confirmed"
+        `Paid ₦${depositNaira.toLocaleString()} via ${
+          bookingPayMethod === "WALLET_BALANCE"
+            ? "Business Balance"
+            : bookingPayMethod === "CARD"
+              ? `Card •••• ${cardLast4}`
+              : "Bank Transfer"
+        } (${res.paymentReference}). Booking confirmed with ${supplier.name}!`,
+        "Booking Paid & Confirmed"
       );
       setBookingTarget(null);
+      setBookingCardNumber("");
+      setBookingCardExpiry("");
+      setBookingCardCvv("");
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not submit supplier booking.");
+      notify.error(err instanceof Error ? err.message : "Could not complete booking payment.");
     } finally {
       setSubmittingBooking(false);
     }
@@ -2323,94 +2356,197 @@ export function NetworkView({
                 </form>
               ) : (
                 <form onSubmit={handleSubmitSupplierBooking} className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-slate-900 text-white space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                        Step 2 of 2 · Required Upfront Payment
-                      </span>
-                      <span className="font-mono text-[11px] text-slate-300">
-                        {bookingInvoiceCode}
-                      </span>
-                    </div>
-                    <div className="text-2xl font-black text-emerald-400">
-                      ₦
-                      {Math.round(
-                        (bookingTarget.product.wholesaleCost *
-                          bookingQty *
-                          (bookingTarget.product.bookingDepositPercent ?? 30)) /
-                          100
-                      ).toLocaleString()}
-                    </div>
-                    <div className="text-[11px] text-slate-300 space-y-0.5 pt-1 border-t border-white/10">
-                      <div>
-                        Pay to: <strong className="text-white">{bookingTarget.supplier.name} (Caterlog Escrow)</strong>
-                      </div>
-                      <div>
-                        Settlement Account: <strong className="font-mono text-white">{bookingTarget.supplier.subAccountCode || "Monnify Escrow Desk"}</strong>
-                      </div>
-                      <div>
-                        Narration / Reference: <strong className="font-mono text-emerald-300">{bookingInvoiceCode}</strong>
-                      </div>
-                    </div>
-                  </div>
+                  {(() => {
+                    const depositPct = bookingTarget.product.bookingDepositPercent ?? 30;
+                    const depositDue = Math.round(
+                      (bookingTarget.product.wholesaleCost * bookingQty * depositPct) / 100
+                    );
+                    const hasEnoughWallet = availableBalanceNaira >= depositDue;
+                    return (
+                      <>
+                        <div className="p-4 rounded-2xl bg-slate-900 text-white flex items-center justify-between gap-3">
+                          <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                              Step 2 of 2 · {depositPct >= 100 ? "Full Payment" : `${depositPct}% Upfront Deposit`}
+                            </div>
+                            <div className="text-2xl font-black text-white mt-0.5">
+                              ₦{depositDue.toLocaleString()}
+                            </div>
+                          </div>
+                          <div className="text-right text-[11px] text-slate-300">
+                            <div className="font-mono text-emerald-300">{bookingInvoiceCode}</div>
+                            <div>{bookingTarget.supplier.name}</div>
+                          </div>
+                        </div>
 
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                      Bank Transfer / Payment Reference *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={5}
-                      value={bookingPaymentRef}
-                      onChange={(e) => setBookingPaymentRef(e.target.value)}
-                      placeholder="Enter your Monnify / bank transfer reference..."
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-mono text-xs text-gray-900"
-                    />
-                  </div>
+                        {/* Payment Method Selector */}
+                        <div className="grid grid-cols-3 gap-2">
+                          {(
+                            [
+                              { id: "WALLET_BALANCE", icon: "💰", label: "Business Balance" },
+                              { id: "CARD", icon: "💳", label: "Debit / Credit Card" },
+                              { id: "BANK_TRANSFER", icon: "🏦", label: "Bank Transfer" },
+                            ] as const
+                          ).map((pm) => (
+                            <button
+                              key={pm.id}
+                              type="button"
+                              onClick={() => setBookingPayMethod(pm.id)}
+                              className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                                bookingPayMethod === pm.id
+                                  ? "border-emerald-600 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-600 font-extrabold"
+                                  : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 font-semibold"
+                              }`}
+                            >
+                              <div className="text-base">{pm.icon}</div>
+                              <div className="text-[10px] mt-0.5 leading-tight">{pm.label}</div>
+                            </button>
+                          ))}
+                        </div>
 
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={bookingPaymentConfirmed}
-                      onChange={(e) => setBookingPaymentConfirmed(e.target.checked)}
-                      className="mt-0.5 rounded text-emerald-600 cursor-pointer"
-                    />
-                    <span>
-                      I confirm I have paid the required upfront amount of{" "}
-                      <strong>
-                        ₦
-                        {Math.round(
-                          (bookingTarget.product.wholesaleCost *
-                            bookingQty *
-                            (bookingTarget.product.bookingDepositPercent ?? 30)) /
-                            100
-                        ).toLocaleString()}
-                      </strong>{" "}
-                      for booking <strong>{bookingInvoiceCode}</strong>.
-                    </span>
-                  </label>
+                        {/* Option 1: Pay from Caterlog Business Balance */}
+                        {bookingPayMethod === "WALLET_BALANCE" && (
+                          <div
+                            className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                              hasEnoughWallet
+                                ? "bg-emerald-50/70 border-emerald-200 text-emerald-950"
+                                : "bg-rose-50 border-rose-200 text-rose-900"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-xs font-bold">
+                              <span>Available Business Balance:</span>
+                              <span className="font-black">
+                                ₦{availableBalanceNaira.toLocaleString()}
+                              </span>
+                            </div>
+                            <p className="text-[11px]">
+                              {hasEnoughWallet
+                                ? `✓ Instant 1-click deduction of ₦${depositDue.toLocaleString()} from your Caterlog revenue wallet into supplier escrow.`
+                                : `Insufficient balance for ₦${depositDue.toLocaleString()}. Switch to Debit/Credit Card or Bank Transfer above.`}
+                            </p>
+                          </div>
+                        )}
 
-                  <div className="flex justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setBookingStep("DETAILS")}
-                      className="px-4 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
-                    >
-                      ← Back
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={
-                        submittingBooking ||
-                        !bookingPaymentConfirmed ||
-                        bookingPaymentRef.trim().length < 5
-                      }
-                      className="px-5 py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-50 text-white font-extrabold cursor-pointer"
-                    >
-                      {submittingBooking ? "Confirming..." : "Verify Payment & Confirm Booking ✓"}
-                    </button>
-                  </div>
+                        {/* Option 2: Pay with Card */}
+                        {bookingPayMethod === "CARD" && (
+                          <div className="space-y-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80">
+                            <div>
+                              <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                                Card Number *
+                              </label>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                required
+                                value={bookingCardNumber}
+                                onChange={(e) =>
+                                  setBookingCardNumber(
+                                    e.target.value
+                                      .replace(/\D/g, "")
+                                      .slice(0, 16)
+                                      .replace(/(\d{4})(?=\d)/g, "$1 ")
+                                  )
+                                }
+                                placeholder="5399 4100 0000 0000"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white font-mono text-xs text-gray-900"
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                                  Expiry (MM/YY) *
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  maxLength={5}
+                                  value={bookingCardExpiry}
+                                  onChange={(e) => setBookingCardExpiry(e.target.value)}
+                                  placeholder="08/28"
+                                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white font-mono text-xs text-gray-900"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                                  CVV *
+                                </label>
+                                <input
+                                  type="password"
+                                  inputMode="numeric"
+                                  required
+                                  maxLength={4}
+                                  value={bookingCardCvv}
+                                  onChange={(e) =>
+                                    setBookingCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4))
+                                  }
+                                  placeholder="•••"
+                                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white font-mono text-xs text-gray-900"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Option 3: Bank Transfer */}
+                        {bookingPayMethod === "BANK_TRANSFER" && (
+                          <div className="space-y-3">
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] space-y-0.5 text-slate-700">
+                              <div>
+                                Account: <strong>{bookingTarget.supplier.name} (Caterlog Escrow)</strong>
+                              </div>
+                              <div>
+                                Subaccount: <strong className="font-mono">{bookingTarget.supplier.subAccountCode || "Monnify Escrow Desk"}</strong> · Ref: <strong className="font-mono text-emerald-700">{bookingInvoiceCode}</strong>
+                              </div>
+                            </div>
+                            <input
+                              type="text"
+                              required
+                              minLength={5}
+                              value={bookingPaymentRef}
+                              onChange={(e) => setBookingPaymentRef(e.target.value)}
+                              placeholder="Enter bank transfer reference..."
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-mono text-xs text-gray-900"
+                            />
+                            <label className="flex items-start gap-2 text-[11px] text-gray-700 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={bookingPaymentConfirmed}
+                                onChange={(e) => setBookingPaymentConfirmed(e.target.checked)}
+                                className="mt-0.5 rounded text-emerald-600 cursor-pointer"
+                              />
+                              <span>
+                                I confirm I transferred <strong>₦{depositDue.toLocaleString()}</strong>.
+                              </span>
+                            </label>
+                          </div>
+                        )}
+
+                        <div className="flex justify-between gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setBookingStep("DETAILS")}
+                            className="px-4 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+                          >
+                            ← Back
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={
+                              submittingBooking ||
+                              (bookingPayMethod === "WALLET_BALANCE" && !hasEnoughWallet) ||
+                              (bookingPayMethod === "BANK_TRANSFER" &&
+                                (!bookingPaymentConfirmed || bookingPaymentRef.trim().length < 5))
+                            }
+                            className="px-5 py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-50 text-white font-extrabold cursor-pointer"
+                          >
+                            {submittingBooking
+                              ? "Processing Payment..."
+                              : `Pay ₦${depositDue.toLocaleString()} & Confirm Booking ✓`}
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </form>
               )}
             </div>
