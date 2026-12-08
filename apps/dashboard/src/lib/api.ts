@@ -1578,6 +1578,12 @@ export const api = {
     }
   },
 
+  getLiveNotifications(): Promise<{
+    notifications: import("./types").VendorNotificationItem[];
+  }> {
+    return request("/api/v1/vendor/notifications/live", { method: "GET" });
+  },
+
   requestSignupEmailCode(email: string, fullName?: string): Promise<{
     ok: boolean;
     message: string;

@@ -11,6 +11,7 @@ import { CaterlogStage1Engine } from "./runtime-engine.ts";
 import { captureServerError, logAuditEvent } from "./telemetry.ts";
 import {
   checkPlatformBlacklist,
+  getLiveVendorNotifications,
   getPlatformSettings,
   getVendorAdminFlags,
   hashKycIdentity,
@@ -414,6 +415,7 @@ export function createCaterlogApiServer(
         const shouldTouchActivity =
           path !== "/api/v1/auth/me" &&
           path !== "/api/v1/auth/standby/lock" &&
+          path !== "/api/v1/vendor/notifications/live" &&
           path !== "/api/v1/events";
         authenticatedTenant = await resolveAuthenticatedSession(requestToken, {
           touchActivity: shouldTouchActivity,
@@ -483,6 +485,28 @@ export function createCaterlogApiServer(
             whatsapp: engine.whatsapp.getMode(),
             catalog: engine.catalog.getMode(),
           },
+        });
+      }
+
+      // 1b-live-notifs. Real-Time DB Notification Feed (`GET /api/v1/vendor/notifications/live`)
+      if (req.method === "GET" && path === "/api/v1/vendor/notifications/live") {
+        if (isDatabaseMode && authenticatedTenant?.vendorId) {
+          const notifications = await getLiveVendorNotifications(
+            authenticatedTenant.vendorId,
+          );
+          return sendJson(res, 200, { notifications });
+        }
+        return sendJson(res, 200, {
+          notifications: engine.notifications
+            .filter((n) => !n.isDismissed)
+            .slice(0, 50)
+            .map((n) => ({
+              ...n,
+              createdAt:
+                n.createdAt instanceof Date
+                  ? n.createdAt.toISOString()
+                  : String(n.createdAt),
+            })),
         });
       }
 

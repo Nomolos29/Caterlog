@@ -186,3 +186,37 @@ export async function getVendorAdminFlags(input: {
     return null;
   }
 }
+
+/**
+ * Queries live `VendorNotification` rows directly from Neon PostgreSQL so
+ * Super Admin broadcasts (`ANNOUNCEMENT`), KYC, payout, dispute, and security
+ * alerts appear in real time without waiting for engine cache expiry.
+ */
+export async function getLiveVendorNotifications(vendorId: string) {
+  if (!vendorId) return [];
+  try {
+    const rows = await prisma.vendorNotification.findMany({
+      where: {
+        vendorId,
+        isDismissed: false,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      notificationKey: r.notificationKey,
+      title: r.title,
+      message: r.message,
+      category: r.category,
+      isRead: r.isRead,
+      isDismissed: r.isDismissed,
+      linkText: r.linkText ?? undefined,
+      targetView: r.targetView ?? undefined,
+      targetRef: r.targetRef ?? undefined,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  } catch {
+    return [];
+  }
+}

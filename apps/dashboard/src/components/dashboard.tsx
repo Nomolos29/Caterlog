@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError, getStoredSessionToken, setStoredSessionToken } from "@/lib/api";
 import { subscribeToNeonRealtime } from "@/lib/neon-realtime";
@@ -325,6 +325,69 @@ export function Dashboard() {
       setStandbyExpiresAt(new Date(Date.now() + STANDBY_HARD_LIMIT_MS).toISOString());
     }
   }, []);
+
+  const seenLiveNotifKeysRef = useRef<Set<string>>(new Set());
+  const liveNotifInitializedRef = useRef<boolean>(false);
+
+  // Real-time VendorNotification sync (catches Super Admin broadcasts, KYC, payouts, disputes & security alerts live)
+  useEffect(() => {
+    if (!authSession || standbyLocked || typeof window === "undefined") return;
+    let cancelled = false;
+
+    const pollLiveNotifications = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await api.getLiveNotifications();
+        if (cancelled || !Array.isArray(res.notifications)) return;
+
+        // Seed seen keys on first fetch so existing history doesn't spam toasts on reload
+        if (!liveNotifInitializedRef.current) {
+          res.notifications.forEach((n) => seenLiveNotifKeysRef.current.add(n.notificationKey));
+          liveNotifInitializedRef.current = true;
+        } else {
+          for (const n of res.notifications) {
+            if (!seenLiveNotifKeysRef.current.has(n.notificationKey)) {
+              seenLiveNotifKeysRef.current.add(n.notificationKey);
+              if (!n.isRead && !n.isDismissed) {
+                notify.info(n.message, n.category === "ANNOUNCEMENT" ? `📢 ${n.title}` : n.title);
+              }
+            }
+          }
+        }
+
+        setState((prev) => {
+          if (!prev) return prev;
+          const prevKeySig = (prev.notifications || [])
+            .map((n) => `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`)
+            .join("|");
+          const nextKeySig = res.notifications
+            .map((n) => `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`)
+            .join("|");
+          if (prevKeySig === nextKeySig) return prev;
+          return { ...prev, notifications: res.notifications };
+        });
+      } catch {
+        // Non-fatal background sync
+      }
+    };
+
+    void pollLiveNotifications();
+    const intervalId = window.setInterval(() => void pollLiveNotifications(), 8_000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        void pollLiveNotifications();
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [authSession, standbyLocked]);
 
   // Listen for server HTTP 423 SESSION_STANDBY_LOCKED responses
   useEffect(() => {
