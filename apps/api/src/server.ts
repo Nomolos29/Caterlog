@@ -2688,6 +2688,13 @@ export function createCaterlogApiServer(
         if (!body.supplierIdOrSlug) {
           throw new HttpError(400, "supplierIdOrSlug is required.");
         }
+        // Always refresh live Growth & Pro/Concierge suppliers from Neon before mirroring so newly added stores are never "not found"
+        if (isDatabaseMode) {
+          const liveSuppliers = await listPublishedNetworkSuppliers(
+            engine.vendor.id,
+          );
+          engine.suppliers = liveSuppliers;
+        }
         const result = engine.mirrorSupplierCatalog(body);
         await engine.flushPersistence();
         return sendJson(res, 200, {

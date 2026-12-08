@@ -235,3 +235,70 @@ textarea {
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 180ms ease;
 }
+
+/* Smooth Dashboard Micro-Animations & Tactile Transitions */
+@keyframes dropdown-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes view-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmer-slide {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-dropdown-pop {
+  animation: dropdown-pop 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: top right;
+}
+
+.animate-view-transition {
+  animation: view-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-shimmer {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: shimmer-slide 1.4s ease-in-out infinite;
+}
+
+/* Smooth elevation & tactile polish on dashboard cards and tables */
+main .rounded-2xl,
+main .rounded-3xl {
+  transition: box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+main table tbody tr {
+  transition: background-color 130ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dropdown-pop,
+  .animate-view-transition,
+  .animate-shimmer {
+    animation: none !important;
+  }
+}

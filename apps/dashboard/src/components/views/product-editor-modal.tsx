@@ -235,6 +235,33 @@ export function ProductEditorModal({
   const [bookingLeadTimeDays, setBookingLeadTimeDays] = useState(
     product?.customFields?.bookingLeadTimeDays ? Number(product.customFields.bookingLeadTimeDays) : 14
   );
+  const [bookingAllowedTiers, setBookingAllowedTiers] = useState<string[]>(() => {
+    const raw = product?.customFields?.bookingAllowedTiers;
+    if (!raw || raw === "ALL") return ["ALL"];
+    return raw.split(",").map((s) => s.trim()).filter(Boolean);
+  });
+
+  const BOOKING_TIER_OPTIONS = [
+    { id: "ALL", label: "All Subscription Tiers" },
+    { id: "starter", label: "Solo Brand / Starter" },
+    { id: "reseller", label: "Dropshipper / Reseller" },
+    { id: "growth", label: "Growth Vendor" },
+    { id: "pro", label: "Pro / Concierge" },
+  ] as const;
+
+  const toggleBookingTier = (tierId: string) => {
+    if (tierId === "ALL") {
+      setBookingAllowedTiers(["ALL"]);
+      return;
+    }
+    setBookingAllowedTiers((prev) => {
+      const withoutAll = prev.filter((t) => t !== "ALL");
+      const next = withoutAll.includes(tierId)
+        ? withoutAll.filter((t) => t !== tierId)
+        : [...withoutAll, tierId];
+      return next.length === 0 ? ["ALL"] : next;
+    });
+  };
 
   // Images (Accepted: JPG, PNG, WEBP, GIF — max 5MB)
   const [images, setImages] = useState<string[]>(
@@ -627,6 +654,9 @@ export function ProductEditorModal({
       customFieldsRecord["bookingMoq"] = String(bookingMoq);
       customFieldsRecord["bookingDepositPercent"] = String(bookingDepositPercent);
       customFieldsRecord["bookingLeadTimeDays"] = String(bookingLeadTimeDays);
+      customFieldsRecord["bookingAllowedTiers"] = bookingAllowedTiers.includes("ALL")
+        ? "ALL"
+        : bookingAllowedTiers.join(",");
     } else {
       customFieldsRecord["isBookable"] = "false";
     }
@@ -1317,7 +1347,8 @@ export function ProductEditorModal({
           </div>
 
           {isBookable && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-gray-200/60 animate-in fade-in">
+            <div className="space-y-4 pt-2 border-t border-gray-200/60 animate-in fade-in">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-gray-700 mb-1">
                   Minimum Order Quantity (MOQ)
@@ -1366,6 +1397,37 @@ export function ProductEditorModal({
                   <span className="absolute right-3 top-2 text-[10px] text-gray-400">days</span>
                 </div>
               </div>
+            </div>
+
+            {/* Eligible Subscription Tiers for Booking */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-gray-700">
+                Eligible Subscription Tiers Allowed to Book
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {BOOKING_TIER_OPTIONS.map((tier) => {
+                  const active = bookingAllowedTiers.includes(tier.id);
+                  return (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      onClick={() => toggleBookingTier(tier.id)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        active
+                          ? "bg-[#0d5c3a] text-white border-[#0d5c3a] shadow-2xs"
+                          : "bg-white text-gray-700 border-gray-200 hover:border-gray-300"
+                      }`}
+                    >
+                      {active ? "✓ " : ""}
+                      {tier.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-gray-500">
+                Only merchants on the selected subscription tier(s) can place advance bookings for this product, and must pay the required deposit upfront.
+              </p>
+            </div>
             </div>
           )}
         </div>

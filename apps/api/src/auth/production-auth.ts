@@ -1118,6 +1118,7 @@ export async function listPublishedNetworkSuppliers(
   excludeVendorId?: string
 ): Promise<RuntimeSupplierProfile[]> {
   try {
+    // 1. All published Market Boost listings
     const listings = await prisma.marketBoostListing.findMany({
       where: {
         isPublished: true,
@@ -1138,47 +1139,40 @@ export async function listPublishedNetworkSuppliers(
       take: 100,
     });
 
-    const mapped: RuntimeSupplierProfile[] = listings.map((l) => {
-      const mirroredSet = new Set(
-        Array.isArray(l.mirroredProductSkus)
-          ? (l.mirroredProductSkus as string[]).map((s) => s.toUpperCase())
-          : []
-      );
-      const eligibleProducts =
-        mirroredSet.size > 0
-          ? l.vendor.products.filter((p) => mirroredSet.has(p.skuCode.toUpperCase()))
-          : l.vendor.products;
+    // 2. ALL active Growth & Pro/Concierge vendors are also mirrorable suppliers automatically!
+    const growthAndProVendors = await prisma.vendor.findMany({
+      where: {
+        role: { in: ["growth", "pro", "supplier", "vendor", "concierge"] },
+        storePaused: false,
+        conservatorshipActive: false,
+        ...(excludeVendorId ? { id: { not: excludeVendorId } } : {}),
+      },
+      include: {
+        marketBoostListing: true,
+        products: {
+          where: { isActive: true },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 100,
+    });
 
-      return {
-        id: l.vendor.id,
-        slug: l.vendor.slug,
-        name: l.businessName || l.vendor.businessName,
-        verified: l.vendor.verificationStatus === "VERIFIED",
-        cacNumber: l.vendor.cacNumber || "Registered",
-        category: l.category || "General Wholesale",
-        location: `${l.baseCity || l.vendor.baseCity || "Ikeja"}, ${l.baseState || l.vendor.baseState || "Lagos"}`,
-        state: l.baseState || l.vendor.baseState || "Lagos",
-        shippingScope:
-          (l.shippingScope as "LOCAL_STATE" | "SELECTED_STATES" | "NATIONWIDE") ||
-          "LOCAL_STATE",
-        allowInterstate: l.allowInterstate,
-        coveredStates: Array.isArray(l.coveredStates)
-          ? (l.coveredStates as string[])
-          : [l.baseState || "Lagos"],
-        coveredLgas: Array.isArray(l.coveredLgas) ? (l.coveredLgas as string[]) : [],
-        warehouseAddress: `${l.baseCity || "Ikeja"}, ${l.baseState || "Lagos"}`,
-        phone: l.vendor.whatsappPhone || "",
-        whatsapp: (l.vendor.whatsappPhone || "").replace(/\D/g, ""),
-        rating: 4.9,
-        totalFulfilled: 0,
-        subAccountCode: l.vendor.monnifySubAccountCode || "",
-        leadTime: l.fulfillmentMethod || "24h dispatch",
-        cutoffTime: "2:00 PM WAT",
-        wholesaleTerms: [
-          `MOQ: ${l.moq || "1 unit"}`,
-          l.deliveryNote || "Instant Monnify split settlement",
-        ],
-        catalogProducts: eligibleProducts.map((p) => {
+    const mapProducts = (
+      products: typeof listings[number]["vendor"]["products"],
+      fallbackCategory: string
+    ) =>
+      products
+        .filter((p) => {
+          const cf =
+            p.customFields && typeof p.customFields === "object" && !Array.isArray(p.customFields)
+              ? (p.customFields as Record<string, string>)
+              : {};
+          // Only expose own inventory (not already-mirrored items)
+          return !cf.supplierSku;
+        })
+        .map((p) => {
           const cf =
             p.customFields && typeof p.customFields === "object" && !Array.isArray(p.customFields)
               ? (p.customFields as Record<string, string>)
@@ -1200,17 +1194,109 @@ export async function listPublishedNetworkSuppliers(
             sku: p.skuCode,
             name: p.name,
             wholesalePriceNaira: ws > 0 ? ws : retail,
-            suggestedRetailNaira: ws > 0 ? Math.max(retail, Math.round(ws * 1.25)) : Math.round(retail * 1.25),
+            suggestedRetailNaira:
+              ws > 0 ? Math.max(retail, Math.round(ws * 1.25)) : Math.round(retail * 1.25),
             stock: Math.max(0, p.stockTotal - p.stockReserved),
-            moq: 1,
-            category: p.category || l.category || "General",
+            moq: cf.bookingMoq ? Math.max(1, Number(cf.bookingMoq) || 1) : 1,
+            category: p.category || fallbackCategory || "General",
             imageUrl: resolvedImg || undefined,
+            isBookable: cf.isBookable === "true",
+            bookingDepositPercent: cf.bookingDepositPercent
+              ? Number(cf.bookingDepositPercent)
+              : 30,
+            bookingLeadTimeDays: cf.bookingLeadTimeDays ? Number(cf.bookingLeadTimeDays) : 7,
+            bookingAllowedTiers: cf.bookingAllowedTiers || "ALL",
           };
-        }),
-      };
-    });
+        });
 
-    return mapped;
+    const byVendorId = new Map<string, RuntimeSupplierProfile>();
+
+    for (const l of listings) {
+      if (l.vendor.storePaused || l.vendor.conservatorshipActive) continue;
+      const mirroredSet = new Set(
+        Array.isArray(l.mirroredProductSkus)
+          ? (l.mirroredProductSkus as string[]).map((s) => s.toUpperCase())
+          : []
+      );
+      const eligibleProducts =
+        mirroredSet.size > 0
+          ? l.vendor.products.filter((p) => mirroredSet.has(p.skuCode.toUpperCase()))
+          : l.vendor.products;
+
+      byVendorId.set(l.vendor.id, {
+        id: l.vendor.id,
+        slug: l.vendor.slug,
+        name: l.businessName || l.vendor.businessName,
+        verified: l.vendor.verificationStatus === "VERIFIED",
+        cacNumber: l.vendor.cacNumber || "Registered",
+        category: l.category || "General Wholesale",
+        location: `${l.baseCity || l.vendor.baseCity || "Ikeja"}, ${l.baseState || l.vendor.baseState || "Lagos"}`,
+        state: l.baseState || l.vendor.baseState || "Lagos",
+        shippingScope:
+          (l.shippingScope as "LOCAL_STATE" | "SELECTED_STATES" | "NATIONWIDE") ||
+          "NATIONWIDE",
+        allowInterstate: l.allowInterstate ?? true,
+        coveredStates: Array.isArray(l.coveredStates)
+          ? (l.coveredStates as string[])
+          : [l.baseState || "Lagos"],
+        coveredLgas: Array.isArray(l.coveredLgas) ? (l.coveredLgas as string[]) : [],
+        warehouseAddress: `${l.baseCity || "Ikeja"}, ${l.baseState || "Lagos"}`,
+        phone: l.vendor.whatsappPhone || "",
+        whatsapp: (l.vendor.whatsappPhone || "").replace(/\D/g, ""),
+        rating: 4.9,
+        totalFulfilled: 0,
+        subAccountCode: l.vendor.monnifySubAccountCode || "",
+        leadTime: l.fulfillmentMethod || "24h dispatch",
+        cutoffTime: "2:00 PM WAT",
+        wholesaleTerms: [
+          `MOQ: ${l.moq || "1 unit"}`,
+          l.deliveryNote || "Instant Monnify split settlement",
+        ],
+        catalogProducts: mapProducts(eligibleProducts, l.category || "General"),
+      });
+    }
+
+    for (const v of growthAndProVendors) {
+      if (byVendorId.has(v.id)) continue;
+      const catalogProducts = mapProducts(v.products, "General");
+      if (catalogProducts.length === 0) continue;
+      const mb = v.marketBoostListing;
+      const baseCity = mb?.baseCity || v.baseCity || "Ikeja";
+      const baseState = mb?.baseState || v.baseState || "Lagos";
+      byVendorId.set(v.id, {
+        id: v.id,
+        slug: v.slug,
+        name: mb?.businessName || v.businessName,
+        verified: v.verificationStatus === "VERIFIED",
+        cacNumber: v.cacNumber || "Registered",
+        category: mb?.category || catalogProducts[0]?.category || "General Wholesale",
+        location: `${baseCity}, ${baseState}`,
+        state: baseState,
+        shippingScope:
+          (mb?.shippingScope as "LOCAL_STATE" | "SELECTED_STATES" | "NATIONWIDE") ||
+          "NATIONWIDE",
+        allowInterstate: mb?.allowInterstate ?? true,
+        coveredStates: Array.isArray(mb?.coveredStates)
+          ? (mb.coveredStates as string[])
+          : [baseState],
+        coveredLgas: Array.isArray(mb?.coveredLgas) ? (mb.coveredLgas as string[]) : [],
+        warehouseAddress: `${baseCity}, ${baseState}`,
+        phone: v.whatsappPhone || "",
+        whatsapp: (v.whatsappPhone || "").replace(/\D/g, ""),
+        rating: 4.9,
+        totalFulfilled: 0,
+        subAccountCode: v.monnifySubAccountCode || "",
+        leadTime: mb?.fulfillmentMethod || "24h dispatch",
+        cutoffTime: "2:00 PM WAT",
+        wholesaleTerms: [
+          `MOQ: ${mb?.moq || "1 unit"}`,
+          mb?.deliveryNote || "Instant Monnify split settlement",
+        ],
+        catalogProducts,
+      });
+    }
+
+    return Array.from(byVendorId.values());
   } catch (err) {
     console.warn("[TenantRegistry] Failed to load published suppliers:", err);
     return [];

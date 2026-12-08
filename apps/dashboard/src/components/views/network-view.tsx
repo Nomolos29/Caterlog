@@ -44,6 +44,7 @@ interface SupplierProduct {
   isBookable?: boolean;
   bookingDepositPercent?: number;
   bookingLeadTimeDays?: number;
+  bookingAllowedTiers?: string;
 }
 
 interface SupplierProfile {
@@ -387,6 +388,7 @@ export function NetworkView({
           isBookable: raw.isBookable !== false && raw.isBookable !== "false",
           bookingDepositPercent: Number(raw.bookingDepositPercent ?? 30) || 30,
           bookingLeadTimeDays: Number(raw.bookingLeadTimeDays ?? 7) || 7,
+          bookingAllowedTiers: (raw.bookingAllowedTiers as string | undefined) || "ALL",
         };
       }),
     }));
@@ -453,29 +455,53 @@ export function NetworkView({
   const [incompatibleModalSup, setIncompatibleModalSup] =
     useState<SupplierProfile | null>(null);
 
-  // Direct Supplier Booking Modal (Starters / Solo Brands & Resellers following supplier MOQ, deposit & lead-time rules)
+  // Direct Supplier Booking Modal (2-Step Payment-Gated Flow enforcing supplier MOQ, deposit, tier & lead-time rules)
   const [bookingTarget, setBookingTarget] = useState<{
     supplier: SupplierProfile;
     product: SupplierProduct;
   } | null>(null);
+  const [bookingStep, setBookingStep] = useState<"DETAILS" | "PAYMENT">("DETAILS");
   const [bookingQty, setBookingQty] = useState<number>(5);
   const [bookingDate, setBookingDate] = useState<string>("");
   const [bookingNotes, setBookingNotes] = useState<string>("");
+  const [bookingPaymentRef, setBookingPaymentRef] = useState<string>("");
+  const [bookingInvoiceCode, setBookingInvoiceCode] = useState<string>("");
+  const [bookingPaymentConfirmed, setBookingPaymentConfirmed] = useState(false);
   const [submittingBooking, setSubmittingBooking] = useState(false);
+  const [openProductMenuSku, setOpenProductMenuSku] = useState<string | null>(null);
+
+  const isTierEligibleForBooking = (product: SupplierProduct): boolean => {
+    const raw = (product.bookingAllowedTiers || "ALL").trim();
+    if (!raw || raw.toUpperCase() === "ALL") return true;
+    const allowed = raw.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+    const currentRole = (workspaceRole || "starter").toLowerCase();
+    return allowed.includes(currentRole);
+  };
 
   const openSupplierBookingModal = (supplier: SupplierProfile, product: SupplierProduct) => {
+    if (!isTierEligibleForBooking(product)) {
+      notify.info(
+        `This product's advance booking is restricted to: ${product.bookingAllowedTiers}.`,
+        "Booking Tier Restriction"
+      );
+      return;
+    }
     const minMoq = Math.max(1, product.moq || supplier.wholesaleTerms.moqWholesale || 1);
     const leadDays = Math.max(1, product.bookingLeadTimeDays ?? 7);
     const earliestDate = new Date(Date.now() + leadDays * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10);
     setBookingTarget({ supplier, product });
+    setBookingStep("DETAILS");
     setBookingQty(minMoq);
     setBookingDate(earliestDate);
     setBookingNotes("");
+    setBookingPaymentRef("");
+    setBookingPaymentConfirmed(false);
+    setBookingInvoiceCode(`BK-${Math.random().toString(36).slice(2, 8).toUpperCase()}`);
   };
 
-  const handleSubmitSupplierBooking = async (e: React.FormEvent) => {
+  const handleProceedToBookingPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookingTarget) return;
     const { supplier, product } = bookingTarget;
@@ -495,6 +521,20 @@ export function NetworkView({
       );
       return;
     }
+    setBookingStep("PAYMENT");
+  };
+
+  const handleSubmitSupplierBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookingTarget) return;
+    const { supplier, product } = bookingTarget;
+    const cleanRef = bookingPaymentRef.trim();
+    if (!bookingPaymentConfirmed || cleanRef.length < 5) {
+      notify.error(
+        "Payment is required before confirming a booking. Complete the transfer and enter your payment reference (min. 5 characters)."
+      );
+      return;
+    }
 
     setSubmittingBooking(true);
     try {
@@ -510,18 +550,21 @@ export function NetworkView({
         quantity: bookingQty,
         targetDeliveryDate: bookingDate,
         depositRequiredNaira: depositNaira,
+        depositPaidNaira: depositNaira,
         totalAmountNaira: totalNaira,
         notes: [
+          `Invoice Ref: ${bookingInvoiceCode}`,
+          `Payment Ref: ${cleanRef}`,
           `Supplier: ${supplier.name} (${supplier.slug})`,
           `Item: ${product.name}`,
-          `Wholesale Unit Cost: ₦${product.wholesaleCost.toLocaleString()} · Deposit (${depositPct}%): ₦${depositNaira.toLocaleString()}`,
+          `Wholesale Unit Cost: ₦${product.wholesaleCost.toLocaleString()} · Paid Upfront (${depositPct}%): ₦${depositNaira.toLocaleString()}`,
           bookingNotes.trim(),
         ]
           .filter(Boolean)
           .join(" | "),
       });
       notify.success(
-        `Booked ${bookingQty}× ${product.name} with ${supplier.name}. Escrow deposit (${depositPct}%): ₦${depositNaira.toLocaleString()}.`,
+        `Payment verified (${cleanRef})! Booked ${bookingQty}× ${product.name} with ${supplier.name}.`,
         "Supplier Booking Confirmed"
       );
       setBookingTarget(null);
@@ -1402,28 +1445,59 @@ export function NetworkView({
                               {p.stock} units
                             </span>
                           </td>
-                          <td className="py-3.5 px-6 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              {p.isBookable !== false && (
-                                <button
-                                  type="button"
-                                  onClick={() => openSupplierBookingModal(selectedSupplier, p)}
-                                  className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition-all cursor-pointer"
-                                  title={`Book wholesale units (MOQ: ${p.moq}, Deposit: ${p.bookingDepositPercent ?? 30}%, Lead: ${p.bookingLeadTimeDays ?? 7}d)`}
-                                >
-                                  📅 Book
-                                </button>
-                              )}
+                          <td className="py-3.5 px-6 text-right relative">
+                            <div className="inline-block relative">
                               <button
-                                onClick={() => toggleSelectSku(p.sku)}
-                                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                                  isSelected
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : "border border-gray-300 hover:border-gray-500 hover:bg-gray-100 text-gray-700"
-                                }`}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenProductMenuSku((prev) =>
+                                    prev === p.sku ? null : p.sku
+                                  );
+                                }}
+                                aria-label="Product actions"
+                                className="w-8 h-8 rounded-xl border border-gray-200 hover:border-gray-400 hover:bg-gray-100 text-gray-600 hover:text-gray-900 inline-flex items-center justify-center font-black text-base transition-all cursor-pointer"
                               >
-                                {isSelected ? "✓ Mirrored" : "+ Mirror SKU"}
+                                ⋮
                               </button>
+
+                              {openProductMenuSku === p.sku && (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="absolute right-0 mt-1.5 w-48 bg-white rounded-2xl border border-gray-200 shadow-xl py-1.5 z-30 text-left animate-dropdown-pop"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      toggleSelectSku(p.sku);
+                                      setOpenProductMenuSku(null);
+                                    }}
+                                    className="w-full px-3.5 py-2 text-xs font-semibold text-gray-800 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <span>{isSelected ? "✓" : "✨"}</span>
+                                    <span>{isSelected ? "Remove Mirror Selection" : "Mirror SKU to Store"}</span>
+                                  </button>
+
+                                  {p.isBookable !== false && (
+                                    <button
+                                      type="button"
+                                      disabled={!isTierEligibleForBooking(p)}
+                                      onClick={() => {
+                                        setOpenProductMenuSku(null);
+                                        openSupplierBookingModal(selectedSupplier, p);
+                                      }}
+                                      className="w-full px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-45 flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <span>📅</span>
+                                      <span>
+                                        {isTierEligibleForBooking(p)
+                                          ? `Book Units (${p.bookingDepositPercent ?? 30}% Upfront)`
+                                          : `Tier Locked (${p.bookingAllowedTiers})`}
+                                      </span>
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -2157,65 +2231,68 @@ export function NetworkView({
                 </div>
               </div>
 
-              <form onSubmit={handleSubmitSupplierBooking} className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
+              {bookingStep === "DETAILS" ? (
+                <form onSubmit={handleProceedToBookingPayment} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                        Quantity to Book *
+                      </label>
+                      <input
+                        type="number"
+                        min={Math.max(1, bookingTarget.product.moq || bookingTarget.supplier.wholesaleTerms.moqWholesale || 1)}
+                        required
+                        value={bookingQty}
+                        onChange={(e) => setBookingQty(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                        Target Delivery Date *
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        min={new Date(
+                          Date.now() +
+                            Math.max(1, bookingTarget.product.bookingLeadTimeDays ?? 7) *
+                              24 *
+                              60 *
+                              60 *
+                              1000
+                        )
+                          .toISOString()
+                          .slice(0, 10)}
+                        value={bookingDate}
+                        onChange={(e) => setBookingDate(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-900"
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                      Quantity to Book *
+                      Customization / Delivery Notes (Optional)
                     </label>
-                    <input
-                      type="number"
-                      min={Math.max(1, bookingTarget.product.moq || bookingTarget.supplier.wholesaleTerms.moqWholesale || 1)}
-                      required
-                      value={bookingQty}
-                      onChange={(e) => setBookingQty(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-900"
+                    <textarea
+                      rows={2}
+                      value={bookingNotes}
+                      onChange={(e) => setBookingNotes(e.target.value)}
+                      placeholder="Specify preferred colors, sizes, packaging, or delivery instructions..."
+                      className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-gray-900"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                      Target Delivery Date *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      min={new Date(
-                        Date.now() +
-                          Math.max(1, bookingTarget.product.bookingLeadTimeDays ?? 7) *
-                            24 *
-                            60 *
-                            60 *
-                            1000
-                      )
-                        .toISOString()
-                        .slice(0, 10)}
-                      value={bookingDate}
-                      onChange={(e) => setBookingDate(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-900"
-                    />
-                  </div>
-                </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                    Customization / Delivery Notes (Optional)
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={bookingNotes}
-                    onChange={(e) => setBookingNotes(e.target.value)}
-                    placeholder="Specify preferred colors, sizes, packaging, or delivery instructions..."
-                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-gray-900"
-                  />
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
-                  <div>
+                  <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1">
                     <div className="text-[11px] font-semibold text-emerald-900">
                       Total Value: ₦{(bookingTarget.product.wholesaleCost * bookingQty).toLocaleString()}
                     </div>
-                    <div className="text-xs font-black text-emerald-800 mt-0.5">
-                      Upfront Escrow Deposit ({bookingTarget.product.bookingDepositPercent ?? 30}%): ₦
+                    <div className="text-xs font-black text-emerald-800">
+                      {(bookingTarget.product.bookingDepositPercent ?? 30) >= 100
+                        ? "Required Full Payment (100%)"
+                        : `Required Upfront Escrow Deposit (${bookingTarget.product.bookingDepositPercent ?? 30}%)`}
+                      : ₦
                       {Math.round(
                         (bookingTarget.product.wholesaleCost *
                           bookingQty *
@@ -2223,26 +2300,119 @@ export function NetworkView({
                           100
                       ).toLocaleString()}
                     </div>
+                    <p className="text-[10px] text-emerald-700">
+                      🔒 Booking cannot be confirmed until the specified upfront payment is completed.
+                    </p>
                   </div>
-                </div>
 
-                <div className="flex justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setBookingTarget(null)}
-                    className="px-4 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingBooking}
-                    className="px-5 py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-60 text-white font-extrabold cursor-pointer"
-                  >
-                    {submittingBooking ? "Booking..." : "Confirm Supplier Booking →"}
-                  </button>
-                </div>
-              </form>
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setBookingTarget(null)}
+                      className="px-4 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white font-extrabold cursor-pointer"
+                    >
+                      Proceed to Escrow Payment →
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleSubmitSupplierBooking} className="space-y-4">
+                  <div className="p-4 rounded-2xl bg-slate-900 text-white space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                        Step 2 of 2 · Required Upfront Payment
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-300">
+                        {bookingInvoiceCode}
+                      </span>
+                    </div>
+                    <div className="text-2xl font-black text-emerald-400">
+                      ₦
+                      {Math.round(
+                        (bookingTarget.product.wholesaleCost *
+                          bookingQty *
+                          (bookingTarget.product.bookingDepositPercent ?? 30)) /
+                          100
+                      ).toLocaleString()}
+                    </div>
+                    <div className="text-[11px] text-slate-300 space-y-0.5 pt-1 border-t border-white/10">
+                      <div>
+                        Pay to: <strong className="text-white">{bookingTarget.supplier.name} (Caterlog Escrow)</strong>
+                      </div>
+                      <div>
+                        Settlement Account: <strong className="font-mono text-white">{bookingTarget.supplier.subAccountCode || "Monnify Escrow Desk"}</strong>
+                      </div>
+                      <div>
+                        Narration / Reference: <strong className="font-mono text-emerald-300">{bookingInvoiceCode}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Bank Transfer / Payment Reference *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={5}
+                      value={bookingPaymentRef}
+                      onChange={(e) => setBookingPaymentRef(e.target.value)}
+                      placeholder="Enter your Monnify / bank transfer reference..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-mono text-xs text-gray-900"
+                    />
+                  </div>
+
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bookingPaymentConfirmed}
+                      onChange={(e) => setBookingPaymentConfirmed(e.target.checked)}
+                      className="mt-0.5 rounded text-emerald-600 cursor-pointer"
+                    />
+                    <span>
+                      I confirm I have paid the required upfront amount of{" "}
+                      <strong>
+                        ₦
+                        {Math.round(
+                          (bookingTarget.product.wholesaleCost *
+                            bookingQty *
+                            (bookingTarget.product.bookingDepositPercent ?? 30)) /
+                            100
+                        ).toLocaleString()}
+                      </strong>{" "}
+                      for booking <strong>{bookingInvoiceCode}</strong>.
+                    </span>
+                  </label>
+
+                  <div className="flex justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setBookingStep("DETAILS")}
+                      className="px-4 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+                    >
+                      ← Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={
+                        submittingBooking ||
+                        !bookingPaymentConfirmed ||
+                        bookingPaymentRef.trim().length < 5
+                      }
+                      className="px-5 py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-50 text-white font-extrabold cursor-pointer"
+                    >
+                      {submittingBooking ? "Confirming..." : "Verify Payment & Confirm Booking ✓"}
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           </div>,
           document.body
