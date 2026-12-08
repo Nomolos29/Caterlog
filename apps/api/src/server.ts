@@ -11,11 +11,17 @@ import { CaterlogStage1Engine } from "./runtime-engine.ts";
 import { captureServerError, logAuditEvent } from "./telemetry.ts";
 import {
   checkPlatformBlacklist,
+  computeDynamicTierPricing,
   getLiveVendorNotifications,
   getPlatformSettings,
   getVendorAdminFlags,
   hashKycIdentity,
   isWhatsappPhoneBlocked,
+  markVendorWhatsappTokenExpiredDb,
+  recordSubscriptionInvoiceDb,
+  saveKycDocumentUrlsDb,
+  syncResellerProductListingsDb,
+  touchVendorWebhookHealthDb,
 } from "./admin-controls.ts";
 import type { StaffPermissionKey, VendorSession } from "./runtime-types.ts";
 import { createEngineFromEnv } from "./bootstrap.ts";
@@ -484,6 +490,22 @@ export function createCaterlogApiServer(
             monnify: engine.monnify.getMode(),
             whatsapp: engine.whatsapp.getMode(),
             catalog: engine.catalog.getMode(),
+          },
+        });
+      }
+
+      // 1b-pricing. Dynamic Platform Pricing (`GET /api/v1/public/pricing` from PlatformSetting)
+      if (req.method === "GET" && path === "/api/v1/public/pricing") {
+        const settings = await getPlatformSettings();
+        return sendJson(res, 200, {
+          ngnUsdtRate: settings.ngnUsdtRate,
+          fxBufferPercent: settings.fxBufferPercent,
+          platformFeeBps: settings.platformFeeBps,
+          tiers: {
+            RESELLER: computeDynamicTierPricing("RESELLER", "MONTHLY", settings),
+            STARTER: computeDynamicTierPricing("STARTER", "MONTHLY", settings),
+            GROWTH: computeDynamicTierPricing("GROWTH", "MONTHLY", settings),
+            PRO: computeDynamicTierPricing("PRO", "MONTHLY", settings),
           },
         });
       }
@@ -1848,6 +1870,7 @@ export function createCaterlogApiServer(
 
                 // Super Admin & Vendor WhatsApp Buyer Blocklist (`BlockedWhatsappUser`)
                 if (isDatabaseMode && fromPhone) {
+                  void touchVendorWebhookHealthDb(engine.vendor.id);
                   const isBlocked = await isWhatsappPhoneBlocked(
                     fromPhone,
                     engine.vendor.id,
@@ -2794,6 +2817,14 @@ export function createCaterlogApiServer(
         }
         const result = engine.mirrorSupplierCatalog(body);
         await engine.flushPersistence();
+        if (isDatabaseMode && result.mirroredProducts.length > 0) {
+          await syncResellerProductListingsDb({
+            resellerVendorId: engine.vendor.id,
+            resellerUserId: authenticatedTenant?.userId,
+            supplierVendorId: result.mirror.supplierId,
+            mirroredProducts: result.mirroredProducts,
+          });
+        }
         return sendJson(res, 200, {
           status: "mirrored",
           mirror: result.mirror,
@@ -2871,6 +2902,8 @@ export function createCaterlogApiServer(
           instagramHandle?: string;
           cacDocumentUploaded?: boolean;
           idDocumentUploaded?: boolean;
+          cacDocumentUrl?: string;
+          idDocumentUrl?: string;
         };
         if (!body.cacNumber || !body.accountNumber) {
           throw new HttpError(
@@ -2895,6 +2928,12 @@ export function createCaterlogApiServer(
         }
         const submission = engine.submitKyc(body);
         await engine.flushPersistence();
+        if (isDatabaseMode && (body.cacDocumentUrl || body.idDocumentUrl)) {
+          await saveKycDocumentUrlsDb(engine.vendor.id, {
+            cacDocumentUrl: body.cacDocumentUrl,
+            idDocumentUrl: body.idDocumentUrl,
+          });
+        }
         return sendJson(res, 200, {
           status: "submitted",
           submission,
@@ -2962,10 +3001,21 @@ export function createCaterlogApiServer(
         if (!body.planId) {
           throw new HttpError(400, "planId is required.");
         }
-        const subscription = engine.updateSubscription(
-          body.planId,
-          body.billingCycle || "MONTHLY",
-        );
+        const cycle = body.billingCycle || "MONTHLY";
+        const subscription = engine.updateSubscription(body.planId, cycle);
+        if (isDatabaseMode) {
+          const settings = await getPlatformSettings();
+          const dynPrice = computeDynamicTierPricing(body.planId, cycle, settings);
+          subscription.priceUsd = dynPrice.amountUsd;
+          subscription.priceNaira = dynPrice.amountNaira;
+          subscription.platformFeeBps = settings.platformFeeBps;
+          await recordSubscriptionInvoiceDb({
+            vendorId: engine.vendor.id,
+            accountUserId: authenticatedTenant?.userId,
+            tier: body.planId,
+            billingCycle: cycle,
+          });
+        }
         await engine.flushPersistence();
         return sendJson(res, 200, {
           status: "upgraded",

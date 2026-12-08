@@ -17,6 +17,7 @@ export interface NotificationRecord {
     | "KYC"
     | "DISPUTES"
     | "SECURITY"
+    | "ACCOUNT"
     | "ORDERS"
     | "PAYOUTS"
     | "INVENTORY"
@@ -290,7 +291,8 @@ export function NotificationsView({
         n.category !== "SYSTEM" &&
         n.category !== "KYC" &&
         n.category !== "DISPUTES" &&
-        n.category !== "SECURITY"
+        n.category !== "SECURITY" &&
+        n.category !== "ACCOUNT"
       ) {
         return false;
       }

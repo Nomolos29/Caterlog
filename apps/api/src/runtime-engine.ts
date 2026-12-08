@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { markVendorWhatsappTokenExpiredDb } from "./admin-controls.ts";
 import {
   assertValidOrderTransition,
   computeDiscountKobo,
@@ -1418,17 +1419,25 @@ export class CaterlogStage1Engine {
           process.env.WHATSAPP_PHONE_NUMBER_ID ||
           this.vendor.whatsappPhoneId;
 
-    await this.whatsapp.sendWhatsAppMessage({
-      toPhone: params.toPhone,
-      text: params.text,
-      imageUrl: finalImageUrl,
-      mediaBuffer,
-      mediaContentType,
-      quickReplies: params.quickReplies,
-      headerText: params.headerText,
-      footerText: params.footerText,
-      vendorPhoneId: resolvedVendorPhoneId,
-    });
+    try {
+      await this.whatsapp.sendWhatsAppMessage({
+        toPhone: params.toPhone,
+        text: params.text,
+        imageUrl: finalImageUrl,
+        mediaBuffer,
+        mediaContentType,
+        quickReplies: params.quickReplies,
+        headerText: params.headerText,
+        footerText: params.footerText,
+        vendorPhoneId: resolvedVendorPhoneId,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/\b401\b|\bcode["']?\s*[:=]\s*190\b|OAuthException|token.*expired/i.test(msg)) {
+        void markVendorWhatsappTokenExpiredDb(this.vendor.id);
+      }
+      console.warn("[whatsapp:dispatch] Outbound send warning:", msg);
+    }
 
     this.appendChat({
       channel: params.channel,

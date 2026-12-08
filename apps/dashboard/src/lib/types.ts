@@ -843,6 +843,7 @@ export interface VendorNotificationItem {
     | "KYC"
     | "DISPUTES"
     | "SECURITY"
+    | "ACCOUNT"
     | "ORDERS"
     | "PAYOUTS"
     | "INVENTORY"
