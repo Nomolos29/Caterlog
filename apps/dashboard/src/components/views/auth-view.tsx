@@ -25,6 +25,7 @@ type AuthStep =
   | "FORGOT_PASSWORD"
   | "RESET_PASSWORD"
   | "SIGNUP_ACCOUNT"
+  | "SIGNUP_VERIFY_EMAIL"
   | "SIGNUP_STORE_PATH"
   | "SIGNUP_OPTIONAL_SOCIALS";
 
@@ -49,6 +50,9 @@ export function AuthView({
   const [confirmSignupPassword, setConfirmSignupPassword] = useState("");
   const [showSignupPassword, setShowSignupPassword] = useState(false);
   const [signupPhone, setSignupPhone] = useState("");
+  const [emailVerifyCode, setEmailVerifyCode] = useState("");
+  const [devEmailVerifyHint, setDevEmailVerifyHint] = useState<string | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
 
   // Registration Step 2: Business Path & Storefront
   const [businessName, setBusinessName] = useState("");
@@ -128,9 +132,10 @@ export function AuthView({
     }
   };
 
-  const handleContinueToStoreStep = (e: React.FormEvent) => {
+  const handleContinueToStoreStep = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setSuccessMessage(null);
     const cleanEmail = signupEmail.trim().toLowerCase();
     if (!fullName.trim() || fullName.trim().length < 2) {
       setErrorMessage("Please enter your full name.");
@@ -148,7 +153,52 @@ export function AuthView({
       setErrorMessage("Passwords do not match. Please re-enter your password to confirm.");
       return;
     }
-    setStep("SIGNUP_STORE_PATH");
+    if (emailVerified) {
+      setStep("SIGNUP_STORE_PATH");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await api.requestSignupEmailCode(cleanEmail, fullName.trim());
+      setDevEmailVerifyHint(
+        res.devVerifyCode ? `Local dev verification code: ${res.devVerifyCode}` : null
+      );
+      setSuccessMessage(res.message);
+      setStep("SIGNUP_VERIFY_EMAIL");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Could not send verification code."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmEmailVerification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    const cleanCode = emailVerifyCode.replace(/\D/g, "");
+    if (cleanCode.length !== 6) {
+      setErrorMessage("Please enter the 6-digit verification code sent to your email.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.confirmSignupEmailCode({
+        email: signupEmail.trim().toLowerCase(),
+        code: cleanCode,
+      });
+      setEmailVerified(true);
+      setDevEmailVerifyHint(null);
+      setStep("SIGNUP_STORE_PATH");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Invalid or expired verification code."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleRegisterStoreSubmit = async (e: React.FormEvent) => {
@@ -754,9 +804,85 @@ export function AuthView({
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-2xl bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white font-bold shadow-lg shadow-emerald-900/15 transition-all cursor-pointer"
+              disabled={submitting}
+              className="w-full py-3.5 rounded-2xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-60 text-white font-bold shadow-lg shadow-emerald-900/15 transition-all cursor-pointer"
             >
-              Continue to Store Setup →
+              {submitting ? "Sending verification code..." : "Verify Email & Continue →"}
+            </button>
+
+            <p className="text-[11px] text-center text-slate-400">
+              By creating an account, you agree to our{" "}
+              <a href="/terms" target="_blank" rel="noreferrer" className="text-emerald-700 font-semibold hover:underline">
+                Terms of Service
+              </a>{" "}
+              and{" "}
+              <a href="/privacy" target="_blank" rel="noreferrer" className="text-emerald-700 font-semibold hover:underline">
+                Privacy Policy
+              </a>
+              .
+            </p>
+          </form>
+        )}
+
+        {/* ================================================================ */}
+        {/* STEP 1B: 6-DIGIT EMAIL VERIFICATION                              */}
+        {/* ================================================================ */}
+        {step === "SIGNUP_VERIFY_EMAIL" && (
+          <form onSubmit={handleConfirmEmailVerification} className="space-y-5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                Email Verification
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null);
+                  setStep("SIGNUP_ACCOUNT");
+                }}
+                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                ← Edit Email
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+                Verify your email address
+              </h1>
+              <p className="text-xs text-slate-500">
+                Enter the 6-digit code sent to <strong>{signupEmail}</strong> to protect your
+                storefront and recovery access.
+              </p>
+            </div>
+
+            {devEmailVerifyHint && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-mono font-bold">
+                {devEmailVerifyHint}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                6-Digit Verification Code
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={emailVerifyCode}
+                onChange={(e) => setEmailVerifyCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="000000"
+                className="w-full text-center tracking-[0.55em] text-xl font-black px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white text-slate-900 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-600"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting || emailVerifyCode.length !== 6}
+              className="w-full py-3.5 rounded-2xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-60 text-white font-bold shadow-lg shadow-emerald-900/15 transition-all cursor-pointer"
+            >
+              {submitting ? "Verifying..." : "Verify & Choose Store Path →"}
             </button>
           </form>
         )}

@@ -789,10 +789,10 @@ export const api = {
     });
   },
 
-  async emergencyFreezeStore(token: string): Promise<{ status: string; message: string; state: VendorState }> {
+  async emergencyFreezeStore(token?: string): Promise<{ status: string; message: string; state: VendorState }> {
     return request("/api/v1/security/freeze", {
       method: "POST",
-      ...jsonBody({ token }),
+      ...jsonBody(token ? { token } : {}),
     });
   },
 
@@ -1576,6 +1576,31 @@ export const api = {
     } finally {
       setStoredSessionToken(null);
     }
+  },
+
+  requestSignupEmailCode(email: string, fullName?: string): Promise<{
+    ok: boolean;
+    message: string;
+    expiresInSeconds: number;
+    devVerifyCode?: string;
+  }> {
+    return request("/api/v1/auth/verify-email/request", {
+      method: "POST",
+      ...jsonBody({ email, fullName }),
+    });
+  },
+
+  confirmSignupEmailCode(input: {
+    email: string;
+    code: string;
+  }): Promise<{
+    ok: boolean;
+    verified: boolean;
+  }> {
+    return request("/api/v1/auth/verify-email/confirm", {
+      method: "POST",
+      ...jsonBody(input),
+    });
   },
 
   requestPasswordReset(email: string): Promise<{

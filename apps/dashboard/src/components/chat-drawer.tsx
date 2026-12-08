@@ -978,17 +978,6 @@ export function ChatDrawer({
                     />
                   )}
 
-                  {m.audioUrl && (
-                    <div className="mb-2">
-                      <audio
-                        controls
-                        preload="metadata"
-                        src={m.audioUrl}
-                        className="w-full max-w-[260px] h-9 rounded-lg"
-                      />
-                    </div>
-                  )}
-
                   <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.text}</div>
 
                   {/* Interactive Quick Replies */}
@@ -1123,28 +1112,6 @@ export function ChatDrawer({
             onChange={(e) => setInputText(e.target.value)}
             className="flex-1 min-w-0 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 focus:outline-none focus:border-emerald-500"
           />
-
-          {activeChannel === "BUYER_SHOP_WA" && senderRole === "CUSTOMER" && (
-            <button
-              type="button"
-              disabled={sending}
-              onClick={() => void handleVoiceNoteButton()}
-              title={
-                recordingVoice
-                  ? "Stop recording & send voice note"
-                  : inputText.trim()
-                  ? "Send typed text as a Voice Note order/booking"
-                  : "Record a live Voice Note for order or booking"
-              }
-              className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 ${
-                recordingVoice
-                  ? "bg-rose-600 text-white border-rose-600 animate-pulse"
-                  : "bg-gray-100 hover:bg-emerald-50 text-gray-700 hover:text-emerald-700 border-gray-200"
-              }`}
-            >
-              {recordingVoice ? "⏹️" : "🎤"}
-            </button>
-          )}
 
           <button
             type="submit"

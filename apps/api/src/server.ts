@@ -8,7 +8,7 @@ import {
 } from "@caterlog/commerce-core";
 import { isTerritoryDeliverable } from "@caterlog/shared";
 import { CaterlogStage1Engine } from "./runtime-engine.ts";
-import { encodeVoiceNoteDataUrl } from "./voice/voice-note.service.ts";
+import { captureServerError, logAuditEvent } from "./telemetry.ts";
 import type { StaffPermissionKey, VendorSession } from "./runtime-types.ts";
 import { createEngineFromEnv } from "./bootstrap.ts";
 import { renderDynamicProductOgSvg } from "./og-card.ts";
@@ -19,6 +19,7 @@ import {
   buildSessionCookieHeader,
   checkAuthRateLimit,
   confirmPasswordReset,
+  confirmSignupEmailVerification,
   findVendorSlugByOrderShortCode,
   findVendorSlugByWhatsApp,
   getActiveCartImpactForProductDb,
@@ -32,6 +33,7 @@ import {
   registerUserWithVendor,
   releaseShopperCartHoldsDb,
   requestPasswordResetCode,
+  requestSignupEmailVerification,
   resolveAuthenticatedSession,
   resolveCanonicalProductIdMap,
   revokeAuthSession,
@@ -847,6 +849,74 @@ export function createCaterlogApiServer(
           throw new HttpError(400, "Please enter a valid 6-digit security passcode.");
         }
         return sendJson(res, 200, { unlocked: true });
+      }
+
+      // 1c-verify-email-req. Request 6-Digit Email Verification Code on Signup (`POST /api/v1/auth/verify-email/request`)
+      if (req.method === "POST" && path === "/api/v1/auth/verify-email/request") {
+        const rawBody = await readRawBody(req);
+        const body = (rawBody ? JSON.parse(rawBody) : {}) as {
+          email?: string;
+          fullName?: string;
+        };
+        const rl = checkAuthRateLimit(
+          `verify-email:${clientIp}:${(body.email || "").trim().toLowerCase()}`,
+          8,
+          15 * 60 * 1000,
+        );
+        if (!rl.allowed) {
+          throw new HttpError(
+            429,
+            `Too many verification requests. Please try again in ${rl.retryAfterSec} seconds.`,
+          );
+        }
+        try {
+          const result = await requestSignupEmailVerification(
+            body.email || "",
+            body.fullName,
+          );
+          return sendJson(res, 200, result);
+        } catch (err) {
+          const status = (err as { status?: number })?.status || 400;
+          throw new HttpError(
+            status,
+            err instanceof Error
+              ? err.message
+              : "Could not send verification code.",
+          );
+        }
+      }
+
+      // 1c-verify-email-confirm. Confirm 6-Digit Email Verification Code (`POST /api/v1/auth/verify-email/confirm`)
+      if (req.method === "POST" && path === "/api/v1/auth/verify-email/confirm") {
+        const rawBody = await readRawBody(req);
+        const body = (rawBody ? JSON.parse(rawBody) : {}) as {
+          email?: string;
+          code?: string;
+        };
+        const rl = checkAuthRateLimit(
+          `verify-email-confirm:${clientIp}:${(body.email || "").trim().toLowerCase()}`,
+          10,
+          15 * 60 * 1000,
+        );
+        if (!rl.allowed) {
+          throw new HttpError(
+            429,
+            `Too many attempts. Please wait ${rl.retryAfterSec} seconds.`,
+          );
+        }
+        try {
+          const result = await confirmSignupEmailVerification({
+            email: body.email || "",
+            code: body.code || "",
+          });
+          return sendJson(res, 200, result);
+        } catch (err) {
+          const status = (err as { status?: number })?.status || 400;
+          throw new HttpError(
+            status,
+            err instanceof Error ? err.message : "Invalid verification code.",
+          );
+        }
       }
 
       // 1c-forgot. Request 6-Digit Password Reset Code (`POST /api/v1/auth/forgot-password`)
@@ -1719,47 +1789,13 @@ export function createCaterlogApiServer(
                     : `+${rawFrom}`
                   : "";
 
-                // Handle inbound WhatsApp Voice Notes / Audio Messages (`msg.audio`) — 100% $0 AI Cost
+                // Inbound WhatsApp audio/voice message: ONLY alert the store owner that there is a message
                 if (
                   msg.audio &&
                   (msg.audio.id || msg.audio.url || msg.audio.link)
                 ) {
-                  let audioBuffer: Buffer | undefined;
-                  let audioMime = msg.audio.mime_type || "audio/ogg";
-                  try {
-                    if (msg.audio.id) {
-                      const downloaded = await engine.whatsapp.downloadMedia(
-                        msg.audio.id,
-                      );
-                      if (downloaded) {
-                        audioBuffer = downloaded.buffer;
-                        audioMime = downloaded.contentType || audioMime;
-                      }
-                    } else if (msg.audio.url || msg.audio.link) {
-                      const rawUrl = (msg.audio.url || msg.audio.link)!;
-                      const resp = await fetch(rawUrl, {
-                        signal: AbortSignal.timeout(15_000),
-                      });
-                      if (resp.ok) {
-                        audioBuffer = Buffer.from(await resp.arrayBuffer());
-                        audioMime =
-                          resp.headers.get("content-type") || audioMime;
-                      }
-                    }
-                  } catch (err) {
-                    console.warn(
-                      "[whatsapp:voice] Failed to download audio media:",
-                      err,
-                    );
-                  }
-
-                  const audioUrl = encodeVoiceNoteDataUrl(
-                    audioBuffer,
-                    audioMime,
-                  );
-                  await engine.handleInboundSocialVoiceNote({
+                  await engine.alertOwnerOfCustomerMessage({
                     buyerPhone: fromPhone,
-                    audioUrl,
                     sourceChannel: "WHATSAPP",
                   });
                   await engine.flushPersistence();
@@ -2030,6 +2066,7 @@ export function createCaterlogApiServer(
       }
 
       // 6c. Media Upload Endpoint (`POST /api/v1/media/upload`)
+      // Automatically persists to Neon/S3 Object Storage when configured, with local mediaStore fallback
       if (req.method === "POST" && path === "/api/v1/media/upload") {
         const body = JSON.parse(await readRawBody(req)) as {
           dataUrl: string;
@@ -2042,12 +2079,42 @@ export function createCaterlogApiServer(
         if (!saved) {
           throw new HttpError(400, "Invalid base64 dataUrl format.");
         }
+
+        let resolvedUrl: string | null = null;
+        if (
+          process.env.AWS_ENDPOINT_URL_S3 &&
+          process.env.AWS_ACCESS_KEY_ID &&
+          process.env.AWS_SECRET_ACCESS_KEY
+        ) {
+          try {
+            const match = body.dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+            if (match && match[2]) {
+              const ext = (saved.contentType.split("/")[1] || "jpg").replace(/[^a-z0-9]/gi, "");
+              const key = `vendors/${engine.vendor.slug || "shared"}/${saved.mediaId}.${ext}`;
+              const uploaded = await uploadObjectToNeonBucket({
+                key,
+                body: Buffer.from(match[2], "base64"),
+                contentType: saved.contentType,
+              });
+              const publicCdnBase = process.env.MEDIA_PUBLIC_BASE_URL?.replace(/\/+$/, "");
+              if (uploaded && publicCdnBase) {
+                resolvedUrl = `${publicCdnBase}/${key}`;
+              } else if (uploaded?.presignedUrl) {
+                resolvedUrl = uploaded.presignedUrl;
+              }
+            }
+          } catch (err) {
+            console.warn("[media:upload] Object storage fallback to mediaStore:", err);
+          }
+        }
+
         const apiBase = process.env.API_BASE_URL || "http://localhost:4000";
         return sendJson(res, 201, {
           mediaId: saved.mediaId,
-          url: `${apiBase}/api/v1/media/${encodeURIComponent(saved.mediaId)}`,
+          url: resolvedUrl || `${apiBase}/api/v1/media/${encodeURIComponent(saved.mediaId)}`,
           phash: saved.phash,
           contentType: saved.contentType,
+          storage: resolvedUrl ? "object_storage" : "media_store",
         });
       }
 
@@ -2056,10 +2123,25 @@ export function createCaterlogApiServer(
         const rawBody = await readRawBody(req);
         const body = (rawBody ? JSON.parse(rawBody) : {}) as { token?: string };
         const token = body.token || url.searchParams.get("token");
-        if (!token) {
-          throw new HttpError(400, "Emergency cancellation token is required.");
+        // Allow either a signed emergency cancellation token OR an authenticated owner session
+        if (!token && !authenticatedTenant) {
+          throw new HttpError(401, "Authentication or emergency cancellation token is required.");
         }
-        const result = engine.emergencyFreezeStore(token);
+        const effectiveToken = token || `session-freeze-${authenticatedTenant?.sessionId || Date.now()}`;
+        const result = engine.emergencyFreezeStore(effectiveToken);
+        await engine.flushPersistence();
+        if (isDatabaseMode && requestToken) {
+          await revokeAuthSession(requestToken);
+          res.setHeader("Set-Cookie", buildClearSessionCookieHeader(isSecureRequest));
+        }
+        logAuditEvent({
+          level: "warn",
+          event: "security.emergency_freeze",
+          vendorId: engine.vendor.id,
+          vendorSlug: engine.vendor.slug,
+          actorEmail: authenticatedTenant?.email,
+          ipAddress: clientIp,
+        });
         return sendJson(res, 200, {
           status: "frozen",
           message: result.message,
@@ -4356,41 +4438,6 @@ export function createCaterlogApiServer(
         });
       }
 
-      // 16b. Social Voice Note Order & Booking Simulator (`POST /api/v1/vendor/simulator/voice-note` — Zero AI Cost)
-      if (
-        req.method === "POST" &&
-        path === "/api/v1/vendor/simulator/voice-note"
-      ) {
-        const body = JSON.parse((await readRawBody(req)) || "{}") as {
-          buyerPhone?: string;
-          buyerName?: string;
-          audioBase64?: string;
-          mimeType?: string;
-          transcript?: string;
-          sourceChannel?: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK";
-        };
-        const audioUrl = body.audioBase64?.startsWith("data:")
-          ? body.audioBase64
-          : body.audioBase64
-            ? `data:${body.mimeType || "audio/webm"};base64,${body.audioBase64}`
-            : undefined;
-        const result = await engine.handleInboundSocialVoiceNote({
-          buyerPhone: body.buyerPhone?.trim() || "+2348091112222",
-          buyerName: body.buyerName?.trim() || "Voice Shopper",
-          transcript: body.transcript?.trim() || "",
-          audioUrl,
-          sourceChannel: body.sourceChannel || "WHATSAPP",
-        });
-        await engine.flushPersistence();
-        return sendJson(res, 200, {
-          ...result,
-          provider: body.transcript?.trim()
-            ? "on-device-free"
-            : "audio-passthrough",
-          state: engine.serializeState(),
-        });
-      }
-
       // 17. Local Simulator Endpoint: Monnify Bank Transfer (`POST /api/v1/simulate/monnify-transfer`)
       if (
         req.method === "POST" &&
@@ -4520,7 +4567,14 @@ export function createCaterlogApiServer(
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      const status = err instanceof HttpError ? err.status : 400;
+      const status = err instanceof HttpError ? err.status : 500;
+      if (status >= 500) {
+        captureServerError(err, {
+          route: `${req.method} ${path}`,
+          vendorSlug: engine.vendor.slug,
+          ipAddress: clientIp,
+        });
+      }
       return sendJson(res, status, { error: message });
     }
   });

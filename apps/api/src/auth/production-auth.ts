@@ -802,11 +802,135 @@ export async function requestPasswordResetCode(emailInput: string): Promise<{
     return genericResponse;
   }
 
-  // When no email provider is configured yet, return devResetCode so testing works immediately
+  // NEVER leak devResetCode in production
+  if (process.env.NODE_ENV === "production") {
+    console.error(
+      "[auth:forgot-password] RESEND_API_KEY is not configured in production; password reset email was not dispatched."
+    );
+    return genericResponse;
+  }
+
+  // Local non-production dev convenience only
   return {
     ...genericResponse,
     devResetCode: rawCode,
   };
+}
+
+export async function requestSignupEmailVerification(
+  emailInput: string,
+  fullName?: string
+): Promise<{
+  ok: true;
+  message: string;
+  expiresInSeconds: number;
+  devVerifyCode?: string;
+}> {
+  const email = emailInput.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  }
+
+  const existingUser = await prisma.accountUser.findUnique({ where: { email } });
+  if (existingUser) {
+    throw Object.assign(
+      new Error("An account with this email already exists. Please sign in instead."),
+      { status: 409 }
+    );
+  }
+
+  const rawCode = String(crypto.randomInt(100000, 999999));
+  const codeHash = hashSessionToken(`emailverify:${email}:${rawCode}`);
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+  await prisma.otpVerification.create({
+    data: {
+      vendorId: null,
+      phone: email,
+      code: codeHash,
+      purpose: "EMAIL_VERIFY",
+      expiresAt,
+    },
+  });
+
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    const fromEmail =
+      process.env.EMAIL_FROM?.trim() || "Caterlog Security <no-reply@caterlog.store>";
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [email],
+        subject: "Verify your Caterlog email address",
+        html: `<p>Hi ${fullName?.trim() || "there"},</p><p>Enter this 6-digit verification code to complete your Caterlog signup:</p><h2 style="letter-spacing:4px;font-family:monospace;">${rawCode}</h2><p>This code expires in 10 minutes.</p>`,
+      }),
+    }).catch((err) => console.warn("[auth:verify-email] Resend dispatch error:", err));
+
+    return {
+      ok: true,
+      message: `We sent a 6-digit verification code to ${email}.`,
+      expiresInSeconds: 10 * 60,
+    };
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    console.error(
+      "[auth:verify-email] RESEND_API_KEY is not configured in production; verification email was not dispatched."
+    );
+    throw Object.assign(
+      new Error("Email verification service is temporarily unavailable. Please contact support."),
+      { status: 503 }
+    );
+  }
+
+  return {
+    ok: true,
+    message: `Verification code generated for ${email}.`,
+    expiresInSeconds: 10 * 60,
+    devVerifyCode: rawCode,
+  };
+}
+
+export async function confirmSignupEmailVerification(input: {
+  email: string;
+  code: string;
+}): Promise<{ ok: true; verified: true }> {
+  const email = input.email.trim().toLowerCase();
+  const cleanCode = input.code.trim().replace(/\D/g, "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  }
+  if (cleanCode.length !== 6) {
+    throw Object.assign(new Error("Please enter the 6-digit verification code."), { status: 400 });
+  }
+
+  const codeHash = hashSessionToken(`emailverify:${email}:${cleanCode}`);
+  const otp = await prisma.otpVerification.findFirst({
+    where: {
+      phone: email,
+      code: codeHash,
+      purpose: "EMAIL_VERIFY",
+      consumedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (!otp) {
+    throw Object.assign(new Error("Invalid or expired verification code."), { status: 400 });
+  }
+
+  await prisma.otpVerification.update({
+    where: { id: otp.id },
+    data: { consumedAt: new Date() },
+  });
+
+  return { ok: true, verified: true };
 }
 
 export async function confirmPasswordReset(input: {

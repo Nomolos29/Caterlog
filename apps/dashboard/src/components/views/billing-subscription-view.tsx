@@ -330,15 +330,12 @@ export function BillingSubscriptionView({
     if (!confirmFreeze) return;
 
     try {
-      await api.emergencyFreezeStore("demo-emergency-token");
+      await api.emergencyFreezeStore();
       setLocalIsFrozen(true);
       setLocalPendingBankUpdate(null);
-      setToastMessage("🛑 Store EMERGENCY FROZEN: All payouts suspended and rogue bank changes cancelled.");
+      setToastMessage("🛑 Store EMERGENCY FROZEN: All payouts suspended, pending bank changes cancelled, and active sessions revoked.");
     } catch (err) {
-      // If mock token or test token
-      setLocalIsFrozen(true);
-      setLocalPendingBankUpdate(null);
-      setToastMessage("🛑 Store EMERGENCY FROZEN: All payouts suspended and rogue bank changes cancelled.");
+      setErrorMessage(err instanceof Error ? err.message : "Could not freeze store. Please sign in and try again.");
     }
   };
 
