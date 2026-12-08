@@ -24,6 +24,7 @@ import {
   getActiveCartImpactForProductDb,
   getHeldQuantitiesByOtherSessionsDb,
   listPublishedNetworkSuppliers,
+  lockSessionToStandby,
   loginUserWithPassword,
   propagateSupplierProductUpdateToResellers,
   purgeCartHoldsAndMirrorsForDeletedProduct,
@@ -38,6 +39,7 @@ import {
   syncMirroredOrderStockWithSupplier,
   syncShopperCartHoldsDb,
   TenantEnginePool,
+  unlockStandbySession,
 } from "./auth/production-auth.ts";
 import {
   checkNeonAuthStatus,
@@ -382,7 +384,13 @@ export function createCaterlogApiServer(
         ReturnType<typeof resolveAuthenticatedSession>
       > = null;
       if (isDatabaseMode && requestToken) {
-        authenticatedTenant = await resolveAuthenticatedSession(requestToken);
+        const shouldTouchActivity =
+          path !== "/api/v1/auth/me" &&
+          path !== "/api/v1/auth/standby/lock" &&
+          path !== "/api/v1/events";
+        authenticatedTenant = await resolveAuthenticatedSession(requestToken, {
+          touchActivity: shouldTouchActivity,
+        });
         if (authenticatedTenant) {
           const tenantEngine = await tenantPool.getOrLoadBySlug(
             authenticatedTenant.vendorSlug,
@@ -405,6 +413,21 @@ export function createCaterlogApiServer(
             "Authentication required. Please sign in to access your store.",
           );
         }
+      }
+
+      // Bank-Grade Standby Lock Gate: block all protected business API routes while in Standby Lock
+      if (
+        isDatabaseMode &&
+        !isPublicRoute &&
+        authenticatedTenant?.standbyLocked
+      ) {
+        return sendJson(res, 423, {
+          error:
+            "Session is in standby lock mode due to inactivity. Enter your 6-digit security passcode to regain access.",
+          code: "SESSION_STANDBY_LOCKED",
+          standbyExpiresAt: authenticatedTenant.standbyExpiresAt,
+          hasSecurityPin: authenticatedTenant.hasSecurityPin,
+        });
       }
       // 0. Redirect the API root to the Next.js Vendor Dashboard
       if (req.method === "GET" && (path === "/" || path === "/dashboard")) {
@@ -729,6 +752,12 @@ export function createCaterlogApiServer(
               role: authenticatedTenant.role,
             },
             expiresAt: authenticatedTenant.expiresAt,
+            lastActiveAt: authenticatedTenant.lastActiveAt,
+            standbyLocked: Boolean(authenticatedTenant.standbyLocked),
+            standbyExpiresAt: authenticatedTenant.standbyExpiresAt,
+            hasSecurityPin: Boolean(authenticatedTenant.hasSecurityPin),
+            inactivityStandbyMs: authenticatedTenant.inactivityStandbyMs,
+            standbyHardLimitMs: authenticatedTenant.standbyHardLimitMs,
           });
         }
         const session = requestToken
@@ -764,6 +793,60 @@ export function createCaterlogApiServer(
           buildClearSessionCookieHeader(isSecureRequest),
         );
         return sendJson(res, 200, { ok: true, authenticated: false });
+      }
+
+      // 1c-standby-lock. Immediately lock active session into 6-digit Standby Mode (`POST /api/v1/auth/standby/lock`)
+      if (req.method === "POST" && path === "/api/v1/auth/standby/lock") {
+        if (!requestToken) {
+          throw new HttpError(401, "Not authenticated.");
+        }
+        if (isDatabaseMode) {
+          const result = await lockSessionToStandby(requestToken);
+          return sendJson(res, 200, { ok: true, ...result });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          locked: true,
+          standbyExpiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+        });
+      }
+
+      // 1c-standby-unlock. Unlock Standby Mode using 6-digit Security Passcode (`POST /api/v1/auth/standby/unlock`)
+      if (req.method === "POST" && path === "/api/v1/auth/standby/unlock") {
+        if (!requestToken) {
+          throw new HttpError(401, "Session expired. Please sign in again.");
+        }
+        const rawBody = await readRawBody(req);
+        const body = (rawBody ? JSON.parse(rawBody) : {}) as {
+          pin?: string;
+          password?: string;
+        };
+        if (isDatabaseMode) {
+          try {
+            const unlocked = await unlockStandbySession(requestToken, {
+              pin: body.pin || "",
+              password: body.password,
+            });
+            return sendJson(res, 200, unlocked);
+          } catch (err) {
+            const status = (err as { status?: number })?.status || 403;
+            if (status === 401) {
+              res.setHeader(
+                "Set-Cookie",
+                buildClearSessionCookieHeader(isSecureRequest),
+              );
+            }
+            throw new HttpError(
+              status,
+              err instanceof Error ? err.message : "Could not unlock standby session.",
+            );
+          }
+        }
+        const cleanPin = (body.pin || "").trim().replace(/\D/g, "");
+        if (cleanPin.length !== 6) {
+          throw new HttpError(400, "Please enter a valid 6-digit security passcode.");
+        }
+        return sendJson(res, 200, { unlocked: true });
       }
 
       // 1c-forgot. Request 6-Digit Password Reset Code (`POST /api/v1/auth/forgot-password`)
@@ -991,7 +1074,7 @@ export function createCaterlogApiServer(
           const token = sessionResult.token;
           res.setHeader(
             "Set-Cookie",
-            `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
+            `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${8 * 3600}`,
           );
           return sendJson(res, 200, {
             verified: true,
@@ -1144,7 +1227,7 @@ export function createCaterlogApiServer(
 
         res.setHeader(
           "Set-Cookie",
-          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
+          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${8 * 3600}`,
         );
 
         return sendJson(res, 200, {
@@ -1178,7 +1261,7 @@ export function createCaterlogApiServer(
 
         res.setHeader(
           "Set-Cookie",
-          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
+          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${8 * 3600}`,
         );
 
         return sendJson(res, 200, {
@@ -1217,7 +1300,7 @@ export function createCaterlogApiServer(
 
         res.setHeader(
           "Set-Cookie",
-          `caterlog_session=${authResult.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
+          `caterlog_session=${authResult.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${8 * 3600}`,
         );
 
         return sendJson(res, 200, {
@@ -1341,7 +1424,7 @@ export function createCaterlogApiServer(
           sessionToken = sessionResult.token;
           res.setHeader(
             "Set-Cookie",
-            `caterlog_session=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
+            `caterlog_session=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${8 * 3600}`,
           );
         }
 
@@ -1392,7 +1475,7 @@ export function createCaterlogApiServer(
 
         res.setHeader(
           "Set-Cookie",
-          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 86400}`,
+          `caterlog_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${8 * 3600}`,
         );
 
         return sendJson(res, 200, {

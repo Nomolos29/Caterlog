@@ -56,7 +56,7 @@ export function AuthView({
     initialClaimSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "")
   );
   const [slugEditedManually, setSlugEditedManually] = useState(Boolean(initialClaimSlug.trim()));
-  const [signupRole, setSignupRole] = useState<PlatformRole>("reseller");
+  const [signupRole, setSignupRole] = useState<PlatformRole>("starter");
   const [baseState, setBaseState] = useState("Lagos");
   const [baseCity, setBaseCity] = useState("Ikeja");
 
@@ -283,6 +283,13 @@ export function AuthView({
     landingHint: string;
   }> = [
     {
+      role: "starter",
+      badge: "Solo Creator",
+      title: "Solo Brand",
+      desc: "Launch your own independent brand storefront, list your products, accept instant transfers & manage orders solo.",
+      landingHint: "Opens Products & Solo Storefront setup",
+    },
+    {
       role: "reseller",
       badge: "Zero Inventory",
       title: "Dropshipper",
@@ -293,7 +300,7 @@ export function AuthView({
       role: "growth",
       badge: "Full Website",
       title: "Retail Vendor",
-      desc: "List your own products, launch your storefront, accept Monnify transfers & track orders.",
+      desc: "Scale your brand with team seats, Market Boost visibility, analytics, bookings & multi-channel sync.",
       landingHint: "Opens Products & Storefront setup",
     },
     {

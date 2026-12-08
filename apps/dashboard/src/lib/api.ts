@@ -178,6 +178,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       if (response.status === 401 && typeof window !== "undefined") {
         setStoredSessionToken(null);
       }
+      if (response.status === 423 && typeof window !== "undefined") {
+        const detail =
+          data && typeof data === "object"
+            ? (data as { standbyExpiresAt?: string; hasSecurityPin?: boolean })
+            : {};
+        window.dispatchEvent(new CustomEvent("caterlog:standby-locked", { detail }));
+      }
       const message =
         data && typeof data === "object" && "error" in data
           ? String((data as { error: unknown }).error)
@@ -1527,8 +1534,40 @@ export const api = {
     user: { id: string; email: string; fullName: string };
     vendor: { id: string; slug: string; businessName: string; role: PlatformRole };
     expiresAt: string;
+    lastActiveAt?: string;
+    standbyLocked?: boolean;
+    standbyExpiresAt?: string;
+    hasSecurityPin?: boolean;
+    inactivityStandbyMs?: number;
+    standbyHardLimitMs?: number;
   }> {
     return request("/api/v1/auth/me", { method: "GET" });
+  },
+
+  async lockStandbySession(): Promise<{
+    ok: boolean;
+    locked: boolean;
+    standbyExpiresAt?: string;
+  }> {
+    return request("/api/v1/auth/standby/lock", { method: "POST" });
+  },
+
+  async unlockStandbySession(input: {
+    pin: string;
+    password?: string;
+  }): Promise<{
+    unlocked: boolean;
+    context?: {
+      standbyLocked?: boolean;
+      standbyExpiresAt?: string;
+      hasSecurityPin?: boolean;
+      expiresAt?: string;
+    };
+  }> {
+    return request("/api/v1/auth/standby/unlock", {
+      method: "POST",
+      ...jsonBody(input),
+    });
   },
 
   async logoutAccount(): Promise<void> {

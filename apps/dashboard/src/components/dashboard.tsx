@@ -37,7 +37,11 @@ import { ChatDrawer } from "./chat-drawer";
 import { PlatformTourGuide } from "./platform-tour";
 import { TwoFactorSetupModal } from "./modals/two-factor-setup-modal";
 import { ManualOrderCreatorModal } from "./modals/manual-order-creator-modal";
+import { StandbyLockOverlay } from "./modals/standby-lock-overlay";
 import type { SubscriptionPlanId, BillingCycle } from "@/lib/types";
+
+const INACTIVITY_STANDBY_MS = 15 * 60 * 1000; // 15 minutes idle -> 6-digit Standby Lock
+const STANDBY_HARD_LIMIT_MS = 2 * 60 * 60 * 1000; // 2 hours idle/standby -> Full re-login required
 
 export function Dashboard() {
   const [impersonatedStaffRole, setImpersonatedStaffRole] =
@@ -48,6 +52,10 @@ export function Dashboard() {
     role?: PlatformRole;
   } | null>(null);
   const [authVerifying, setAuthVerifying] = useState<boolean>(true);
+  const [standbyLocked, setStandbyLocked] = useState<boolean>(false);
+  const [standbyExpiresAt, setStandbyExpiresAt] = useState<string | null>(null);
+  const [hasSecurityPin, setHasSecurityPin] = useState<boolean>(false);
+  const [sessionExpiresAt, setSessionExpiresAt] = useState<string | null>(null);
   const [state, setState] = useState<VendorState | null>(null);
   const [currentView, setCurrentView] = useState<NavView>("overview");
   const [networkInitialTab, setNetworkInitialTab] = useState<
@@ -291,6 +299,117 @@ export function Dashboard() {
     return `${m} ${m === 1 ? "min" : "mins"} left`;
   })();
 
+  const handleForceFullLogout = useCallback((reason?: string) => {
+    void api.logoutAccount().catch(() => {});
+    setAuthSession(null);
+    setState(null);
+    setStandbyLocked(false);
+    setStandbyExpiresAt(null);
+    setSessionExpiresAt(null);
+    setStoredSessionToken(null);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("caterlog_auth");
+      localStorage.removeItem("caterlog_last_active_at");
+    }
+    if (reason) {
+      notify.info(reason, "Session Security");
+    }
+  }, []);
+
+  const handleTriggerStandbyLock = useCallback(async () => {
+    setStandbyLocked(true);
+    try {
+      const res = await api.lockStandbySession();
+      if (res.standbyExpiresAt) setStandbyExpiresAt(res.standbyExpiresAt);
+    } catch {
+      setStandbyExpiresAt(new Date(Date.now() + STANDBY_HARD_LIMIT_MS).toISOString());
+    }
+  }, []);
+
+  // Listen for server HTTP 423 SESSION_STANDBY_LOCKED responses
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onStandbyEvent = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ standbyExpiresAt?: string; hasSecurityPin?: boolean }>).detail;
+      if (detail?.standbyExpiresAt) setStandbyExpiresAt(detail.standbyExpiresAt);
+      if (typeof detail?.hasSecurityPin === "boolean") setHasSecurityPin(detail.hasSecurityPin);
+      setStandbyLocked(true);
+    };
+    window.addEventListener("caterlog:standby-locked", onStandbyEvent);
+    return () => window.removeEventListener("caterlog:standby-locked", onStandbyEvent);
+  }, []);
+
+  // 2-Tier Bank-Grade Inactivity & Standby Watchdog (15m idle -> 6-digit Standby, 2h idle -> Full Re-Login)
+  useEffect(() => {
+    if (!authSession || typeof window === "undefined") return;
+
+    const recordActivity = () => {
+      if (standbyLocked) return;
+      localStorage.setItem("caterlog_last_active_at", String(Date.now()));
+    };
+
+    if (!localStorage.getItem("caterlog_last_active_at")) {
+      localStorage.setItem("caterlog_last_active_at", String(Date.now()));
+    }
+
+    const evaluateInactivity = () => {
+      const now = Date.now();
+      if (sessionExpiresAt && now >= new Date(sessionExpiresAt).getTime()) {
+        handleForceFullLogout("Your 8-hour security session expired. Please sign in again.");
+        return;
+      }
+      const lastActive = Number(localStorage.getItem("caterlog_last_active_at") || now);
+      const idleMs = Math.max(0, now - lastActive);
+
+      if (idleMs >= STANDBY_HARD_LIMIT_MS) {
+        handleForceFullLogout(
+          "Your session expired after extended inactivity. Please sign in again to protect your business."
+        );
+        return;
+      }
+
+      if (!standbyLocked && idleMs >= INACTIVITY_STANDBY_MS) {
+        setStandbyExpiresAt(new Date(lastActive + STANDBY_HARD_LIMIT_MS).toISOString());
+        void handleTriggerStandbyLock();
+      }
+    };
+
+    const events: Array<keyof WindowEventMap> = [
+      "pointerdown",
+      "keydown",
+      "mousemove",
+      "scroll",
+      "touchstart",
+    ];
+    let lastWrite = 0;
+    const throttledActivity = () => {
+      const now = Date.now();
+      if (now - lastWrite >= 5_000) {
+        lastWrite = now;
+        recordActivity();
+      }
+    };
+
+    events.forEach((ev) => window.addEventListener(ev, throttledActivity, { passive: true }));
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        evaluateInactivity();
+      }
+    };
+    window.addEventListener("focus", onVisibilityOrFocus);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+
+    const intervalId = window.setInterval(evaluateInactivity, 15_000);
+    evaluateInactivity();
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, throttledActivity));
+      window.removeEventListener("focus", onVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      window.clearInterval(intervalId);
+    };
+  }, [authSession, standbyLocked, sessionExpiresAt, handleForceFullLogout, handleTriggerStandbyLock]);
+
   const loadState = useCallback(async () => {
     try {
       const data = await api.getState();
@@ -353,10 +472,24 @@ export function Dashboard() {
           };
           setAuthSession(nextAuth);
           setActiveWorkspace(me.vendor.role);
+          setSessionExpiresAt(me.expiresAt || null);
+          setHasSecurityPin(Boolean(me.hasSecurityPin));
+          if (me.standbyExpiresAt) setStandbyExpiresAt(me.standbyExpiresAt);
           if (typeof window !== "undefined") {
             localStorage.setItem("caterlog_auth", JSON.stringify(nextAuth));
+            if (me.lastActiveAt) {
+              localStorage.setItem(
+                "caterlog_last_active_at",
+                String(new Date(me.lastActiveAt).getTime())
+              );
+            }
           }
-          await loadState();
+          if (me.standbyLocked) {
+            setStandbyLocked(true);
+            setLoading(false);
+          } else {
+            await loadState();
+          }
         } else {
           setAuthSession(null);
           setStoredSessionToken(null);
@@ -506,8 +639,12 @@ export function Dashboard() {
         initialClaimSlug={authClaimSlug}
         onLoginSuccess={(user) => {
           setAuthSession(user);
+          setStandbyLocked(false);
+          setStandbyExpiresAt(null);
+          setSessionExpiresAt(new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString());
           if (typeof window !== "undefined") {
             localStorage.setItem("caterlog_auth", JSON.stringify(user));
+            localStorage.setItem("caterlog_last_active_at", String(Date.now()));
             if (window.location.search.includes("auth=")) {
               window.history.replaceState({}, document.title, window.location.pathname);
             }
@@ -540,6 +677,30 @@ export function Dashboard() {
           setLoading(true);
           void loadState();
         }}
+      />
+    );
+  }
+
+  if (standbyLocked) {
+    return (
+      <StandbyLockOverlay
+        businessName={state?.vendor?.businessName || authSession.businessName}
+        email={authSession.email}
+        hasSecurityPin={hasSecurityPin}
+        standbyExpiresAt={standbyExpiresAt}
+        onUnlocked={() => {
+          setHasSecurityPin(true);
+          setStandbyLocked(false);
+          setStandbyExpiresAt(null);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("caterlog_last_active_at", String(Date.now()));
+          }
+          if (!state) {
+            setLoading(true);
+          }
+          void loadState();
+        }}
+        onForceFullLogout={handleForceFullLogout}
       />
     );
   }
@@ -1141,14 +1302,11 @@ export function Dashboard() {
               setCurrentView(v as NavView);
             }
           }}
+          onLockStandby={() => {
+            void handleTriggerStandbyLock();
+          }}
           onSignOut={() => {
-            void api.logoutAccount();
-            setAuthSession(null);
-            setState(null);
-            setStoredSessionToken(null);
-            if (typeof window !== "undefined") {
-              localStorage.removeItem("caterlog_auth");
-            }
+            handleForceFullLogout();
           }}
         />
 

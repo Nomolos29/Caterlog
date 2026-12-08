@@ -29,6 +29,7 @@ interface TopNavProps {
   onSelectOrder?: (order: OrderItem) => void;
   onSelectProduct?: (sku: string) => void;
   onNavigateToView?: (view: string) => void;
+  onLockStandby?: () => void;
   onSignOut?: () => void;
   onOpenTour?: (chapter?: NavView) => void;
   currentView?: NavView;
@@ -58,6 +59,7 @@ export function TopNav({
   onSelectOrder,
   onSelectProduct,
   onNavigateToView,
+  onLockStandby,
   onSignOut,
   onOpenTour,
   currentView = "overview",
@@ -471,6 +473,18 @@ export function TopNav({
                   </button>
 
                   <div className="pt-1.5 mt-1 border-t border-gray-100">
+                    {onLockStandby && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          onLockStandby();
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-amber-800 hover:bg-amber-50 cursor-pointer flex items-center justify-between transition-colors"
+                      >
+                        <span>🔒 Lock Screen (Standby)</span>
+                      </button>
+                    )}
                     <button
                       onClick={() => {
                         setProfileOpen(false);

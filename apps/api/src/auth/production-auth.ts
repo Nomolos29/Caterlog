@@ -7,6 +7,11 @@ import type { RuntimeSupplierProfile } from "../runtime-types.ts";
 
 export type ProductionPlatformRole = "reseller" | "starter" | "growth" | "pro";
 
+export const INACTIVITY_STANDBY_MS = 15 * 60 * 1000; // 15 minutes idle -> 6-digit Standby Lock
+export const STANDBY_HARD_LIMIT_MS = 2 * 60 * 60 * 1000; // 2 hours idle/standby -> Full re-login required
+export const SESSION_ABSOLUTE_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours hard absolute session lifetime
+export const SESSION_COOKIE_MAX_AGE_SECONDS = 8 * 3600; // 8 hours
+
 export interface AuthenticatedTenantContext {
   sessionId: string;
   userId: string | null;
@@ -17,6 +22,12 @@ export interface AuthenticatedTenantContext {
   businessName: string;
   role: ProductionPlatformRole;
   expiresAt: string;
+  lastActiveAt?: string;
+  standbyLocked?: boolean;
+  standbyExpiresAt?: string;
+  hasSecurityPin?: boolean;
+  inactivityStandbyMs?: number;
+  standbyHardLimitMs?: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -145,7 +156,9 @@ export function checkAuthRateLimit(
 export function normalizePlatformRole(raw?: string): ProductionPlatformRole {
   const val = (raw || "").trim().toLowerCase();
   if (val === "reseller" || val === "dropshipper") return "reseller";
-  if (val === "starter") return "starter";
+  if (val === "starter" || val === "solo" || val === "solo_brand" || val === "brand") {
+    return "starter";
+  }
   if (val === "pro" || val === "supplier" || val === "wholesale") return "pro";
   return "growth";
 }
@@ -176,7 +189,7 @@ export function normalizeSlug(raw: string): string {
 export function buildSessionCookieHeader(
   rawToken: string,
   isSecureRequest: boolean,
-  maxAgeSeconds = 7 * 86400
+  maxAgeSeconds = SESSION_COOKIE_MAX_AGE_SECONDS
 ): string {
   if (isSecureRequest) {
     return `caterlog_session=${rawToken}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${maxAgeSeconds}`;
@@ -267,7 +280,8 @@ export async function registerUserWithVendor(input: {
   const passwordHash = hashPassword(input.password);
   const rawToken = generateRawSessionToken();
   const tokenHash = hashSessionToken(rawToken);
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_ABSOLUTE_TTL_MS);
 
   const created = await prisma.$transaction(async (tx) => {
     const vendor = await tx.vendor.create({
@@ -332,6 +346,7 @@ export async function registerUserWithVendor(input: {
         role,
         userAgent: input.userAgent?.slice(0, 250),
         ipAddress: input.ipAddress?.slice(0, 64),
+        usedAt: now,
         expiresAt,
       },
     });
@@ -417,7 +432,8 @@ export async function loginUserWithPassword(input: {
 
   const rawToken = generateRawSessionToken();
   const tokenHash = hashSessionToken(rawToken);
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_ABSOLUTE_TTL_MS);
   const role = normalizePlatformRole(user.primaryVendor.role);
 
   const session = await prisma.$transaction(async (tx) => {
@@ -429,7 +445,7 @@ export async function loginUserWithPassword(input: {
       data: {
         failedLoginAttempts: 0,
         lockedUntil: null,
-        lastLoginAt: new Date(),
+        lastLoginAt: now,
         ...(upgradedHash ? { passwordHash: upgradedHash } : {}),
       },
     });
@@ -444,6 +460,7 @@ export async function loginUserWithPassword(input: {
         role,
         userAgent: input.userAgent?.slice(0, 250),
         ipAddress: input.ipAddress?.slice(0, 64),
+        usedAt: now,
         expiresAt,
       },
     });
@@ -465,8 +482,42 @@ export async function loginUserWithPassword(input: {
   };
 }
 
+const standbyPinFailures = new Map<string, number>();
+
+function extractVendorPinHash(storefrontConfig: unknown): string | null {
+  if (!storefrontConfig || typeof storefrontConfig !== "object" || Array.isArray(storefrontConfig)) {
+    return null;
+  }
+  const ext = (storefrontConfig as Record<string, unknown>).__vendorExtendedState;
+  if (!ext || typeof ext !== "object" || Array.isArray(ext)) return null;
+  const rec = ext as Record<string, unknown>;
+  if (typeof rec.standbyPinHash === "string" && rec.standbyPinHash.length > 0) {
+    return rec.standbyPinHash;
+  }
+  if (typeof rec.transactionPinHash === "string" && rec.transactionPinHash.length > 0) {
+    return rec.transactionPinHash;
+  }
+  return null;
+}
+
+function verifySixDigitPinHash(pin: string, storedHash: string): boolean {
+  if (storedHash.startsWith("scrypt-v2$") || storedHash.startsWith("scrypt$")) {
+    return verifyPassword(pin, storedHash);
+  }
+  // Legacy SHA-256 transactionPinHash compatibility
+  const sha = crypto.createHash("sha256").update(pin).digest("hex");
+  try {
+    const a = Buffer.from(sha, "hex");
+    const b = Buffer.from(storedHash, "hex");
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
 export async function resolveAuthenticatedSession(
-  rawToken: string
+  rawToken: string,
+  options?: { touchActivity?: boolean }
 ): Promise<AuthenticatedTenantContext | null> {
   if (!rawToken || rawToken.length < 16) return null;
   const tokenHash = hashSessionToken(rawToken);
@@ -484,7 +535,31 @@ export async function resolveAuthenticatedSession(
 
   if (!session || !session.vendor) return null;
   if (session.revokedAt) return null;
-  if (session.expiresAt <= new Date()) return null;
+
+  const now = new Date();
+  const lastActiveAt = session.usedAt ?? session.createdAt;
+  const idleMs = Math.max(0, now.getTime() - lastActiveAt.getTime());
+
+  // Tier 2: Hard session expiry OR standby hard limit exceeded (e.g. > 2 hours idle or tab from yesterday)
+  if (session.expiresAt <= now || idleMs > STANDBY_HARD_LIMIT_MS) {
+    await prisma.vendorAuthSession
+      .update({ where: { id: session.id }, data: { revokedAt: now } })
+      .catch(() => {});
+    standbyPinFailures.delete(session.id);
+    return null;
+  }
+
+  // Tier 1: Inactivity Standby Lock (>= 15 minutes idle requires 6-digit security passcode)
+  const standbyLocked = idleMs >= INACTIVITY_STANDBY_MS;
+  const standbyExpiresAt = new Date(lastActiveAt.getTime() + STANDBY_HARD_LIMIT_MS);
+  const hasSecurityPin = Boolean(extractVendorPinHash(session.vendor.storefrontConfig));
+
+  // Throttle activity heartbeat writes to PostgreSQL (at most once per 60s when active)
+  if (options?.touchActivity !== false && !standbyLocked && idleMs >= 60_000) {
+    await prisma.vendorAuthSession
+      .update({ where: { id: session.id }, data: { usedAt: now } })
+      .catch(() => {});
+  }
 
   return {
     sessionId: session.id,
@@ -496,6 +571,162 @@ export async function resolveAuthenticatedSession(
     businessName: session.vendor.businessName,
     role: normalizePlatformRole(session.vendor.role),
     expiresAt: session.expiresAt.toISOString(),
+    lastActiveAt: lastActiveAt.toISOString(),
+    standbyLocked,
+    standbyExpiresAt: standbyExpiresAt.toISOString(),
+    hasSecurityPin,
+    inactivityStandbyMs: INACTIVITY_STANDBY_MS,
+    standbyHardLimitMs: STANDBY_HARD_LIMIT_MS,
+  };
+}
+
+export async function lockSessionToStandby(rawToken: string): Promise<{
+  locked: boolean;
+  standbyExpiresAt?: string;
+}> {
+  if (!rawToken || rawToken.length < 16) return { locked: false };
+  const tokenHash = hashSessionToken(rawToken);
+  const legacyHash = hashLegacySessionToken(rawToken);
+  const session = await prisma.vendorAuthSession.findFirst({
+    where: {
+      OR: [{ token: tokenHash }, { token: legacyHash }],
+      revokedAt: null,
+    },
+  });
+  if (!session || session.expiresAt <= new Date()) return { locked: false };
+
+  const lockedUsedAt = new Date(Date.now() - INACTIVITY_STANDBY_MS - 1_000);
+  await prisma.vendorAuthSession.update({
+    where: { id: session.id },
+    data: { usedAt: lockedUsedAt },
+  });
+  return {
+    locked: true,
+    standbyExpiresAt: new Date(lockedUsedAt.getTime() + STANDBY_HARD_LIMIT_MS).toISOString(),
+  };
+}
+
+export async function unlockStandbySession(
+  rawToken: string,
+  input: { pin: string; password?: string }
+): Promise<{
+  unlocked: true;
+  context: AuthenticatedTenantContext;
+}> {
+  if (!rawToken || rawToken.length < 16) {
+    throw Object.assign(new Error("Session expired. Please sign in again."), { status: 401 });
+  }
+  const cleanPin = (input.pin || "").trim().replace(/\D/g, "");
+  if (cleanPin.length !== 6) {
+    throw Object.assign(new Error("Please enter a valid 6-digit security passcode."), {
+      status: 400,
+    });
+  }
+
+  const tokenHash = hashSessionToken(rawToken);
+  const legacyHash = hashLegacySessionToken(rawToken);
+  const session = await prisma.vendorAuthSession.findFirst({
+    where: { OR: [{ token: tokenHash }, { token: legacyHash }] },
+    include: { vendor: true, user: true },
+  });
+
+  const now = new Date();
+  if (!session || !session.vendor || session.revokedAt || session.expiresAt <= now) {
+    throw Object.assign(new Error("Your session has expired. Please sign in again."), {
+      status: 401,
+    });
+  }
+
+  const lastActiveAt = session.usedAt ?? session.createdAt;
+  if (now.getTime() - lastActiveAt.getTime() > STANDBY_HARD_LIMIT_MS) {
+    await prisma.vendorAuthSession
+      .update({ where: { id: session.id }, data: { revokedAt: now } })
+      .catch(() => {});
+    standbyPinFailures.delete(session.id);
+    throw Object.assign(
+      new Error("Standby time limit exceeded. Please sign in with your password."),
+      { status: 401 }
+    );
+  }
+
+  const storedPinHash = extractVendorPinHash(session.vendor.storefrontConfig);
+
+  if (storedPinHash) {
+    const pinOk = verifySixDigitPinHash(cleanPin, storedPinHash);
+    if (!pinOk) {
+      const fails = (standbyPinFailures.get(session.id) ?? 0) + 1;
+      if (fails >= 5) {
+        standbyPinFailures.delete(session.id);
+        await prisma.vendorAuthSession
+          .update({ where: { id: session.id }, data: { revokedAt: now } })
+          .catch(() => {});
+        throw Object.assign(
+          new Error("Too many incorrect passcode attempts. Session locked — please sign in again."),
+          { status: 401 }
+        );
+      }
+      standbyPinFailures.set(session.id, fails);
+      throw Object.assign(
+        new Error(`Incorrect 6-digit passcode. ${5 - fails} attempt${5 - fails === 1 ? "" : "s"} remaining.`),
+        { status: 403 }
+      );
+    }
+  } else {
+    // First-time 6-digit passcode setup during standby unlock: verify account password once
+    if (!input.password || !session.user || !verifyPassword(input.password, session.user.passwordHash)) {
+      throw Object.assign(
+        new Error("Enter your account password to create and activate your 6-digit security passcode."),
+        { status: 403 }
+      );
+    }
+    const newPinHash = hashPassword(cleanPin);
+    const existingCfg =
+      session.vendor.storefrontConfig &&
+      typeof session.vendor.storefrontConfig === "object" &&
+      !Array.isArray(session.vendor.storefrontConfig)
+        ? { ...(session.vendor.storefrontConfig as Record<string, unknown>) }
+        : {};
+    const existingExt =
+      existingCfg.__vendorExtendedState &&
+      typeof existingCfg.__vendorExtendedState === "object" &&
+      !Array.isArray(existingCfg.__vendorExtendedState)
+        ? { ...(existingCfg.__vendorExtendedState as Record<string, unknown>) }
+        : {};
+    existingExt.standbyPinHash = newPinHash;
+    existingExt.pinSetAt = now.toISOString();
+    existingCfg.__vendorExtendedState = existingExt;
+
+    await prisma.vendor.update({
+      where: { id: session.vendor.id },
+      data: { storefrontConfig: existingCfg as unknown as Parameters<typeof prisma.vendor.update>[0]["data"]["storefrontConfig"] },
+    });
+  }
+
+  standbyPinFailures.delete(session.id);
+  await prisma.vendorAuthSession.update({
+    where: { id: session.id },
+    data: { usedAt: now },
+  });
+
+  return {
+    unlocked: true,
+    context: {
+      sessionId: session.id,
+      userId: session.userId,
+      email: session.user?.email || session.email || "",
+      fullName: session.user?.fullName || session.vendor.businessName,
+      vendorId: session.vendor.id,
+      vendorSlug: session.vendor.slug,
+      businessName: session.vendor.businessName,
+      role: normalizePlatformRole(session.vendor.role),
+      expiresAt: session.expiresAt.toISOString(),
+      lastActiveAt: now.toISOString(),
+      standbyLocked: false,
+      standbyExpiresAt: new Date(now.getTime() + STANDBY_HARD_LIMIT_MS).toISOString(),
+      hasSecurityPin: true,
+      inactivityStandbyMs: INACTIVITY_STANDBY_MS,
+      standbyHardLimitMs: STANDBY_HARD_LIMIT_MS,
+    },
   };
 }
 
