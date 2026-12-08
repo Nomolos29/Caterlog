@@ -12,7 +12,16 @@ export interface NotificationRecord {
   id: string;
   title: string;
   message: string;
-  category: "ORDERS" | "PAYOUTS" | "INVENTORY" | "COPILOT" | "SYSTEM";
+  category:
+    | "ANNOUNCEMENT"
+    | "KYC"
+    | "DISPUTES"
+    | "SECURITY"
+    | "ORDERS"
+    | "PAYOUTS"
+    | "INVENTORY"
+    | "COPILOT"
+    | "SYSTEM";
   timestamp: string;
   read: boolean;
   linkText?: string;
@@ -45,7 +54,9 @@ export function NotificationsView({
   onNavigateToPayments,
   onNavigateToProducts,
 }: NotificationsViewProps) {
-  const [filter, setFilter] = useState<"ALL" | "UNREAD" | "ORDERS" | "PAYOUTS" | "INVENTORY" | "SYSTEM">("ALL");
+  const [filter, setFilter] = useState<
+    "ALL" | "ANNOUNCEMENT" | "UNREAD" | "ORDERS" | "PAYOUTS" | "INVENTORY" | "SYSTEM"
+  >("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [activeNotification, setActiveNotification] = useState<NotificationRecord | null>(null);
@@ -270,10 +281,19 @@ export function NotificationsView({
     const q = searchQuery.trim().toLowerCase();
     return notifications.filter((n) => {
       if (filter === "UNREAD" && n.read) return false;
+      if (filter === "ANNOUNCEMENT" && n.category !== "ANNOUNCEMENT") return false;
       if (filter === "ORDERS" && n.category !== "ORDERS" && n.category !== "COPILOT") return false;
       if (filter === "PAYOUTS" && n.category !== "PAYOUTS") return false;
       if (filter === "INVENTORY" && n.category !== "INVENTORY") return false;
-      if (filter === "SYSTEM" && n.category !== "SYSTEM") return false;
+      if (
+        filter === "SYSTEM" &&
+        n.category !== "SYSTEM" &&
+        n.category !== "KYC" &&
+        n.category !== "DISPUTES" &&
+        n.category !== "SECURITY"
+      ) {
+        return false;
+      }
       if (q && !n.title.toLowerCase().includes(q) && !n.message.toLowerCase().includes(q)) {
         return false;
       }
@@ -406,11 +426,15 @@ export function NotificationsView({
           <div className="flex border-b border-gray-200 text-xs font-semibold gap-4 overflow-x-auto pb-0.5">
             {[
               { id: "ALL", label: `All (${notifications.length})` },
+              {
+                id: "ANNOUNCEMENT",
+                label: `📢 Announcements (${notifications.filter((n) => n.category === "ANNOUNCEMENT").length})`,
+              },
               { id: "UNREAD", label: `Unread (${unreadCount})` },
               { id: "ORDERS", label: "Orders & Chat" },
               { id: "PAYOUTS", label: "Settlements" },
               { id: "INVENTORY", label: "Inventory" },
-              { id: "SYSTEM", label: "System" },
+              { id: "SYSTEM", label: "Admin & Security" },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -516,26 +540,40 @@ export function NotificationsView({
                     >
                       <div
                         className={`w-10 h-10 rounded-2xl flex items-center justify-center text-sm font-bold shrink-0 ${
-                          n.category === "PAYOUTS"
-                            ? "bg-purple-100 text-purple-700"
-                            : n.category === "ORDERS"
-                              ? "bg-blue-100 text-blue-700"
-                              : n.category === "INVENTORY"
-                                ? "bg-amber-100 text-amber-700"
-                                : n.category === "COPILOT"
-                                  ? "bg-emerald-100 text-emerald-700"
-                                  : "bg-gray-100 text-gray-700"
+                          n.category === "ANNOUNCEMENT"
+                            ? "bg-indigo-100 text-indigo-700"
+                            : n.category === "SECURITY" || n.category === "DISPUTES"
+                              ? "bg-rose-100 text-rose-700"
+                              : n.category === "KYC"
+                                ? "bg-teal-100 text-teal-700"
+                                : n.category === "PAYOUTS"
+                                  ? "bg-purple-100 text-purple-700"
+                                  : n.category === "ORDERS"
+                                    ? "bg-blue-100 text-blue-700"
+                                    : n.category === "INVENTORY"
+                                      ? "bg-amber-100 text-amber-700"
+                                      : n.category === "COPILOT"
+                                        ? "bg-emerald-100 text-emerald-700"
+                                        : "bg-gray-100 text-gray-700"
                         }`}
                       >
-                        {n.category === "PAYOUTS"
-                          ? "₦"
-                          : n.category === "ORDERS"
-                            ? "📦"
-                            : n.category === "INVENTORY"
-                              ? "📊"
-                              : n.category === "COPILOT"
-                                ? "💬"
-                                : "🔔"}
+                        {n.category === "ANNOUNCEMENT"
+                          ? "📢"
+                          : n.category === "SECURITY"
+                            ? "🛡️"
+                            : n.category === "DISPUTES"
+                              ? "⚖️"
+                              : n.category === "KYC"
+                                ? "✓"
+                                : n.category === "PAYOUTS"
+                                  ? "₦"
+                                  : n.category === "ORDERS"
+                                    ? "📦"
+                                    : n.category === "INVENTORY"
+                                      ? "📊"
+                                      : n.category === "COPILOT"
+                                        ? "💬"
+                                        : "🔔"}
                       </div>
 
                       <div className="space-y-1 min-w-0">

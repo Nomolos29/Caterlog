@@ -424,7 +424,36 @@ export class PrismaPersistenceStore implements PersistenceStore {
             }
           : undefined,
         subscription: extMeta?.subscription as RuntimeVendor["subscription"],
-        trustTier: extMeta?.trustTier as RuntimeVendor["trustTier"],
+        trustTier: (() => {
+          const stored = extMeta?.trustTier as RuntimeVendor["trustTier"] | undefined;
+          const liveLevel = Math.max(0, Math.min(2, Number(vendor.trustLevel ?? stored?.currentTier ?? 0))) as 0 | 1 | 2;
+          const tierMeta: Record<0 | 1 | 2, { name: string; speed: string }> = {
+            0: {
+              name: "Level 0: Escrow on Delivery",
+              speed: "Released upon Confirmed Delivery (DELIVERED)",
+            },
+            1: {
+              name: "Level 1: Dispatch Payouts",
+              speed: "Released at Courier Pickup (PICKED_UP)",
+            },
+            2: {
+              name: "Level 2: Instant Split Settlements",
+              speed: "Instant Monnify Split at Checkout",
+            },
+          };
+          return {
+            currentTier: liveLevel,
+            tierName: tierMeta[liveLevel].name,
+            settlementSpeed: tierMeta[liveLevel].speed,
+            dailyPayoutLimitNaira: stored?.dailyPayoutLimitNaira ?? (liveLevel === 2 ? 10000000 : liveLevel === 1 ? 2000000 : 500000),
+            completedCleanOrders: stored?.completedCleanOrders ?? 0,
+            requiredOrdersForNextTier: stored?.requiredOrdersForNextTier ?? 20,
+            isKycVerified: stored?.isKycVerified ?? (vendor.verificationStatus === "VERIFIED"),
+            isCacVerified: stored?.isCacVerified ?? Boolean(vendor.cacNumber),
+            disputeRatePercent: stored?.disputeRatePercent ?? 0,
+            canFastTrackLevel2: stored?.canFastTrackLevel2 ?? (liveLevel < 2),
+          };
+        })(),
         invoices: Array.isArray(extMeta?.invoices)
           ? (extMeta.invoices as RuntimeVendor["invoices"])
           : undefined,

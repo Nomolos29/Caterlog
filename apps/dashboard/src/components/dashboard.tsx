@@ -1351,6 +1351,49 @@ export function Dashboard() {
           </div>
         )}
 
+        {/* Dismissible Super Admin Broadcast Announcement Banner */}
+        {(() => {
+          const unreadAnnouncement = (state.notifications || []).find(
+            (n) =>
+              n.category === "ANNOUNCEMENT" &&
+              !n.isRead &&
+              !n.isDismissed
+          );
+          if (!unreadAnnouncement) return null;
+          return (
+            <div className="bg-indigo-600 text-white px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider shrink-0">
+                  📢 Announcement
+                </span>
+                <span className="font-bold truncate">{unreadAnnouncement.title}:</span>
+                <span className="text-indigo-100 truncate">{unreadAnnouncement.message}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCurrentView("notifications")}
+                  className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-[11px] cursor-pointer"
+                >
+                  View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleSyncNotifications({
+                      readKeys: [unreadAnnouncement.notificationKey],
+                    });
+                  }}
+                  className="px-2 py-1 rounded-lg hover:bg-white/15 text-indigo-100 hover:text-white font-bold text-xs cursor-pointer"
+                  title="Dismiss announcement"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Adaptive Grace Period Banner — shown ONLY during the 1-week grace period */}
         {state.subscription?.inGracePeriod && !state.subscription?.gracePeriodExhausted && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">

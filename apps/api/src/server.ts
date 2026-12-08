@@ -9,6 +9,13 @@ import {
 import { isTerritoryDeliverable } from "@caterlog/shared";
 import { CaterlogStage1Engine } from "./runtime-engine.ts";
 import { captureServerError, logAuditEvent } from "./telemetry.ts";
+import {
+  checkPlatformBlacklist,
+  getPlatformSettings,
+  getVendorAdminFlags,
+  hashKycIdentity,
+  isWhatsappPhoneBlocked,
+} from "./admin-controls.ts";
 import type { StaffPermissionKey, VendorSession } from "./runtime-types.ts";
 import { createEngineFromEnv } from "./bootstrap.ts";
 import { renderDynamicProductOgSvg } from "./og-card.ts";
@@ -379,6 +386,24 @@ export function createCaterlogApiServer(
         path.startsWith("/api/v1/media/") ||
         path.startsWith("/api/v1/integrations/status") ||
         path.startsWith("/api/v1/neon/");
+
+      // Global Super Admin Maintenance Mode Kill-Switch (`PlatformSetting` id="default", cached 45s)
+      const isMaintenanceExempt =
+        path === "/health" ||
+        path.startsWith("/api/v1/cron/") ||
+        path.startsWith("/webhooks/") ||
+        path.startsWith("/api/v1/webhooks/");
+      if (isDatabaseMode && !isMaintenanceExempt) {
+        const platformSettings = await getPlatformSettings();
+        if (platformSettings.maintenanceMode) {
+          return sendJson(res, 503, {
+            maintenanceMode: true,
+            code: "MAINTENANCE_MODE",
+            error:
+              "Caterlog is currently undergoing scheduled maintenance. Please check back shortly.",
+          });
+        }
+      }
 
       // Resolve tenant by authenticated Bearer/Cookie session in PostgreSQL
       const requestToken = getSessionToken(req);
@@ -1651,6 +1676,14 @@ export function createCaterlogApiServer(
       ) {
         const rawBody = await readRawBody(req);
 
+        // Super Admin Kill-Switch: pauseWhatsappBot short-circuits automated replies immediately
+        if (isDatabaseMode) {
+          const platformSettings = await getPlatformSettings();
+          if (platformSettings.pauseWhatsappBot) {
+            return sendJson(res, 200, { ok: true, paused: true });
+          }
+        }
+
         // Verify Meta's `x-hub-signature-256` HMAC when running against the live Graph API.
         if (!engine.whatsapp.isMockMode()) {
           const signature = req.headers["x-hub-signature-256"];
@@ -1788,6 +1821,29 @@ export function createCaterlogApiServer(
                     ? rawFrom
                     : `+${rawFrom}`
                   : "";
+
+                // Super Admin & Vendor WhatsApp Buyer Blocklist (`BlockedWhatsappUser`)
+                if (isDatabaseMode && fromPhone) {
+                  const isBlocked = await isWhatsappPhoneBlocked(
+                    fromPhone,
+                    engine.vendor.id,
+                  );
+                  if (isBlocked) {
+                    continue;
+                  }
+                  const vendorFlags = await getVendorAdminFlags({
+                    vendorId: engine.vendor.id,
+                  });
+                  if (vendorFlags?.storePaused) {
+                    await engine.whatsapp
+                      .sendTextMessage({
+                        toPhone: fromPhone,
+                        text: `⚠️ *${engine.vendor.businessName}* is temporarily unavailable and not accepting new orders right now. Please check back later.`,
+                      })
+                      .catch(() => {});
+                    continue;
+                  }
+                }
 
                 // Inbound WhatsApp audio/voice message: ONLY alert the store owner that there is a message
                 if (
@@ -2330,6 +2386,15 @@ export function createCaterlogApiServer(
 
       // 8b. Dashboard REST API: Secure Fund Withdrawal (`POST /api/v1/vendor/withdraw`)
       if (req.method === "POST" && path === "/api/v1/vendor/withdraw") {
+        if (isDatabaseMode) {
+          const platformSettings = await getPlatformSettings();
+          if (platformSettings.pausePayouts) {
+            throw new HttpError(
+              503,
+              "Withdrawals temporarily paused for maintenance.",
+            );
+          }
+        }
         const body = JSON.parse(await readRawBody(req)) as {
           amountNaira: number;
           bankName?: string;
@@ -2482,6 +2547,17 @@ export function createCaterlogApiServer(
             400,
             "Bank code, account number, 6-digit transaction PIN, and WhatsApp OTP are all required.",
           );
+        }
+        if (isDatabaseMode) {
+          const blacklisted = await checkPlatformBlacklist({
+            bankAccountNum: body.accountNumber,
+          });
+          if (blacklisted.blacklisted) {
+            throw new HttpError(
+              403,
+              "This payout bank account is restricted by Caterlog platform security policy.",
+            );
+          }
         }
         const result = await engine.requestPayoutAccountChange({
           bankCode: body.bankCode,
@@ -2673,6 +2749,21 @@ export function createCaterlogApiServer(
             400,
             "CAC number and 10-digit account number are required.",
           );
+        }
+        if (isDatabaseMode) {
+          const blacklisted = await checkPlatformBlacklist({
+            email: authenticatedTenant?.email,
+            phone: body.whatsappPhone || engine.vendor.whatsappPhone,
+            cacNumber: body.cacNumber,
+            bankAccountNum: body.accountNumber,
+            kycIdentityHash: body.tinNumber ? hashKycIdentity(body.tinNumber) : undefined,
+          });
+          if (blacklisted.blacklisted) {
+            throw new HttpError(
+              403,
+              "KYC verification cannot be completed due to a platform restriction.",
+            );
+          }
         }
         const submission = engine.submitKyc(body);
         await engine.flushPersistence();
@@ -3692,6 +3783,15 @@ export function createCaterlogApiServer(
             );
           }
           storefrontEngine = loaded;
+          const sfFlags = await getVendorAdminFlags({
+            vendorId: storefrontEngine.vendor.id,
+          });
+          if (sfFlags?.storePaused) {
+            return sendJson(res, 503, {
+              storePaused: true,
+              error: "This store is temporarily unavailable.",
+            });
+          }
         }
         if (
           url.searchParams.get("refresh") === "true" ||
@@ -3755,6 +3855,15 @@ export function createCaterlogApiServer(
             );
           }
           storefrontEngine = loaded;
+          const sfFlags = await getVendorAdminFlags({
+            vendorId: storefrontEngine.vendor.id,
+          });
+          if (sfFlags?.storePaused) {
+            throw new HttpError(
+              503,
+              "This store is temporarily unavailable and cannot accept new orders.",
+            );
+          }
           // Refresh live supplier stock BEFORE reserving so resellers can never oversell
           await refreshMirroredProductsFromSuppliers(storefrontEngine);
         }

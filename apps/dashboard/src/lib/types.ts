@@ -838,7 +838,16 @@ export interface VendorNotificationItem {
   notificationKey: string;
   title: string;
   message: string;
-  category: "ORDERS" | "PAYOUTS" | "INVENTORY" | "COPILOT" | "SYSTEM";
+  category:
+    | "ANNOUNCEMENT"
+    | "KYC"
+    | "DISPUTES"
+    | "SECURITY"
+    | "ORDERS"
+    | "PAYOUTS"
+    | "INVENTORY"
+    | "COPILOT"
+    | "SYSTEM";
   isRead: boolean;
   isDismissed: boolean;
   linkText?: string;

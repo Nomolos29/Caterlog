@@ -8,14 +8,977 @@ datasource db {
   directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
-// ---------------------------------------------------------
-// ENUMS
-// ---------------------------------------------------------
+model AccountUser {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email               String    @unique
+  passwordHash        String
+  fullName            String
+  phone               String?
+  primaryVendorId     String?   @db.Uuid
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  emailVerifiedAt     DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @default(now()) @updatedAt
+  accountStatus       String    @default("ACTIVE")
+  banReason           String?
+  bannedAt            DateTime?
+  deletedAt           DateTime?
+  dormantAt           DateTime?
+  lastActivityAt      DateTime?
+  primaryVendor       Vendor?             @relation(fields: [primaryVendorId], references: [id], onDelete: SetNull)
+  sessions            VendorAuthSession[]
+
+  @@index([email])
+  @@index([primaryVendorId])
+}
+
+model Vendor {
+  id                       String                   @id @default(uuid()) @db.Uuid
+  slug                     String                   @unique
+  businessName             String
+  whatsappPhone            String?                  @unique
+  whatsappPhoneId          String?                  @unique
+  wabaId                   String?
+  metaCatalogId            String?
+  copilotMode              CopilotMode              @default(FULL_AUTO)
+  copilotIdleSeconds       Int                      @default(60)
+  reservationTtlMinutes    Int                      @default(15)
+  settlementBankCode       String?
+  settlementAccountNum     String?
+  settlementAccountName    String?
+  monnifySubAccountCode    String?                  @unique
+  verificationStatus       VerificationStatus       @default(UNVERIFIED)
+  kycIdentityHash          String?                  @unique
+  verifiedAt               DateTime?
+  storefrontConfig         Json?
+  createdAt                DateTime                 @default(now())
+  updatedAt                DateTime                 @updatedAt
+  baseCity                 String?                  @default("Ikeja")
+  baseState                String?                  @default("Lagos")
+  cacNumber                String?
+  instagramHandle          String?
+  settlementBankName       String?
+  tinNumber                String?
+  role                     String                   @default("reseller")
+  autoFlyerLastError       String?
+  autoFlyerLastRunAt       DateTime?
+  autoFlyerStatus          String                   @default("IDLE")
+  facebookConnected        Boolean                  @default(false)
+  lastWebhookAt            DateTime?
+  telegramConnected        Boolean                  @default(false)
+  trustLevel               Int                      @default(0)
+  whatsappMonthlyQuotaUsed Int                      @default(0)
+  whatsappStatus           WhatsAppConnectionStatus @default(DISCONNECTED)
+  conservatorshipActive    Boolean                  @default(false)
+  conservatorshipById      String?                  @db.Uuid
+  conservatorshipReason    String?
+  storePaused              Boolean                  @default(false)
+  chatMessages             ChatMessage[]
+  chatSessions             ChatSession[]
+  commerceEvents           CommerceEvent[]
+  customers                Customer[]
+  discounts                Discount[]
+  marketBoostListing       MarketBoostListing?
+  mediaAssets              MediaAsset[]
+  orders                   Order[]
+  orderRefunds             OrderRefund[]
+  otpVerifications         OtpVerification[]
+  paymentLinks             PaymentLink[]
+  payoutWithdrawals        PayoutWithdrawal[]
+  products                 Product[]
+  resellerMirrors          ResellerCatalogMirror[]
+  settlementSplitRules     SettlementSplitRule[]
+  shippingZones            ShippingZone[]
+  supplierProfile          SupplierProfile?
+  teamMembers              TeamMember[]
+  authSessions             VendorAuthSession[]
+  consents                 VendorConsent[]
+  kycSubmissions           VendorKycSubmission[]
+  notifications            VendorNotification[]
+  accountUsers             AccountUser[]
+
+  @@index([whatsappPhone])
+}
+
+model VendorConsent {
+  id            String   @id @default(uuid()) @db.Uuid
+  vendorId      String   @db.Uuid
+  consentType   String
+  policyVersion String
+  granted       Boolean
+  channel       String
+  ipOrPhoneRef  String
+  createdAt     DateTime @default(now())
+  vendor        Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, consentType])
+}
+
+model Product {
+  id              String             @id @default(uuid()) @db.Uuid
+  vendorId        String             @db.Uuid
+  skuCode         String
+  name            String
+  description     String?
+  category        String?
+  basePriceKobo   BigInt
+  compareAtKobo   BigInt?
+  isActive        Boolean            @default(true)
+  primaryImageUrl String
+  imageGallery    Json               @default("[]")
+  imagePhash      String?
+  customFields    Json?
+  stockTotal      Int                @default(0)
+  stockReserved   Int                @default(0)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  orderItems      OrderItem[]
+  vendor          Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  variants        ProductVariant[]
+  reservations    StockReservation[]
+
+  @@unique([vendorId, skuCode])
+  @@index([vendorId, isActive])
+  @@index([vendorId, imagePhash])
+}
+
+model ProductVariant {
+  id            String             @id @default(uuid()) @db.Uuid
+  productId     String             @db.Uuid
+  name          String
+  skuSuffix     String
+  priceKobo     BigInt?
+  stockTotal    Int                @default(0)
+  stockReserved Int                @default(0)
+  orderItems    OrderItem[]
+  product       Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reservations  StockReservation[]
+
+  @@unique([productId, skuSuffix])
+}
+
+model ShippingZone {
+  id            String  @id @default(uuid()) @db.Uuid
+  vendorId      String  @db.Uuid
+  code          Int
+  name          String
+  feeKobo       BigInt
+  estimatedDays String?
+  isActive      Boolean @default(true)
+  orders        Order[]
+  vendor        Vendor  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, name])
+  @@index([vendorId, isActive])
+}
+
+model Discount {
+  id           String       @id @default(uuid()) @db.Uuid
+  vendorId     String       @db.Uuid
+  code         String
+  type         DiscountType
+  value        BigInt
+  minOrderKobo BigInt       @default(0)
+  maxUses      Int?
+  usedCount    Int          @default(0)
+  startsAt     DateTime     @default(now())
+  expiresAt    DateTime?
+  isActive     Boolean      @default(true)
+  vendor       Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  orders       Order[]
+
+  @@unique([vendorId, code])
+  @@index([vendorId, isActive])
+}
+
+model Customer {
+  id                String    @id @default(uuid()) @db.Uuid
+  vendorId          String    @db.Uuid
+  whatsappPhone     String
+  name              String?
+  defaultAddress    String?
+  defaultZoneId     String?   @db.Uuid
+  totalOrdersCount  Int       @default(0)
+  lifetimeSpendKobo BigInt    @default(0)
+  firstSeenAt       DateTime  @default(now())
+  lastOrderAt       DateTime?
+  vendor            Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  orders            Order[]
+
+  @@unique([vendorId, whatsappPhone])
+}
+
+model Order {
+  id                     String             @id @default(uuid()) @db.Uuid
+  vendorId               String             @db.Uuid
+  customerId             String             @db.Uuid
+  shortCode              String
+  channel                SalesChannel       @default(WHATSAPP_CHAT)
+  status                 OrderStatus        @default(PENDING_PAYMENT)
+  subtotalKobo           BigInt
+  shippingZoneId         String?            @db.Uuid
+  shippingFeeKobo        BigInt             @default(0)
+  discountId             String?            @db.Uuid
+  discountCode           String?
+  discountAmountKobo     BigInt             @default(0)
+  totalAmountKobo        BigInt
+  amountPaidKobo         BigInt             @default(0)
+  overpaidAmountKobo     BigInt             @default(0)
+  reservationReleased    Boolean            @default(false)
+  deliveryAddress        String?
+  deliveryLandmark       String?
+  alternatePhone         String?
+  riderName              String?
+  riderPhone             String?
+  paymentTransactionRef  String?
+  refundReference        String?
+  refundedAmountKobo     BigInt?
+  refundReason           String?
+  refundedAt             DateTime?
+  paymentExpiresAt       DateTime?
+  paidAt                 DateTime?
+  dispatchedAt           DateTime?
+  fulfilledAt            DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  dropshipperName        String?
+  dropshipperUserId      String?            @db.Uuid
+  platformFeeKobo        BigInt?
+  resellerSplitKobo      BigInt?
+  vendorSplitKobo        BigInt?
+  isDropship             Boolean            @default(false)
+  supplierSubAccountCode String?
+  resellerSubAccountCode String?
+  supplierShareKobo      BigInt             @default(0)
+  resellerShareKobo      BigInt             @default(0)
+  splitSettlementStatus  String             @default("NOT_APPLICABLE")
+  courierProvider        String?
+  escrowFrozenReason     String?
+  escrowStatus           EscrowStatus       @default(NONE)
+  escrowUpdatedAt        DateTime?
+  logisticsStatus        String?
+  pickupWindow           String?
+  shieldedVendorPhone    Boolean            @default(false)
+  waybillNumber          String?
+  customer               Customer           @relation(fields: [customerId], references: [id])
+  discount               Discount?          @relation(fields: [discountId], references: [id])
+  shippingZone           ShippingZone?      @relation(fields: [shippingZoneId], references: [id])
+  vendor                 Vendor             @relation(fields: [vendorId], references: [id])
+  items                  OrderItem[]
+  refunds                OrderRefund[]
+  invoices               PaymentInvoice[]
+  reservations           StockReservation[]
+
+  @@unique([vendorId, shortCode])
+  @@index([vendorId, status, createdAt])
+}
+
+model OrderItem {
+  id              String          @id @default(uuid()) @db.Uuid
+  orderId         String          @db.Uuid
+  productId       String          @db.Uuid
+  variantId       String?         @db.Uuid
+  productNameSnap String
+  variantNameSnap String?
+  quantity        Int
+  unitPriceKobo   BigInt
+  lineTotalKobo   BigInt
+  order           Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product         Product         @relation(fields: [productId], references: [id])
+  variant         ProductVariant? @relation(fields: [variantId], references: [id])
+}
+
+model StockReservation {
+  id        String          @id @default(uuid()) @db.Uuid
+  orderId   String          @db.Uuid
+  productId String          @db.Uuid
+  variantId String?         @db.Uuid
+  quantity  Int
+  status    String          @default("ACTIVE")
+  expiresAt DateTime
+  createdAt DateTime        @default(now())
+  order     Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product         @relation(fields: [productId], references: [id])
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@index([status, expiresAt])
+}
+
+model PaymentInvoice {
+  id                 String               @id @default(uuid()) @db.Uuid
+  orderId            String               @db.Uuid
+  provider           String               @default("MONNIFY")
+  invoiceReference   String               @unique
+  expectedAmountKobo BigInt
+  accountNumber      String
+  bankName           String
+  accountName        String
+  checkoutUrl        String?
+  status             String               @default("ACTIVE")
+  expiresAt          DateTime
+  createdAt          DateTime             @default(now())
+  order              Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  transactions       PaymentTransaction[]
+
+  @@index([accountNumber, status])
+}
+
+model PaymentTransaction {
+  id                     String         @id @default(uuid()) @db.Uuid
+  invoiceId              String         @db.Uuid
+  providerTransactionRef String         @unique
+  paymentReference       String
+  amountPaidKobo         BigInt
+  settlementAmountKobo   BigInt?
+  payerName              String?
+  payerBankName          String?
+  paymentMethod          String
+  webhookSignatureValid  Boolean        @default(false)
+  serverVerifiedAt       DateTime
+  rawVerificationJson    Json
+  createdAt              DateTime       @default(now())
+  invoice                PaymentInvoice @relation(fields: [invoiceId], references: [id])
+}
+
+model ChatSession {
+  id                    String        @id @default(uuid()) @db.Uuid
+  vendorId              String        @db.Uuid
+  buyerWhatsappPhone    String
+  copilotPaused         Boolean       @default(false)
+  lastVendorMessageAt   DateTime?
+  lastBuyerMessageAt    DateTime?
+  activeProductId       String?       @db.Uuid
+  conversationState     String        @default("IDLE")
+  updatedAt             DateTime      @updatedAt
+  activeOrderId         String?       @db.Uuid
+  activeVariantId       String?       @db.Uuid
+  assistanceInquiry     String?
+  assistanceRequestedAt DateTime?
+  buyerName             String?
+  cartItems             Json?
+  discountCode          String?
+  quantity              Int?
+  messages              ChatMessage[]
+  vendor                Vendor        @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, buyerWhatsappPhone])
+}
+
+model ChatMessage {
+  id            String       @id @default(uuid()) @db.Uuid
+  vendorId      String       @db.Uuid
+  chatSessionId String?      @db.Uuid
+  channel       String       @default("BUYER_SHOP_WA")
+  sender        String
+  fromPhone     String
+  text          String
+  imageUrl      String?
+  quickReplies  Json?
+  createdAt     DateTime     @default(now())
+  chatSession   ChatSession? @relation(fields: [chatSessionId], references: [id])
+  vendor        Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, createdAt])
+  @@index([chatSessionId, createdAt])
+}
+
+model CommerceEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  vendorId   String   @db.Uuid
+  eventType  String
+  actorType  String
+  entityType String
+  entityId   String
+  payload    Json
+  createdAt  DateTime @default(now())
+  vendor     Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, eventType, createdAt])
+}
+
+model MediaAsset {
+  id          String   @id @default(uuid()) @db.Uuid
+  mediaId     String   @unique
+  vendorId    String?  @db.Uuid
+  storageKey  String
+  bucket      String   @default("assets")
+  contentType String
+  sizeBytes   Int
+  phash       String
+  publicUrl   String?
+  createdAt   DateTime @default(now())
+  vendor      Vendor?  @relation(fields: [vendorId], references: [id])
+
+  @@index([vendorId, phash])
+}
+
+model OtpVerification {
+  id         String    @id @default(uuid()) @db.Uuid
+  vendorId   String?   @db.Uuid
+  phone      String
+  code       String
+  purpose    String    @default("LOGIN")
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+  vendor     Vendor?   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([phone, purpose, expiresAt])
+}
+
+model VendorAuthSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  vendorId  String    @db.Uuid
+  token     String    @unique
+  email     String?
+  phone     String?
+  userAgent String?
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  userId    String?   @db.Uuid
+  role      String?
+  revokedAt DateTime?
+  ipAddress String?
+  vendor    Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  user      AccountUser? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, expiresAt])
+  @@index([userId, expiresAt])
+}
+
+model MarketBoostListing {
+  id                     String   @id @default(uuid()) @db.Uuid
+  vendorId               String   @unique @db.Uuid
+  isPublished            Boolean  @default(false)
+  businessName           String
+  category               String   @default("Fashion & Footwear")
+  baseState              String   @default("Lagos")
+  baseCity               String   @default("Ikeja")
+  shippingScope          String   @default("LOCAL_STATE")
+  allowInterstate        Boolean  @default(false)
+  coveredStates          Json     @default("[\"Lagos\"]")
+  description            String?
+  moq                    String   @default("1 unit")
+  startingPriceKobo      BigInt   @default(300000)
+  fulfillmentMethod      String   @default("Pickup or merchant-arranged delivery")
+  deliveryNote           String?
+  featuredTags           Json     @default("[]")
+  subscriptionPlan       String   @default("STARTER")
+  updatedAt              DateTime @updatedAt
+  createdAt              DateTime @default(now())
+  mirroredCategories     Json     @default("[]")
+  mirroredProductSkus    Json     @default("[]")
+  wholesaleDiscountRules Json     @default("[]")
+  coveredLgas            Json     @default("[]")
+  vendor                 Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([isPublished, baseState, shippingScope])
+}
+
+model SupplierProfile {
+  id               String                  @id @default(uuid()) @db.Uuid
+  vendorId         String?                 @unique @db.Uuid
+  slug             String                  @unique
+  name             String
+  verified         Boolean                 @default(true)
+  cacNumber        String?
+  category         String
+  location         String
+  state            String                  @default("Lagos")
+  shippingScope    String                  @default("LOCAL_STATE")
+  allowInterstate  Boolean                 @default(false)
+  coveredStates    Json                    @default("[\"Lagos\"]")
+  warehouseAddress String?
+  phone            String
+  whatsapp         String
+  rating           Float                   @default(4.9)
+  totalFulfilled   Int                     @default(0)
+  subAccountCode   String?
+  leadTime         String?
+  cutoffTime       String?
+  wholesaleTerms   Json?
+  catalogProducts  Json                    @default("[]")
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  coveredLgas      Json                    @default("[]")
+  mirrors          ResellerCatalogMirror[]
+  vendor           Vendor?                 @relation(fields: [vendorId], references: [id])
+
+  @@index([state, shippingScope])
+}
+
+model ResellerCatalogMirror {
+  id                  String          @id @default(uuid()) @db.Uuid
+  resellerVendorId    String          @db.Uuid
+  supplierId          String          @db.Uuid
+  mirroredProductSkus Json            @default("[]")
+  defaultMarkupBps    Int             @default(2000)
+  status              String          @default("ACTIVE")
+  lastSyncedAt        DateTime        @default(now())
+  createdAt           DateTime        @default(now())
+  resellerVendor      Vendor          @relation(fields: [resellerVendorId], references: [id], onDelete: Cascade)
+  supplier            SupplierProfile @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@unique([resellerVendorId, supplierId])
+}
+
+model PaymentLink {
+  id            String    @id @default(uuid()) @db.Uuid
+  vendorId      String    @db.Uuid
+  slug          String    @unique
+  customerName  String?
+  customerPhone String?
+  productSku    String?
+  description   String?
+  amountKobo    BigInt
+  checkoutUrl   String
+  isActive      Boolean   @default(true)
+  timesUsed     Int       @default(0)
+  expiresAt     DateTime?
+  createdAt     DateTime  @default(now())
+  vendor        Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, isActive])
+}
+
+model PayoutWithdrawal {
+  id            String    @id @default(uuid()) @db.Uuid
+  vendorId      String    @db.Uuid
+  reference     String    @unique
+  amountKobo    BigInt
+  feeKobo       BigInt    @default(0)
+  netAmountKobo BigInt
+  bankCode      String?
+  bankName      String
+  accountNumber String
+  accountName   String?
+  status        String    @default("DISPATCHED")
+  verifiedByOtp Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  settledAt     DateTime?
+  vendor        Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, createdAt])
+}
+
+model SettlementSplitRule {
+  id                     String   @id @default(uuid()) @db.Uuid
+  vendorId               String   @db.Uuid
+  name                   String
+  supplierSubAccountCode String?
+  supplierShareBps       Int      @default(8000)
+  resellerShareBps       Int      @default(1850)
+  platformFeeBps         Int      @default(150)
+  isActive               Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  vendor                 Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, isActive])
+}
+
+model OrderRefund {
+  id                String    @id @default(uuid()) @db.Uuid
+  orderId           String    @db.Uuid
+  vendorId          String    @db.Uuid
+  refundReference   String    @unique
+  providerRefundRef String?
+  amountKobo        BigInt
+  reason            String?
+  status            String    @default("COMPLETED")
+  restoredStock     Boolean   @default(true)
+  initiatedBy       String    @default("VENDOR_DASHBOARD")
+  createdAt         DateTime  @default(now())
+  completedAt       DateTime?
+  order             Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  vendor            Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, createdAt])
+  @@index([orderId])
+}
+
+model VendorKycSubmission {
+  id                      String             @id @default(uuid()) @db.Uuid
+  vendorId                String             @db.Uuid
+  businessName            String
+  cacNumber               String
+  tinNumber               String?
+  businessAddress         String?
+  businessCategory        String?
+  bankCode                String
+  bankName                String?
+  accountNumber           String
+  resolvedAccountName     String
+  whatsappPhone           String?
+  instagramHandle         String?
+  cacDocumentUploaded     Boolean            @default(true)
+  idDocumentUploaded      Boolean            @default(true)
+  status                  VerificationStatus @default(PENDING_REVIEW)
+  reviewerNotes           String?
+  submittedAt             DateTime           @default(now())
+  reviewedAt              DateTime?
+  bvnVerified             Boolean            @default(false)
+  cacDocumentUrl          String?
+  idDocumentUrl           String?
+  ninVerified             Boolean            @default(false)
+  providerVerificationRef String?
+  vendor                  Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, status])
+}
+
+model TeamMember {
+  id                 String    @id @default(uuid()) @db.Uuid
+  vendorId           String    @db.Uuid
+  name               String
+  email              String
+  phone              String?
+  role               String    @default("Store Attendant")
+  status             String    @default("Active")
+  canManageOrders    Boolean   @default(true)
+  canManageInventory Boolean   @default(true)
+  canViewPayouts     Boolean   @default(false)
+  canProcessRefunds  Boolean   @default(false)
+  canOverrideCopilot Boolean   @default(true)
+  lastActiveAt       DateTime?
+  invitedAt          DateTime  @default(now())
+  vendor             Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, email])
+}
+
+model VendorNotification {
+  id              String    @id @default(uuid()) @db.Uuid
+  vendorId        String    @db.Uuid
+  notificationKey String
+  title           String
+  message         String
+  category        String    @default("ORDERS")
+  isRead          Boolean   @default(false)
+  isDismissed     Boolean   @default(false)
+  linkText        String?
+  targetView      String?
+  targetRef       String?
+  createdAt       DateTime  @default(now())
+  readAt          DateTime?
+  vendor          Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, notificationKey])
+  @@index([vendorId, isRead, createdAt])
+}
+
+model AdminAuditLog {
+  id                                    String   @id @db.Uuid
+  adminId                               String   @db.Uuid
+  targetUserId                          String?  @db.Uuid
+  action                                String
+  metadata                              Json?
+  ipAddress                             String?
+  createdAt                             DateTime @default(now())
+  orderId                               String?  @db.Uuid
+  reason                                String?
+  User_AdminAuditLog_adminIdToUser      User     @relation("AdminAuditLog_adminIdToUser", fields: [adminId], references: [id])
+  User_AdminAuditLog_targetUserIdToUser User?    @relation("AdminAuditLog_targetUserIdToUser", fields: [targetUserId], references: [id])
+
+  @@index([adminId, createdAt])
+  @@index([createdAt])
+  @@index([orderId])
+  @@index([targetUserId, createdAt])
+}
+
+model AdminSession {
+  id           String    @id @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  ipAddress    String?
+  userAgent    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  lastActiveAt DateTime  @default(now())
+  createdAt    DateTime  @default(now())
+  User         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+}
+
+model ApprovalRequest {
+  id            String    @id @db.Uuid
+  action        String
+  entityType    String
+  entityId      String
+  amountKobo    BigInt?
+  payload       Json
+  reason        String
+  status        String    @default("PENDING")
+  requestedById String    @db.Uuid
+  reviewedById  String?   @db.Uuid
+  reviewNotes   String?
+  executedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime
+
+  @@index([requestedById])
+  @@index([status, createdAt])
+}
+
+model BlockedWhatsappUser {
+  id          String   @id @db.Uuid
+  phone       String
+  scope       String   @default("GLOBAL")
+  vendorId    String?  @db.Uuid
+  reason      String
+  metaBlocked Boolean  @default(false)
+  metaError   String?
+  blockedById String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  @@index([phone, scope])
+  @@index([vendorId])
+}
+
+model DisputeCase {
+  id              String    @id @db.Uuid
+  orderId         String    @db.Uuid
+  vendorId        String    @db.Uuid
+  buyerPhone      String?
+  category        String    @default("NON_DELIVERY")
+  priority        String    @default("MEDIUM")
+  status          String    @default("OPEN")
+  summary         String
+  resolutionNotes String?
+  assignedToId    String?   @db.Uuid
+  slaDueAt        DateTime?
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime
+
+  @@index([orderId])
+  @@index([status, priority, createdAt])
+  @@index([vendorId])
+}
+
+model PlatformBlacklist {
+  id              String   @id @db.Uuid
+  email           String?
+  phone           String?
+  kycIdentityHash String?
+  cacNumber       String?
+  bankAccountNum  String?
+  reason          String
+  sourceUserId    String?  @db.Uuid
+  bannedById      String   @db.Uuid
+  createdAt       DateTime @default(now())
+
+  @@index([bankAccountNum])
+  @@index([email])
+  @@index([kycIdentityHash])
+  @@index([phone])
+}
+
+model PlatformBroadcast {
+  id             String   @id @db.Uuid
+  title          String
+  message        String
+  channel        String   @default("IN_APP")
+  audience       String   @default("ALL")
+  recipientCount Int      @default(0)
+  sentById       String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model PlatformSetting {
+  id                        String   @id @default("default")
+  ngnUsdtRate               Float    @default(1620)
+  fxBufferPercent           Float    @default(2.5)
+  platformFeeBps            Int      @default(150)
+  resellerTierUsd           Float    @default(5)
+  standardTierUsd           Float    @default(10)
+  growthTierUsd             Float    @default(15)
+  proConciergeTierUsd       Float    @default(20)
+  maintenanceMode           Boolean  @default(false)
+  updatedById               String?  @db.Uuid
+  updatedAt                 DateTime
+  ipAllowlist               Json     @default("[]")
+  makerCheckerThresholdKobo BigInt   @default(5000000)
+  pauseNewSignups           Boolean  @default(false)
+  pausePayouts              Boolean  @default(false)
+  pauseWhatsappBot          Boolean  @default(false)
+}
+
+model ResellerProductListing {
+  id                String   @id @db.Uuid
+  resellerUserId    String?  @db.Uuid
+  resellerVendorId  String?  @db.Uuid
+  vendorId          String   @db.Uuid
+  productId         String   @db.Uuid
+  skuCode           String
+  productName       String
+  vendorCostKobo    BigInt
+  resellerPriceKobo BigInt
+  markupKobo        BigInt
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime
+
+  @@unique([vendorId, productId, skuCode])
+  @@index([resellerUserId, isActive])
+  @@index([vendorId, isActive])
+}
+
+model SubscriptionInvoice {
+  id            String    @id @db.Uuid
+  vendorId      String    @db.Uuid
+  accountUserId String?   @db.Uuid
+  tier          String
+  amountUsd     Float
+  amountNgnKobo BigInt
+  fxRate        Float
+  status        String    @default("PAID")
+  gatewayRef    String?   @unique
+  periodStart   DateTime
+  periodEnd     DateTime
+  paidAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([status, periodEnd])
+  @@index([vendorId, status])
+}
+
+model TreasuryConversion {
+  id            String   @id @db.Uuid
+  provider      String
+  ngnAmountKobo BigInt
+  usdtAmount    Float
+  fxRate        Float
+  network       String
+  txHash        String?
+  status        String   @default("SETTLED")
+  recordedById  String?  @db.Uuid
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model User {
+  id                                             String                   @id @db.Uuid
+  email                                          String                   @unique
+  phone                                          String                   @unique
+  passwordHash                                   String
+  fullName                                       String
+  businessName                                   String?
+  role                                           UserRole                 @default(VENDOR)
+  isActive                                       Boolean                  @default(true)
+  isVerified                                     Boolean                  @default(false)
+  lastLoginAt                                    DateTime?
+  lastLoginIp                                    String?
+  loginCount                                     Int                      @default(0)
+  failedLoginAttempts                            Int                      @default(0)
+  whatsappNumber                                 String?
+  whatsappPhoneId                                String?                  @unique
+  wabaId                                         String?
+  whatsappStatus                                 WhatsAppConnectionStatus @default(DISCONNECTED)
+  lastWebhookAt                                  DateTime?
+  monnifyAccountRef                              String?
+  kycStatus                                      String                   @default("UNVERIFIED")
+  createdAt                                      DateTime                 @default(now())
+  updatedAt                                      DateTime
+  accountNumber                                  String?
+  bankCode                                       String?
+  bankName                                       String?
+  baseCity                                       String?
+  baseState                                      String?
+  businessAddress                                String?
+  businessCategory                               String?
+  cacDocumentUploaded                            Boolean                  @default(false)
+  cacNumber                                      String?
+  idDocumentUploaded                             Boolean                  @default(false)
+  instagramHandle                                String?
+  kycReviewedAt                                  DateTime?
+  kycReviewerNotes                               String?
+  kycSubmittedAt                                 DateTime?
+  monnifySubAccountCode                          String?
+  resolvedAccountName                            String?
+  storefrontSlug                                 String?
+  tinNumber                                      String?
+  autoFlyerLastError                             String?
+  autoFlyerLastRunAt                             DateTime?
+  autoFlyerStatus                                String                   @default("IDLE")
+  facebookConnected                              Boolean                  @default(false)
+  instagramConnected                             Boolean                  @default(false)
+  subscriptionFxRate                             Float?
+  subscriptionPaidNgnKobo                        BigInt?
+  subscriptionRenewsAt                           DateTime?
+  subscriptionStatus                             String                   @default("FREE")
+  subscriptionTier                               String?
+  telegramConnected                              Boolean                  @default(false)
+  trustLevel                                     Int                      @default(0)
+  twoFactorEnabled                               Boolean                  @default(false)
+  twoFactorSecret                                String?
+  whatsappMonthlyQuotaUsed                       Int                      @default(0)
+  mustChangePassword                             Boolean                  @default(false)
+  twoFactorBackupCodes                           Json?
+  lastTotpStep                                   Int?
+  lockedUntil                                    DateTime?
+  passwordResetExpiresAt                         DateTime?
+  passwordResetToken                             String?
+  AdminAuditLog_AdminAuditLog_adminIdToUser      AdminAuditLog[]          @relation("AdminAuditLog_adminIdToUser")
+  AdminAuditLog_AdminAuditLog_targetUserIdToUser AdminAuditLog[]          @relation("AdminAuditLog_targetUserIdToUser")
+  AdminSession                                   AdminSession[]
+  Users                                          Users?
+
+  @@index([role, isActive])
+  @@index([whatsappStatus])
+}
+
+model Users {
+  id             String                   @id @db.Uuid
+  userId         String                   @unique @db.Uuid
+  email          String                   @unique
+  phone          String                   @unique
+  fullName       String
+  businessName   String?
+  role           UserRole                 @default(VENDOR)
+  isActive       Boolean                  @default(true)
+  isVerified     Boolean                  @default(false)
+  whatsappStatus WhatsAppConnectionStatus @default(DISCONNECTED)
+  kycStatus      String                   @default("UNVERIFIED")
+  lastLoginAt    DateTime?
+  loginCount     Int                      @default(0)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime
+  User           User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([role, isActive])
+  @@index([whatsappStatus])
+}
+
+model WebhookEventLog {
+  id             String    @id @db.Uuid
+  provider       String    @default("MONNIFY")
+  eventType      String
+  reference      String?
+  orderId        String?   @db.Uuid
+  vendorId       String?   @db.Uuid
+  signatureValid Boolean   @default(true)
+  status         String    @default("PROCESSED")
+  payload        Json
+  errorMessage   String?
+  receivedAt     DateTime  @default(now())
+  processedAt    DateTime?
+
+  @@index([orderId])
+  @@index([provider, status, receivedAt])
+}
 
 enum CopilotMode {
-  COPILOT    // Waits `copilotIdleSeconds` (default 60s) for vendor reply before auto-responding
-  FULL_AUTO  // Responds immediately (<2s) to buyer product inquiries
-  MANUAL     // Only generates invoices when explicitly triggered by vendor
+  COPILOT
+  FULL_AUTO
+  MANUAL
 }
 
 enum VerificationStatus {
@@ -35,344 +998,53 @@ enum SalesChannel {
 
 enum OrderStatus {
   DRAFT
-  PENDING_PAYMENT  // Virtual account generated, stock reserved (default 15m TTL)
-  PARTIALLY_PAID   // Buyer transferred less than totalAmountKobo
-  PAID             // Full payment verified via Monnify server-to-server check
-  PROCESSING       // Vendor is packing order
-  OUT_FOR_DELIVERY // Handed to dispatch rider
-  FULFILLED        // Delivered & completed
-  EXPIRED          // Payment window elapsed without transfer; stock released
-  CANCELLED        // Cancelled by vendor or buyer
+  PENDING_PAYMENT
+  PARTIALLY_PAID
+  PAID
+  PROCESSING
+  OUT_FOR_DELIVERY
+  FULFILLED
+  EXPIRED
+  CANCELLED
   REFUNDED
+  DELIVERED
+  RETURN_TO_ORIGIN
 }
 
 enum DiscountType {
-  PERCENTAGE // Stored in basis points: 1000 = 10.00%
-  FLAT_KOBO  // Stored in kobo: 200000 = ₦2,000.00
+  PERCENTAGE
+  FLAT_KOBO
 }
 
-// ---------------------------------------------------------
-// 1. VENDOR & COMPLIANCE
-// ---------------------------------------------------------
-
-model AccountUser {
-  id                  String              @id @default(uuid()) @db.Uuid
-  email               String              @unique
-  passwordHash        String
-  fullName            String
-  phone               String?
-  primaryVendorId     String?             @db.Uuid
-  failedLoginAttempts Int                 @default(0)
-  lockedUntil         DateTime?
-  emailVerifiedAt     DateTime?
-  lastLoginAt         DateTime?
-  createdAt           DateTime            @default(now())
-  updatedAt           DateTime            @updatedAt
-
-  primaryVendor       Vendor?             @relation("UserPrimaryVendor", fields: [primaryVendorId], references: [id], onDelete: SetNull)
-  authSessions        VendorAuthSession[]
-
-  @@index([email])
-  @@index([primaryVendorId])
+enum EscrowStatus {
+  NONE
+  HELD
+  FROZEN_DISPUTE
+  RELEASED
+  REFUNDED_PARTIAL
+  REFUNDED_FULL
 }
 
-model Vendor {
-  id                     String             @id @default(uuid()) @db.Uuid
-  slug                   String             @unique
-  businessName           String
-  role                   String             @default("reseller") // "reseller" | "starter" | "growth" | "pro"
-  whatsappPhone          String?            @unique
-  whatsappPhoneId        String?            @unique
-  wabaId                 String?
-  metaCatalogId          String?
-
-  // Configurable Co-Pilot & Stock Reservation Settings
-  copilotMode            CopilotMode        @default(FULL_AUTO)
-  copilotIdleSeconds     Int                @default(60)
-  reservationTtlMinutes  Int                @default(15)
-
-  // Settlement & Monnify Subaccount
-  settlementBankCode     String?
-  settlementBankName     String?
-  settlementAccountNum   String?
-  settlementAccountName  String?
-  monnifySubAccountCode  String?            @unique
-
-  // Stage 2 Hook: Identity & Trust Badge
-  verificationStatus     VerificationStatus @default(UNVERIFIED)
-  kycIdentityHash        String?            @unique
-  cacNumber              String?
-  tinNumber              String?
-  instagramHandle        String?
-  baseState              String?            @default("Lagos")
-  baseCity               String?            @default("Ikeja")
-  verifiedAt             DateTime?
-
-  // Stage 3 Hook: Storefront Theme Manifest
-  storefrontConfig       Json?
-
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
-
-  owners                 AccountUser[]      @relation("UserPrimaryVendor")
-  consents               VendorConsent[]
-  products               Product[]
-  shippingZones          ShippingZone[]
-  discounts              Discount[]
-  customers              Customer[]
-  orders                 Order[]
-  chatSessions           ChatSession[]
-  chatMessages           ChatMessage[]
-  commerceEvents         CommerceEvent[]
-  mediaAssets            MediaAsset[]
-  otpVerifications       OtpVerification[]
-  authSessions           VendorAuthSession[]
-  marketBoostListing     MarketBoostListing?
-  supplierProfile        SupplierProfile?
-  resellerMirrors        ResellerCatalogMirror[]
-  paymentLinks           PaymentLink[]
-  payoutWithdrawals      PayoutWithdrawal[]
-  settlementSplitRules   SettlementSplitRule[]
-  kycSubmissions         VendorKycSubmission[]
-  teamMembers            TeamMember[]
-  notifications          VendorNotification[]
-  orderRefunds           OrderRefund[]
-
-  @@index([whatsappPhone])
+enum UserRole {
+  VENDOR
+  DROPSHIPPER
+  HYBRID
+  SUPER_ADMIN
+  SUPPORT_AGENT
+  FINANCE_OFFICER
 }
 
-model VendorConsent {
-  id            String   @id @default(uuid()) @db.Uuid
-  vendorId      String   @db.Uuid
-  consentType   String   // "TERMS_AND_NDPR", "KYC_VERIFICATION", "LENDER_DATA_SHARING"
-  policyVersion String   // e.g. "v1.0"
-  granted       Boolean
-  channel       String   // "WHATSAPP" or "WEB_DASHBOARD"
-  ipOrPhoneRef  String
-  createdAt     DateTime @default(now())
-
-  vendor        Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@index([vendorId, consentType])
-}
-
-// ---------------------------------------------------------
-// 2. CATALOG, INVENTORY & STATUS IMAGE MATCHING
-// ---------------------------------------------------------
-
-model Product {
-  id              String             @id @default(uuid()) @db.Uuid
-  vendorId        String             @db.Uuid
-  skuCode         String             // Vendor-scoped short code e.g. "SHOE-01"
-  name            String
-  description     String?
-  category        String?            // "fashion", "food", "cosmetics", etc.
-  basePriceKobo   BigInt
-  compareAtKobo   BigInt?
-  isActive        Boolean            @default(true)
-
-  // Media & WhatsApp Status Perceptual Hash (pHash)
-  primaryImageUrl String
-  imageGallery    Json               @default("[]")
-  imagePhash      String?            // 64-bit hex perceptual hash for matching WhatsApp Status replies
-  customFields    Json?
-
-  // Atomic stock counters
-  stockTotal      Int                @default(0)
-  stockReserved   Int                @default(0)
-
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
-
-  vendor          Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  variants        ProductVariant[]
-  orderItems      OrderItem[]
-  reservations    StockReservation[]
-
-  @@unique([vendorId, skuCode])
-  @@index([vendorId, isActive])
-  @@index([vendorId, imagePhash])
-}
-
-model ProductVariant {
-  id            String             @id @default(uuid()) @db.Uuid
-  productId     String             @db.Uuid
-  name          String             // e.g. "Size 39 / Black"
-  skuSuffix     String             // e.g. "39-BLK"
-  priceKobo     BigInt?            // Overrides Product.basePriceKobo if set
-  stockTotal    Int                @default(0)
-  stockReserved Int                @default(0)
-
-  product       Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
-  orderItems    OrderItem[]
-  reservations  StockReservation[]
-
-  @@unique([productId, skuSuffix])
-}
-
-// ---------------------------------------------------------
-// 3. SHIPPING ZONES & DISCOUNTS
-// ---------------------------------------------------------
-
-model ShippingZone {
-  id            String   @id @default(uuid()) @db.Uuid
-  vendorId      String   @db.Uuid
-  code          Int      // 1-based short index for WhatsApp keyword deletion (`shipping delete 2`)
-  name          String   // e.g. "Lagos Mainland", "Lekki Phase 1", "Pickup"
-  feeKobo       BigInt   // e.g. 250000 (₦2,500)
-  estimatedDays String?  // e.g. "Same day" or "1-2 days"
-  isActive      Boolean  @default(true)
-
-  vendor        Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  orders        Order[]
-
-  @@unique([vendorId, name])
-  @@index([vendorId, isActive])
-}
-
-model Discount {
-  id               String       @id @default(uuid()) @db.Uuid
-  vendorId         String       @db.Uuid
-  code             String       // Uppercase e.g. "PAYDAY10"
-  type             DiscountType
-  value            BigInt       // If PERCENTAGE: basis points (1000 = 10%). If FLAT_KOBO: kobo amount
-  minOrderKobo     BigInt       @default(0)
-  maxUses          Int?
-  usedCount        Int          @default(0)
-  startsAt         DateTime     @default(now())
-  expiresAt        DateTime?
-  isActive         Boolean      @default(true)
-
-  vendor           Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  orders           Order[]
-
-  @@unique([vendorId, code])
-  @@index([vendorId, isActive])
-}
-
-// ---------------------------------------------------------
-// 4. CUSTOMERS, ORDERS & STOCK RESERVATIONS
-// ---------------------------------------------------------
-
-model Customer {
-  id                String    @id @default(uuid()) @db.Uuid
-  vendorId          String    @db.Uuid
-  whatsappPhone     String
-  name              String?
-  defaultAddress    String?
-  defaultZoneId     String?   @db.Uuid
-  totalOrdersCount  Int       @default(0)
-  lifetimeSpendKobo BigInt    @default(0)
-  firstSeenAt       DateTime  @default(now())
-  lastOrderAt       DateTime?
-
-  vendor            Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  orders            Order[]
-
-  @@unique([vendorId, whatsappPhone])
-}
-
-model Order {
-  id                  String             @id @default(uuid()) @db.Uuid
-  vendorId            String             @db.Uuid
-  customerId          String             @db.Uuid
-  shortCode           String             // Human-friendly e.g. "ORD-882"
-  channel             SalesChannel       @default(WHATSAPP_CHAT)
-  status              OrderStatus        @default(PENDING_PAYMENT)
-
-  // Financial Breakdown (All in Kobo)
-  subtotalKobo        BigInt
-  shippingZoneId      String?            @db.Uuid
-  shippingFeeKobo     BigInt             @default(0)
-  discountId          String?            @db.Uuid
-  discountCode        String?
-  discountAmountKobo  BigInt             @default(0)
-  totalAmountKobo     BigInt             // subtotal + shippingFee - discountAmount
-  amountPaidKobo      BigInt             @default(0)
-  overpaidAmountKobo  BigInt             @default(0)
-  reservationReleased Boolean            @default(false)
-
-  // Delivery Metadata
-  deliveryAddress       String?
-  deliveryLandmark      String?
-  alternatePhone        String?
-  riderName             String?
-  riderPhone            String?
-
-  // Payment & Refund Metadata
-  paymentTransactionRef String?
-  refundReference       String?
-  refundedAmountKobo    BigInt?
-  refundReason          String?
-  refundedAt            DateTime?
-
-  // Reseller Dropship Split Settlement
-  isDropship            Boolean?           @default(false)
-  supplierSubAccountCode String?
-  resellerSubAccountCode String?
-  supplierShareKobo     BigInt?            @default(0)
-  resellerShareKobo     BigInt?            @default(0)
-  platformFeeKobo       BigInt?            @default(0)
-  splitSettlementStatus String?            @default("NOT_APPLICABLE") // "NOT_APPLICABLE" | "PENDING" | "SETTLED"
-
-  // Timestamps
-  paymentExpiresAt    DateTime?
-  paidAt              DateTime?
-  dispatchedAt        DateTime?
-  fulfilledAt         DateTime?
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
-
-  vendor              Vendor             @relation(fields: [vendorId], references: [id])
-  customer            Customer           @relation(fields: [customerId], references: [id])
-  shippingZone        ShippingZone?      @relation(fields: [shippingZoneId], references: [id])
-  discount            Discount?          @relation(fields: [discountId], references: [id])
-  items               OrderItem[]
-  reservations        StockReservation[]
-  invoices            PaymentInvoice[]
-  refunds             OrderRefund[]
-
-  @@unique([vendorId, shortCode])
-  @@index([vendorId, status, createdAt])
-}
-
-model OrderItem {
-  id              String          @id @default(uuid()) @db.Uuid
-  orderId         String          @db.Uuid
-  productId       String          @db.Uuid
-  variantId       String?         @db.Uuid
-  productNameSnap String
-  variantNameSnap String?
-  quantity        Int
-  unitPriceKobo   BigInt
-  lineTotalKobo   BigInt
-
-  order           Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product         Product         @relation(fields: [productId], references: [id])
-  variant         ProductVariant? @relation(fields: [variantId], references: [id])
-}
-
-model StockReservation {
-  id         String          @id @default(uuid()) @db.Uuid
-  orderId    String          @db.Uuid
-  productId  String          @db.Uuid
-  variantId  String?         @db.Uuid
-  quantity   Int
-  status     String          @default("ACTIVE") // "ACTIVE", "CONSUMED", "RELEASED"
-  expiresAt  DateTime
-  createdAt  DateTime        @default(now())
-
-  order      Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product    Product         @relation(fields: [productId], references: [id])
-  variant    ProductVariant? @relation(fields: [variantId], references: [id])
-
-  @@index([status, expiresAt])
+enum WhatsAppConnectionStatus {
+  DISCONNECTED
+  PENDING_SETUP
+  CONNECTED
+  TOKEN_EXPIRED
 }
 
 model ActiveCartHold {
-  id                 String   @id @default(uuid()) @db.Uuid
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sessionKey         String
-  channel            String   @default("WEB_STOREFRONT") // "WEB_STOREFRONT" | "WHATSAPP" | "INSTAGRAM" | "FACEBOOK"
+  channel            String   @default("WEB_STOREFRONT")
   storeVendorId      String   @db.Uuid
   storeVendorSlug    String
   canonicalProductId String   @db.Uuid
@@ -385,422 +1057,4 @@ model ActiveCartHold {
 
   @@unique([sessionKey, canonicalProductId, variantKey])
   @@index([canonicalProductId, expiresAt])
-  @@index([storeVendorSlug, expiresAt])
-  @@index([expiresAt])
 }
-
-// ---------------------------------------------------------
-// 5. MONNIFY VIRTUAL ACCOUNTS & SERVER-VERIFIED PAYMENTS
-// ---------------------------------------------------------
-
-model PaymentInvoice {
-  id                  String               @id @default(uuid()) @db.Uuid
-  orderId             String               @db.Uuid
-  provider            String               @default("MONNIFY")
-  invoiceReference    String               @unique
-  expectedAmountKobo  BigInt
-
-  // Dynamic Virtual Account Details rendered in WhatsApp
-  accountNumber       String               // 10-digit NUBAN e.g. "8092341102"
-  bankName            String               // e.g. "Moniepoint MFB"
-  accountName         String               // e.g. "CATERLOG / AMAKA SHOES"
-  checkoutUrl         String?
-
-  status              String               @default("ACTIVE") // "ACTIVE", "PAID", "EXPIRED"
-  expiresAt           DateTime
-  createdAt           DateTime             @default(now())
-
-  order               Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  transactions        PaymentTransaction[]
-
-  @@index([accountNumber, status])
-}
-
-model PaymentTransaction {
-  id                     String         @id @default(uuid()) @db.Uuid
-  invoiceId              String         @db.Uuid
-  providerTransactionRef String         @unique
-  paymentReference       String
-  amountPaidKobo         BigInt
-  settlementAmountKobo   BigInt?
-  payerName              String?
-  payerBankName          String?
-  paymentMethod          String         // "ACCOUNT_TRANSFER", "CARD"
-
-  // Principle 10.2: Server-to-Server Verification Proof
-  webhookSignatureValid  Boolean        @default(false)
-  serverVerifiedAt       DateTime
-  rawVerificationJson    Json
-
-  createdAt              DateTime       @default(now())
-
-  invoice                PaymentInvoice @relation(fields: [invoiceId], references: [id])
-}
-
-// ---------------------------------------------------------
-// 6. SMART CO-PILOT SESSION & AUDIT LEDGER
-// ---------------------------------------------------------
-
-model ChatSession {
-  id                    String        @id @default(uuid()) @db.Uuid
-  vendorId              String        @db.Uuid
-  buyerWhatsappPhone    String
-  buyerName             String?
-  copilotPaused         Boolean       @default(false)
-  lastVendorMessageAt   DateTime?
-  lastBuyerMessageAt    DateTime?
-  activeProductId       String?       @db.Uuid
-  activeVariantId       String?       @db.Uuid
-  activeOrderId         String?       @db.Uuid
-  quantity              Int?
-  discountCode          String?
-  cartItems             Json?         // Active multi-item shopping cart array
-  conversationState     String        @default("IDLE")
-  assistanceInquiry     String?
-  assistanceRequestedAt DateTime?
-  updatedAt             DateTime      @updatedAt
-
-  vendor                Vendor        @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  messages              ChatMessage[]
-
-  @@unique([vendorId, buyerWhatsappPhone])
-}
-
-model ChatMessage {
-  id            String       @id @default(uuid()) @db.Uuid
-  vendorId      String       @db.Uuid
-  chatSessionId String?      @db.Uuid
-  channel       String       @default("BUYER_SHOP_WA") // "VENDOR_ADMIN_WA" | "BUYER_SHOP_WA"
-  sender        String       // "VENDOR" | "BUYER" | "CATERLOG_BOT"
-  fromPhone     String
-  text          String
-  imageUrl      String?
-  quickReplies  Json?
-  createdAt     DateTime     @default(now())
-
-  vendor        Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  chatSession   ChatSession? @relation(fields: [chatSessionId], references: [id], onDelete: SetNull)
-
-  @@index([vendorId, createdAt])
-  @@index([chatSessionId, createdAt])
-}
-
-model CommerceEvent {
-  id          String   @id @default(uuid()) @db.Uuid
-  vendorId    String   @db.Uuid
-  eventType   String   // "ORDER_CREATED", "PAYMENT_VERIFIED", "STOCK_UPDATED", "DISCOUNT_APPLIED", "SETTINGS_UPDATED"
-  actorType   String   // "VENDOR_WA_KEYWORD", "VENDOR_WEB_DASHBOARD", "COPILOT_AUTO", "WEBHOOK"
-  entityType  String   // "ORDER", "PRODUCT", "SHIPPING_ZONE", "DISCOUNT", "VENDOR"
-  entityId    String
-  payload     Json
-  createdAt   DateTime @default(now())
-
-  vendor      Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@index([vendorId, eventType, createdAt])
-}
-
-// ---------------------------------------------------------
-// 7. MEDIA ASSETS & OBJECT STORAGE METADATA
-// ---------------------------------------------------------
-
-model MediaAsset {
-  id          String   @id @default(uuid()) @db.Uuid
-  mediaId     String   @unique // External/Meta media ID or generated UUID
-  vendorId    String?  @db.Uuid
-  storageKey  String   // Key inside Neon Object Storage bucket ("assets")
-  bucket      String   @default("assets")
-  contentType String
-  sizeBytes   Int
-  phash       String   // 64-bit hex perceptual hash for WhatsApp Status matching
-  publicUrl   String?
-  createdAt   DateTime @default(now())
-
-  vendor      Vendor?  @relation(fields: [vendorId], references: [id], onDelete: SetNull)
-
-  @@index([vendorId, phash])
-}
-
-// ---------------------------------------------------------
-// 8. WHATSAPP 6-DIGIT OTPs & AUTHENTICATION SESSIONS
-// ---------------------------------------------------------
-
-model OtpVerification {
-  id          String    @id @default(uuid()) @db.Uuid
-  vendorId    String?   @db.Uuid
-  phone       String
-  code        String    // 6-digit security PIN sent on WhatsApp
-  purpose     String    @default("LOGIN") // "LOGIN" | "SIGNUP" | "WITHDRAWAL" | "SETTINGS"
-  expiresAt   DateTime
-  consumedAt  DateTime?
-  createdAt   DateTime  @default(now())
-
-  vendor      Vendor?   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@index([phone, purpose, expiresAt])
-}
-
-model VendorAuthSession {
-  id          String    @id @default(uuid()) @db.Uuid
-  vendorId    String    @db.Uuid
-  userId      String?   @db.Uuid
-  token       String    @unique // Stores SHA-256 hash of raw bearer/cookie token
-  email       String?
-  phone       String?
-  role        String?
-  userAgent   String?
-  ipAddress   String?
-  expiresAt   DateTime
-  usedAt      DateTime?
-  revokedAt   DateTime?
-  createdAt   DateTime  @default(now())
-
-  vendor      Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  user        AccountUser? @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([vendorId, expiresAt])
-  @@index([userId, expiresAt])
-}
-
-// ---------------------------------------------------------
-// 9. MARKET BOOST & GEOGRAPHIC VISIBILITY (INTERSTATE COVERAGE)
-// ---------------------------------------------------------
-
-model MarketBoostListing {
-  id                String   @id @default(uuid()) @db.Uuid
-  vendorId          String   @unique @db.Uuid
-  isPublished       Boolean  @default(false)
-  businessName      String
-  category          String   @default("Fashion & Footwear")
-  baseState         String   @default("Lagos")
-  baseCity          String   @default("Ikeja")
-  shippingScope     String   @default("LOCAL_STATE") // "LOCAL_STATE" | "SELECTED_STATES" | "NATIONWIDE"
-  allowInterstate   Boolean  @default(false)
-  coveredStates     Json     @default("[\"Lagos\"]") // Array of Nigerian states where catalog can be mirrored
-  coveredLgas       Json     @default("[]") // Array of Nigerian LGAs where catalog can be mirrored
-  description       String?
-  moq               String   @default("1 unit")
-  startingPriceKobo BigInt   @default(300000)
-  fulfillmentMethod String   @default("Pickup or merchant-arranged delivery")
-  deliveryNote           String?
-  featuredTags           Json     @default("[]")
-  mirroredCategories     Json     @default("[]") // Categories where the entire category is mirrored
-  mirroredProductSkus    Json     @default("[]") // Specific product SKUs selected for mirroring
-  wholesaleDiscountRules Json     @default("[]") // Discount rules by catalog/category/product and all/specific resellers
-  subscriptionPlan       String   @default("STARTER") // "STARTER" | "GROWTH" | "ENTERPRISE"
-  updatedAt         DateTime @updatedAt
-  createdAt         DateTime @default(now())
-
-  vendor            Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@index([isPublished, baseState, shippingScope])
-}
-
-// ---------------------------------------------------------
-// 10. WHOLESALE SUPPLIER NETWORK & RESELLER CATALOG MIRRORING
-// ---------------------------------------------------------
-
-model SupplierProfile {
-  id               String                  @id @default(uuid()) @db.Uuid
-  vendorId         String?                 @unique @db.Uuid
-  slug             String                  @unique
-  name             String
-  verified         Boolean                 @default(true)
-  cacNumber        String?
-  category         String
-  location         String
-  state            String                  @default("Lagos")
-  shippingScope    String                  @default("LOCAL_STATE") // "LOCAL_STATE" | "SELECTED_STATES" | "NATIONWIDE"
-  allowInterstate  Boolean                 @default(false)
-  coveredStates    Json                    @default("[\"Lagos\"]")
-  coveredLgas      Json                    @default("[]")
-  warehouseAddress String?
-  phone            String
-  whatsapp         String
-  rating           Float                   @default(4.9)
-  totalFulfilled   Int                     @default(0)
-  subAccountCode   String?
-  leadTime         String?
-  cutoffTime       String?
-  wholesaleTerms   Json?
-  catalogProducts  Json                    @default("[]")
-  createdAt        DateTime                @default(now())
-  updatedAt        DateTime                @updatedAt
-
-  vendor           Vendor?                 @relation(fields: [vendorId], references: [id], onDelete: SetNull)
-  mirrors          ResellerCatalogMirror[]
-
-  @@index([state, shippingScope])
-}
-
-model ResellerCatalogMirror {
-  id                  String          @id @default(uuid()) @db.Uuid
-  resellerVendorId    String          @db.Uuid
-  supplierId          String          @db.Uuid
-  mirroredProductSkus Json            @default("[]")
-  defaultMarkupBps    Int             @default(2000) // 20.00%
-  status              String          @default("ACTIVE") // "ACTIVE" | "PAUSED"
-  lastSyncedAt        DateTime        @default(now())
-  createdAt           DateTime        @default(now())
-
-  resellerVendor      Vendor          @relation(fields: [resellerVendorId], references: [id], onDelete: Cascade)
-  supplier            SupplierProfile @relation(fields: [supplierId], references: [id], onDelete: Cascade)
-
-  @@unique([resellerVendorId, supplierId])
-}
-
-// ---------------------------------------------------------
-// 11. PAYMENT LINKS, PAYOUT WITHDRAWALS, REFUNDS & SPLIT RULES
-// ---------------------------------------------------------
-
-model PaymentLink {
-  id            String    @id @default(uuid()) @db.Uuid
-  vendorId      String    @db.Uuid
-  slug          String    @unique
-  customerName  String?
-  customerPhone String?
-  productSku    String?
-  description   String?
-  amountKobo    BigInt
-  checkoutUrl   String
-  isActive      Boolean   @default(true)
-  timesUsed     Int       @default(0)
-  expiresAt     DateTime?
-  createdAt     DateTime  @default(now())
-
-  vendor        Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@index([vendorId, isActive])
-}
-
-model PayoutWithdrawal {
-  id            String    @id @default(uuid()) @db.Uuid
-  vendorId      String    @db.Uuid
-  reference     String    @unique // e.g. "WTH-492810"
-  amountKobo    BigInt
-  feeKobo       BigInt    @default(0)
-  netAmountKobo BigInt
-  bankCode      String?
-  bankName      String
-  accountNumber String
-  accountName   String?
-  status        String    @default("DISPATCHED") // "PENDING" | "DISPATCHED" | "SETTLED" | "FAILED"
-  verifiedByOtp Boolean   @default(true)
-  createdAt     DateTime  @default(now())
-  settledAt     DateTime?
-
-  vendor        Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@index([vendorId, createdAt])
-}
-
-model SettlementSplitRule {
-  id                     String   @id @default(uuid()) @db.Uuid
-  vendorId               String   @db.Uuid
-  name                   String
-  supplierSubAccountCode String?
-  supplierShareBps       Int      @default(8000) // 80.00%
-  resellerShareBps       Int      @default(1850) // 18.50%
-  platformFeeBps         Int      @default(150)  // 1.50%
-  isActive               Boolean  @default(true)
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
-
-  vendor                 Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@index([vendorId, isActive])
-}
-
-model OrderRefund {
-  id                String    @id @default(uuid()) @db.Uuid
-  orderId           String    @db.Uuid
-  vendorId          String    @db.Uuid
-  refundReference   String    @unique
-  providerRefundRef String?
-  amountKobo        BigInt
-  reason            String?
-  status            String    @default("COMPLETED") // "PENDING" | "COMPLETED" | "FAILED"
-  restoredStock     Boolean   @default(true)
-  initiatedBy       String    @default("VENDOR_DASHBOARD")
-  createdAt         DateTime  @default(now())
-  completedAt       DateTime?
-
-  order             Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  vendor            Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@index([vendorId, createdAt])
-  @@index([orderId])
-}
-
-// ---------------------------------------------------------
-// 12. KYC COMPLIANCE, TEAM MEMBERS & NOTIFICATIONS
-// ---------------------------------------------------------
-
-model VendorKycSubmission {
-  id                  String             @id @default(uuid()) @db.Uuid
-  vendorId            String             @db.Uuid
-  businessName        String
-  cacNumber           String
-  tinNumber           String?
-  businessAddress     String?
-  businessCategory    String?
-  bankCode            String
-  bankName            String?
-  accountNumber       String
-  resolvedAccountName String
-  whatsappPhone       String?
-  instagramHandle     String?
-  cacDocumentUploaded Boolean            @default(true)
-  idDocumentUploaded  Boolean            @default(true)
-  status              VerificationStatus @default(PENDING_REVIEW)
-  reviewerNotes       String?
-  submittedAt         DateTime           @default(now())
-  reviewedAt          DateTime?
-
-  vendor              Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@index([vendorId, status])
-}
-
-model TeamMember {
-  id                 String    @id @default(uuid()) @db.Uuid
-  vendorId           String    @db.Uuid
-  name               String
-  email              String
-  phone              String?
-  role               String    @default("Store Attendant") // "Owner" | "Store Manager" | "Store Attendant" | "Accountant" | "Dispatch Coordinator"
-  status             String    @default("Active") // "Active" | "Invited" | "Suspended"
-  canManageOrders    Boolean   @default(true)
-  canManageInventory Boolean   @default(true)
-  canViewPayouts     Boolean   @default(false)
-  canProcessRefunds  Boolean   @default(false)
-  canOverrideCopilot Boolean   @default(true)
-  lastActiveAt       DateTime?
-  invitedAt          DateTime  @default(now())
-
-  vendor             Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@unique([vendorId, email])
-}
-
-model VendorNotification {
-  id              String    @id @default(uuid()) @db.Uuid
-  vendorId        String    @db.Uuid
-  notificationKey String    // e.g. "notif-paid-ORD-882"
-  title           String
-  message         String
-  category        String    @default("ORDERS") // "ORDERS" | "PAYOUTS" | "INVENTORY" | "COPILOT" | "SYSTEM"
-  isRead          Boolean   @default(false)
-  isDismissed     Boolean   @default(false)
-  linkText        String?
-  targetView      String?
-  targetRef       String?
-  createdAt       DateTime  @default(now())
-  readAt          DateTime?
-
-  vendor          Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-
-  @@unique([vendorId, notificationKey])
-  @@index([vendorId, isRead, createdAt])
-}
-

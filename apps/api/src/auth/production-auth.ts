@@ -4,6 +4,7 @@ import type { EnvLike } from "@caterlog/integrations";
 import { CaterlogStage1Engine } from "../runtime-engine.ts";
 import { PrismaPersistenceStore } from "../persistence/prisma.ts";
 import type { RuntimeSupplierProfile } from "../runtime-types.ts";
+import { checkPlatformBlacklist, getPlatformSettings } from "../admin-controls.ts";
 
 export type ProductionPlatformRole = "reseller" | "starter" | "growth" | "pro";
 
@@ -225,9 +226,28 @@ export async function registerUserWithVendor(input: {
   context: AuthenticatedTenantContext;
   onboardingLanding: { view: string; subTab?: string };
 }> {
+  const settings = await getPlatformSettings();
+  if (settings.pauseNewSignups) {
+    throw Object.assign(
+      new Error("Signups temporarily paused. Please try again shortly."),
+      { status: 503 }
+    );
+  }
+
   const email = input.email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  }
+
+  const blacklistHit = await checkPlatformBlacklist({
+    email,
+    phone: input.phone,
+  });
+  if (blacklistHit.blacklisted) {
+    throw Object.assign(
+      new Error("This account cannot be registered on Caterlog due to a platform policy restriction."),
+      { status: 403 }
+    );
   }
   if (!input.password || input.password.length < 8) {
     throw Object.assign(
@@ -332,7 +352,9 @@ export async function registerUserWithVendor(input: {
         fullName,
         phone: cleanPhone,
         primaryVendorId: vendor.id,
-        lastLoginAt: new Date(),
+        lastLoginAt: now,
+        lastActivityAt: now,
+        accountStatus: "ACTIVE",
       },
     });
 
@@ -398,6 +420,26 @@ export async function loginUserWithPassword(input: {
     throw Object.assign(new Error("Invalid email or password."), { status: 401 });
   }
 
+  if (user.accountStatus === "BANNED" || user.accountStatus === "DELETED") {
+    throw Object.assign(
+      new Error(
+        user.accountStatus === "BANNED"
+          ? "This account has been permanently suspended from Caterlog."
+          : "This account is no longer active."
+      ),
+      { status: 403 }
+    );
+  }
+
+  if (user.primaryVendor.conservatorshipActive) {
+    throw Object.assign(
+      new Error(
+        "This store is currently under Caterlog Operations review. Owner access is temporarily suspended — contact support@caterlog.store."
+      ),
+      { status: 403 }
+    );
+  }
+
   if (user.lockedUntil && user.lockedUntil > new Date()) {
     const mins = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000));
     throw Object.assign(
@@ -440,15 +482,27 @@ export async function loginUserWithPassword(input: {
     const upgradedHash = needsPasswordRehash(user.passwordHash)
       ? hashPassword(input.password)
       : undefined;
+    const isReactivatingDormant = user.accountStatus === "DORMANT";
     await tx.accountUser.update({
       where: { id: user.id },
       data: {
         failedLoginAttempts: 0,
         lockedUntil: null,
         lastLoginAt: now,
+        lastActivityAt: now,
+        ...(isReactivatingDormant
+          ? { accountStatus: "ACTIVE", dormantAt: null }
+          : {}),
         ...(upgradedHash ? { passwordHash: upgradedHash } : {}),
       },
     });
+
+    if (isReactivatingDormant && user.primaryVendor!.storePaused) {
+      await tx.vendor.update({
+        where: { id: user.primaryVendor!.id },
+        data: { storePaused: false },
+      });
+    }
 
     return tx.vendorAuthSession.create({
       data: {
@@ -537,6 +591,17 @@ export async function resolveAuthenticatedSession(
   if (session.revokedAt) return null;
 
   const now = new Date();
+  // Immediately terminate sessions for BANNED, DELETED, or conservatorship accounts
+  if (
+    session.user?.accountStatus === "BANNED" ||
+    session.user?.accountStatus === "DELETED" ||
+    session.vendor.conservatorshipActive
+  ) {
+    await prisma.vendorAuthSession
+      .update({ where: { id: session.id }, data: { revokedAt: now } })
+      .catch(() => {});
+    return null;
+  }
   const lastActiveAt = session.usedAt ?? session.createdAt;
   const idleMs = Math.max(0, now.getTime() - lastActiveAt.getTime());
 
@@ -559,6 +624,11 @@ export async function resolveAuthenticatedSession(
     await prisma.vendorAuthSession
       .update({ where: { id: session.id }, data: { usedAt: now } })
       .catch(() => {});
+    if (session.userId) {
+      await prisma.accountUser
+        .update({ where: { id: session.userId }, data: { lastActivityAt: now } })
+        .catch(() => {});
+    }
   }
 
   return {
@@ -751,9 +821,25 @@ export async function requestPasswordResetCode(emailInput: string): Promise<{
   expiresInSeconds: number;
   devResetCode?: string;
 }> {
+  const settings = await getPlatformSettings();
+  if (settings.pauseNewSignups) {
+    throw Object.assign(
+      new Error("Signups temporarily paused. Please try again shortly."),
+      { status: 503 }
+    );
+  }
+
   const email = emailInput.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  }
+
+  const blacklistHit = await checkPlatformBlacklist({ email });
+  if (blacklistHit.blacklisted) {
+    throw Object.assign(
+      new Error("This email address cannot be registered on Caterlog."),
+      { status: 403 }
+    );
   }
 
   const user = await prisma.accountUser.findUnique({ where: { email } });
@@ -826,9 +912,25 @@ export async function requestSignupEmailVerification(
   expiresInSeconds: number;
   devVerifyCode?: string;
 }> {
+  const settings = await getPlatformSettings();
+  if (settings.pauseNewSignups) {
+    throw Object.assign(
+      new Error("Signups temporarily paused. Please try again shortly."),
+      { status: 503 }
+    );
+  }
+
   const email = emailInput.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  }
+
+  const blacklistHit = await checkPlatformBlacklist({ email });
+  if (blacklistHit.blacklisted) {
+    throw Object.assign(
+      new Error("This email address cannot be registered on Caterlog."),
+      { status: 403 }
+    );
   }
 
   const existingUser = await prisma.accountUser.findUnique({ where: { email } });
