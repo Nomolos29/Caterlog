@@ -403,45 +403,63 @@ export function OrdersView({
                 <span>Courier Receipt ({selectedOrder.courierShipment.receiptNumber})</span>
               </button>
             ) : null}
-            {(selectedOrder.status === "PAID" ||
-              selectedOrder.status === "PROCESSING" ||
-              selectedOrder.status === "OUT_FOR_DELIVERY") && (
-              <button
-                onClick={() => void handleOpenShipbubbleModal(selectedOrder)}
-                className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
-              >
-                <span>🚚</span>
-                <span>
-                  {selectedOrder.courierShipment
-                    ? "Change Courier (Shipbubble)"
-                    : "Ship with Courier (Shipbubble)"}
-                </span>
-              </button>
-            )}
-            {(selectedOrder.status === "PAID" || selectedOrder.status === "PROCESSING") && (
-              <button
-                onClick={() => {
-                  setRiderPhoneInput(selectedOrder.riderPhone || "");
-                  setShowDispatchModal(true);
-                }}
-                className="px-3.5 py-1.5 border border-emerald-700 hover:bg-emerald-50 text-emerald-900 text-xs font-semibold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
-              >
-                <span>🛵</span>
-                <span>Manual Bike Rider</span>
-              </button>
-            )}
-            {selectedOrder.status === "OUT_FOR_DELIVERY" && (
-              <button
-                onClick={() => {
-                  setRiderPhoneInput(selectedOrder.riderPhone || "");
-                  setShowDispatchModal(true);
-                }}
-                className="px-3.5 py-1.5 border border-emerald-600 hover:bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
-              >
-                <span>🛵</span>
-                <span>Update rider</span>
-              </button>
-            )}
+            {(() => {
+              const isSupplierFulfilled =
+                vendor?.role === "reseller" ||
+                (Boolean(selectedOrder.isDropship) &&
+                  !selectedOrder.shortCode.toUpperCase().startsWith("DS-"));
+              if (isSupplierFulfilled) {
+                return (
+                  <span className="px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold flex items-center gap-1.5">
+                    <span>🚚</span>
+                    <span>Fulfilled &amp; Shipped by Supplier (Cost + Shipping Settled)</span>
+                  </span>
+                );
+              }
+              return (
+                <>
+                  {(selectedOrder.status === "PAID" ||
+                    selectedOrder.status === "PROCESSING" ||
+                    selectedOrder.status === "OUT_FOR_DELIVERY") && (
+                    <button
+                      onClick={() => void handleOpenShipbubbleModal(selectedOrder)}
+                      className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
+                    >
+                      <span>🚚</span>
+                      <span>
+                        {selectedOrder.courierShipment
+                          ? "Change Courier (Shipbubble)"
+                          : "Ship with Courier (Shipbubble)"}
+                      </span>
+                    </button>
+                  )}
+                  {(selectedOrder.status === "PAID" || selectedOrder.status === "PROCESSING") && (
+                    <button
+                      onClick={() => {
+                        setRiderPhoneInput(selectedOrder.riderPhone || "");
+                        setShowDispatchModal(true);
+                      }}
+                      className="px-3.5 py-1.5 border border-emerald-700 hover:bg-emerald-50 text-emerald-900 text-xs font-semibold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
+                    >
+                      <span>🛵</span>
+                      <span>Manual Bike Rider</span>
+                    </button>
+                  )}
+                  {selectedOrder.status === "OUT_FOR_DELIVERY" && (
+                    <button
+                      onClick={() => {
+                        setRiderPhoneInput(selectedOrder.riderPhone || "");
+                        setShowDispatchModal(true);
+                      }}
+                      className="px-3.5 py-1.5 border border-emerald-600 hover:bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
+                    >
+                      <span>🛵</span>
+                      <span>Update rider</span>
+                    </button>
+                  )}
+                </>
+              );
+            })()}
             <button
               onClick={() => setShowPrintModal(true)}
               className="px-3.5 py-1.5 border border-gray-300 hover:border-gray-500 hover:bg-gray-100 text-gray-700 hover:text-gray-900 text-xs font-semibold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
@@ -790,18 +808,23 @@ export function OrdersView({
                     <span>Dispatch Order & Notify Customer</span>
                   </button>
                 )}
-                {selectedOrder.status === "OUT_FOR_DELIVERY" && (
-                  <button
-                    onClick={() => {
-                      setRiderPhoneInput(selectedOrder.riderPhone || "");
-                      setShowDispatchModal(true);
-                    }}
-                    className="px-4 py-2 border border-emerald-300 hover:bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
-                  >
-                    <span>🛵</span>
-                    <span>Update Dispatch Rider</span>
-                  </button>
-                )}
+                {vendor?.role !== "reseller" &&
+                  !(
+                    Boolean(selectedOrder.isDropship) &&
+                    !selectedOrder.shortCode.toUpperCase().startsWith("DS-")
+                  ) &&
+                  selectedOrder.status === "OUT_FOR_DELIVERY" && (
+                    <button
+                      onClick={() => {
+                        setRiderPhoneInput(selectedOrder.riderPhone || "");
+                        setShowDispatchModal(true);
+                      }}
+                      className="px-4 py-2 border border-emerald-300 hover:bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
+                    >
+                      <span>🛵</span>
+                      <span>Update Dispatch Rider</span>
+                    </button>
+                  )}
                 <a
                   href={`https://wa.me/${selectedOrder.customerPhone.replace(/\+/g, "")}?text=${encodeURIComponent(
                     `Hello ${selectedOrder.customerName}, regarding your Order ${selectedOrder.shortCode}: It is currently being processed for delivery!`

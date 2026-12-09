@@ -38,7 +38,7 @@ export function OverviewView({
   onOpenTour,
 }: OverviewViewProps) {
   const isReseller = isResellerRole(workspaceRole);
-  const [period, setPeriod] = useState<"7D" | "30D" | "1Y">("30D");
+  const [period, setPeriod] = useState<"Today" | "7D" | "30D" | "1Y">("Today");
 
   // Derive counts based on orders
   const pendingOrders = orders.filter((o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID");
@@ -331,7 +331,7 @@ export function OverviewView({
               <p className="text-xs text-gray-400 mt-0.5">Daily performance tracking</p>
             </div>
             <div className="flex items-center bg-gray-50 p-1 rounded-xl border border-gray-100 text-xs font-semibold">
-              {(["7D", "30D", "1Y"] as const).map((p) => (
+              {(["Today", "7D", "30D", "1Y"] as const).map((p) => (
                 <button
                   key={p}
                   onClick={() => setPeriod(p)}
@@ -373,7 +373,20 @@ export function OverviewView({
               const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
               const buckets: Array<{ label: string; startMs: number; endMs: number; val: number }> = [];
-              if (period === "7D") {
+              if (period === "Today") {
+                const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+                const hourLabels = ["12am", "4am", "8am", "12pm", "4pm", "8pm"];
+                const fourHoursMs = 4 * 60 * 60 * 1000;
+                for (let i = 0; i < 6; i++) {
+                  const startMs = startOfDay + i * fourHoursMs;
+                  buckets.push({
+                    label: hourLabels[i] || `${i * 4}h`,
+                    startMs,
+                    endMs: startMs + fourHoursMs,
+                    val: 0,
+                  });
+                }
+              } else if (period === "7D") {
                 for (let i = 6; i >= 0; i--) {
                   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
                   const startMs = d.getTime();

@@ -6,7 +6,7 @@ import { CheckIcon } from "../icons";
 import { EmptyState } from "../ui/empty-state";
 import type { OrderItem, ProductItem, ChatMessageItem, VendorNotificationItem } from "@/lib/types";
 
-export const MAX_NOTIFICATION_SLOTS = 30;
+export const MAX_NOTIFICATION_SLOTS = 500;
 
 export interface NotificationRecord {
   id: string;

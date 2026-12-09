@@ -135,6 +135,11 @@ export interface PublicStorefrontMarketingConfig {
     enabled: boolean;
     headline: string;
     subtitle: string;
+    badgeText?: string;
+    ctaLabel?: string;
+    buttonColor?: string;
+    imageUrl?: string;
+    layout?: "IMAGE_TOP" | "IMAGE_LEFT" | "TEXT_ONLY";
     discountCode?: string;
     delaySeconds: number;
     collectWhatsApp: boolean;
@@ -143,6 +148,31 @@ export interface PublicStorefrontMarketingConfig {
     slug: string;
     title: string;
     description: string;
+  }>;
+  upsells?: Array<{
+    id: string;
+    title: string;
+    badgeText?: string;
+    triggerProductSkus: string[];
+    upsellProductSku: string;
+    offerDiscountPercent: number;
+    active: boolean;
+  }>;
+  combos?: Array<{
+    id: string;
+    title: string;
+    description?: string;
+    productSkus: string[];
+    discountPercent: number;
+    active: boolean;
+  }>;
+  quantityDiscounts?: Array<{
+    id: string;
+    name: string;
+    minQuantity: number;
+    discountPercent: number;
+    category?: string;
+    active: boolean;
   }>;
 }
 

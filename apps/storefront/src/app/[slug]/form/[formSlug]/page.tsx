@@ -13,8 +13,10 @@ interface PublicLeadFormPayload {
     fields: Array<{
       key: string;
       label: string;
-      type: "text" | "email" | "phone" | "number" | "textarea";
+      type: "text" | "email" | "phone" | "number" | "textarea" | "select" | "checkbox";
       required: boolean;
+      placeholder?: string;
+      options?: string[];
     }>;
     autoReplyMessage: string;
   };
@@ -192,16 +194,49 @@ export default function PublicLeadCaptureFormPage() {
                   <textarea
                     rows={3}
                     required={field.required}
+                    placeholder={field.placeholder || ""}
                     value={answers[field.key] || ""}
                     onChange={(e) =>
                       setAnswers((prev) => ({ ...prev, [field.key]: e.target.value }))
                     }
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-600"
                   />
+                ) : field.type === "select" ? (
+                  <select
+                    required={field.required}
+                    value={answers[field.key] || ""}
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [field.key]: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-600"
+                  >
+                    <option value="">{field.placeholder || "Select an option..."}</option>
+                    {(field.options || []).map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : field.type === "checkbox" ? (
+                  <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      required={field.required}
+                      checked={answers[field.key] === "Yes"}
+                      onChange={(e) =>
+                        setAnswers((prev) => ({
+                          ...prev,
+                          [field.key]: e.target.checked ? "Yes" : "No",
+                        }))
+                      }
+                    />
+                    <span>{field.placeholder || field.label}</span>
+                  </label>
                 ) : (
                   <input
                     type={field.type === "phone" ? "tel" : field.type}
                     required={field.required}
+                    placeholder={field.placeholder || ""}
                     value={answers[field.key] || ""}
                     onChange={(e) =>
                       setAnswers((prev) => ({ ...prev, [field.key]: e.target.value }))

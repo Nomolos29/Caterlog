@@ -106,7 +106,8 @@ export function StorefrontProductQuickViewModal({
     .slice(0, 10);
 
   const [bookingMode, setBookingMode] = useState(false);
-  const [bookingQty, setBookingQty] = useState(bookingMoq);
+  const [bookingQtyInput, setBookingQtyInput] = useState(String(bookingMoq));
+  const bookingQty = Number(bookingQtyInput.replace(/\D/g, "")) || 0;
   const [bookingName, setBookingName] = useState("");
   const [bookingPhone, setBookingPhone] = useState("");
   const [bookingOrg, setBookingOrg] = useState("");
@@ -114,6 +115,14 @@ export function StorefrontProductQuickViewModal({
   const [bookingNotes, setBookingNotes] = useState("");
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState("");
+  const [bookingPaymentMethod, setBookingPaymentMethod] = useState<"CARD" | "BANK_TRANSFER">("CARD");
+  const [bookingAwaitingPayment, setBookingAwaitingPayment] = useState<{
+    bookingCode: string;
+    depositAmountNaira: number;
+    totalAmountNaira: number;
+    depositPercent: number;
+    targetDeliveryDate: string;
+  } | null>(null);
   const [bookingSuccess, setBookingSuccess] = useState<{
     bookingCode: string;
     depositAmountNaira: number;
@@ -135,7 +144,8 @@ export function StorefrontProductQuickViewModal({
     setQuantity(1);
     setActiveImageIdx(0);
     setBookingMode(false);
-    setBookingQty(Math.max(1, Number(product.customFields?.bookingMoq || 1)));
+    setBookingQtyInput(String(Math.max(1, Number(product.customFields?.bookingMoq || 1))));
+    setBookingAwaitingPayment(null);
     setBookingDate(
       new Date(
         Date.now() +
@@ -189,7 +199,7 @@ export function StorefrontProductQuickViewModal({
       });
       const data = (await res.json()) as {
         error?: string;
-        booking?: { bookingCode?: string; targetDeliveryDate?: string };
+        booking?: { reference?: string; bookingCode?: string; targetDeliveryDate?: string };
         depositAmountNaira?: number;
         totalAmountNaira?: number;
         depositPercent?: number;
@@ -198,8 +208,8 @@ export function StorefrontProductQuickViewModal({
         throw new Error(data.error || "Could not submit booking request.");
       }
       const computedTotal = unitPriceNaira * bookingQty;
-      setBookingSuccess({
-        bookingCode: data.booking?.bookingCode || "BK-CONFIRMED",
+      setBookingAwaitingPayment({
+        bookingCode: data.booking?.reference || data.booking?.bookingCode || "BK-PENDING",
         depositAmountNaira:
           data.depositAmountNaira ??
           Math.round((computedTotal * bookingDepositPct) / 100),
@@ -211,6 +221,35 @@ export function StorefrontProductQuickViewModal({
     } catch (err) {
       setBookingError(
         err instanceof Error ? err.message : "Could not submit booking request."
+      );
+    } finally {
+      setBookingSubmitting(false);
+    }
+  };
+
+  const handlePayBookingDeposit = async () => {
+    if (!bookingAwaitingPayment) return;
+    setBookingSubmitting(true);
+    setBookingError("");
+    try {
+      const payEndpoint = `${apiBaseUrl}/api/v1/public/storefront/${encodeURIComponent(vendorSlug || "store")}/bookings/${encodeURIComponent(bookingAwaitingPayment.bookingCode)}/pay`;
+      const res = await fetch(payEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paymentMethod: bookingPaymentMethod,
+          depositAmountNaira: bookingAwaitingPayment.depositAmountNaira,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || "Could not validate deposit payment.");
+      }
+      setBookingSuccess(bookingAwaitingPayment);
+      setBookingAwaitingPayment(null);
+    } catch (err) {
+      setBookingError(
+        err instanceof Error ? err.message : "Could not validate deposit payment."
       );
     } finally {
       setBookingSubmitting(false);
@@ -614,9 +653,108 @@ export function StorefrontProductQuickViewModal({
                       Back to Product
                     </button>
                   </div>
+                ) : bookingAwaitingPayment ? (
+                  <div
+                    className="p-4 rounded-xl border space-y-3"
+                    style={{
+                      backgroundColor: palette.sectionAltBg,
+                      borderColor: theme.accentColor,
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider">
+                        💳 Pay Deposit to Validate Booking
+                      </span>
+                      <span className="text-xs font-mono font-bold">
+                        {bookingAwaitingPayment.bookingCode}
+                      </span>
+                    </div>
+                    <p className="text-[11px]" style={{ color: palette.textSecondary }}>
+                      Your reservation is held temporarily. Complete the{" "}
+                      <strong>{bookingAwaitingPayment.depositPercent}% upfront deposit</strong> to
+                      validate and lock your slot.
+                    </p>
+                    {bookingError && (
+                      <div className="p-2 rounded-lg bg-red-500/10 text-red-600 text-xs font-semibold">
+                        {bookingError}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setBookingPaymentMethod("CARD")}
+                        className="py-2 px-3 rounded-lg border text-xs font-bold cursor-pointer"
+                        style={{
+                          borderColor:
+                            bookingPaymentMethod === "CARD"
+                              ? theme.accentColor
+                              : palette.borderSubtle,
+                          backgroundColor:
+                            bookingPaymentMethod === "CARD"
+                              ? theme.accentColor
+                              : "transparent",
+                          color:
+                            bookingPaymentMethod === "CARD"
+                              ? "#FFFFFF"
+                              : palette.textPrimary,
+                        }}
+                      >
+                        💳 Debit / Credit Card
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBookingPaymentMethod("BANK_TRANSFER")}
+                        className="py-2 px-3 rounded-lg border text-xs font-bold cursor-pointer"
+                        style={{
+                          borderColor:
+                            bookingPaymentMethod === "BANK_TRANSFER"
+                              ? theme.accentColor
+                              : palette.borderSubtle,
+                          backgroundColor:
+                            bookingPaymentMethod === "BANK_TRANSFER"
+                              ? theme.accentColor
+                              : "transparent",
+                          color:
+                            bookingPaymentMethod === "BANK_TRANSFER"
+                              ? "#FFFFFF"
+                              : palette.textPrimary,
+                        }}
+                      >
+                        🏦 Bank Transfer
+                      </button>
+                    </div>
+                    <div className="text-xs space-y-1 pt-1 border-t" style={{ borderColor: palette.borderSubtle }}>
+                      <div className="flex justify-between">
+                        <span style={{ color: palette.textMuted }}>Order Total ({bookingQty}×):</span>
+                        <strong>₦{bookingAwaitingPayment.totalAmountNaira.toLocaleString()}</strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span style={{ color: palette.textMuted }}>
+                          Due Now ({bookingAwaitingPayment.depositPercent}%):
+                        </span>
+                        <strong style={{ color: theme.accentColor }}>
+                          ₦{bookingAwaitingPayment.depositAmountNaira.toLocaleString()}
+                        </strong>
+                      </div>
+                    </div>
+                    <StorefrontButton
+                      theme={theme}
+                      variant="solid"
+                      size="md"
+                      type="button"
+                      disabled={bookingSubmitting}
+                      onClick={handlePayBookingDeposit}
+                      className="w-full"
+                    >
+                      {bookingSubmitting
+                        ? "Validating Payment…"
+                        : `Pay ₦${bookingAwaitingPayment.depositAmountNaira.toLocaleString()} & Validate Booking →`}
+                    </StorefrontButton>
+                  </div>
                 ) : (
                   <form
                     onSubmit={handleSubmitBooking}
+                    noValidate
                     className="p-4 rounded-xl border space-y-3"
                     style={{
                       backgroundColor: palette.sectionAltBg,
@@ -671,16 +809,23 @@ export function StorefrontProductQuickViewModal({
                           Quantity (Min {bookingMoq})
                         </label>
                         <input
-                          type="number"
-                          min={bookingMoq}
+                          type="text"
+                          inputMode="numeric"
                           required
-                          value={bookingQty}
-                          onChange={(e) =>
-                            setBookingQty(Math.max(bookingMoq, Number(e.target.value) || bookingMoq))
-                          }
+                          value={bookingQtyInput}
+                          onChange={(e) => {
+                            setBookingQtyInput(e.target.value.replace(/\D/g, ""));
+                            setBookingError("");
+                          }}
+                          placeholder={`Min ${bookingMoq}`}
                           className="w-full px-3 py-1.5 text-xs rounded-lg border bg-transparent"
                           style={{ borderColor: palette.borderSubtle }}
                         />
+                        {bookingQtyInput !== "" && bookingQty < bookingMoq && (
+                          <p className="text-[10px] font-bold text-red-600 mt-1">
+                            Minimum required is {bookingMoq} units.
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold uppercase mb-1 opacity-70">
@@ -780,7 +925,7 @@ export function StorefrontProductQuickViewModal({
                     <button
                       type="button"
                       onClick={() => {
-                        setBookingQty(Math.max(bookingMoq, quantity));
+                        setBookingQtyInput(String(Math.max(bookingMoq, quantity)));
                         setBookingMode(true);
                       }}
                       className="w-full py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all hover:opacity-90 cursor-pointer"
@@ -795,6 +940,16 @@ export function StorefrontProductQuickViewModal({
                         (MOQ {bookingMoq} · {bookingDepositPct}% Deposit)
                       </span>
                     </button>
+                  )}
+
+                  {vendorSlug && (
+                    <a
+                      href={`/${encodeURIComponent(vendorSlug)}/product/${encodeURIComponent(product.skuCode)}`}
+                      className="block text-center text-[11px] font-bold underline opacity-75 hover:opacity-100 pt-1"
+                      style={{ color: palette.textSecondary }}
+                    >
+                      View Full Product Page, Bundles &amp; Related Items →
+                    </a>
                   )}
                 </>
               )}

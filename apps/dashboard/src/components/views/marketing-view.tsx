@@ -1,65 +1,142 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { api, buildStorefrontUrl } from "@/lib/api";
+import { api, buildStorefrontUrl, getApiBaseUrl } from "@/lib/api";
 import { notify } from "../ui/feedback-provider";
-import type { DiscountItem, PlatformRole, VendorProfile } from "@/lib/types";
+import type { DiscountItem, PlatformRole, ProductItem, VendorProfile } from "@/lib/types";
 
 type MarketingTab =
-  | "newsletter"
+  | "funnels"
   | "forms"
   | "bar-popup"
+  | "newsletter"
   | "abandoned"
   | "campaigns"
   | "segments";
 
 type MarketingOverviewData = Awaited<ReturnType<typeof api.getMarketingOverview>>;
 
+interface DynamicFieldDraft {
+  key: string;
+  label: string;
+  type: "text" | "email" | "phone" | "number" | "textarea" | "select" | "checkbox";
+  required: boolean;
+  placeholder?: string;
+  optionsText?: string;
+}
+
 interface MarketingViewProps {
   vendor: VendorProfile;
+  products: ProductItem[];
   discounts: DiscountItem[];
   activeWorkspace?: PlatformRole;
 }
 
+const FORM_TEMPLATES: Record<
+  string,
+  { title: string; description: string; autoReply: string; fields: DynamicFieldDraft[] }
+> = {
+  wholesale: {
+    title: "Wholesale & Bulk Inquiry",
+    description: "Interested in stocking our products? Share your business details and volume.",
+    autoReply: "Thanks! Our wholesale team will send you our price sheet on WhatsApp shortly.",
+    fields: [
+      { key: "business_name", label: "Business / Store Name", type: "text", required: true, placeholder: "e.g. Bella Boutique" },
+      { key: "quantity", label: "Estimated Quantity (Units)", type: "number", required: true, placeholder: "e.g. 50" },
+      { key: "location", label: "Delivery State / City", type: "select", required: true, optionsText: "Lagos, Abuja, Port Harcourt, Ibadan, Kano, Nationwide" },
+      { key: "notes", label: "Products of Interest", type: "textarea", required: false, placeholder: "List SKUs, colors, or sizes..." },
+    ],
+  },
+  custom: {
+    title: "Custom / Bespoke Order Request",
+    description: "Need custom sizing, branding, or packaging? Tell us what you have in mind.",
+    autoReply: "Received! We'll review your custom specs and quote you on WhatsApp.",
+    fields: [
+      { key: "event_date", label: "Needed By (Date / Deadline)", type: "text", required: true, placeholder: "e.g. 25th December" },
+      { key: "budget", label: "Budget Range", type: "select", required: true, optionsText: "Under ₦50,000, ₦50,000 - ₦150,000, ₦150,000 - ₦500,000, ₦500,000+" },
+      { key: "details", label: "Design & Measurement Notes", type: "textarea", required: true, placeholder: "Describe colors, engraving, sizing..." },
+      { key: "urgent", label: "Express / Rush Production Needed", type: "checkbox", required: false, placeholder: "Yes, I need rush turnaround" },
+    ],
+  },
+  waitlist: {
+    title: "VIP Restock & Launch Waitlist",
+    description: "Be the first to shop our next limited drop before it sells out.",
+    autoReply: "You're on the VIP list! We'll ping you on WhatsApp 1 hour before launch.",
+    fields: [
+      { key: "preferred_category", label: "What are you most excited for?", type: "text", required: true, placeholder: "e.g. Luxury Bags, Limited Edition" },
+      { key: "notify_wa", label: "WhatsApp Early-Access Alert", type: "checkbox", required: false, placeholder: "Send me early access on WhatsApp" },
+    ],
+  },
+};
+
 export function MarketingView({
   vendor,
+  products,
   discounts,
   activeWorkspace = "growth",
 }: MarketingViewProps) {
-  const [tab, setTab] = useState<MarketingTab>("newsletter");
+  const [tab, setTab] = useState<MarketingTab>("funnels");
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<MarketingOverviewData | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Newsletter state
-  const [subSearch, setSubSearch] = useState("");
-  const [newSubEmail, setNewSubEmail] = useState("");
-  const [newSubName, setNewSubName] = useState("");
-  const [newSubPhone, setNewSubPhone] = useState("");
-  const [newSubTag, setNewSubTag] = useState("VIP");
-  const [bcSubject, setBcSubject] = useState("");
-  const [bcMessage, setBcMessage] = useState("");
-  const [bcTag, setBcTag] = useState("ALL");
+  // CartFlows-Style Funnel state (Upsells, Combos, Auto Quantity Discounts)
+  const [upsellTitle, setUpsellTitle] = useState("");
+  const [upsellBadge, setUpsellBadge] = useState("One-Time Add-On");
+  const [upsellTriggerSku, setUpsellTriggerSku] = useState(""); // "" = all products
+  const [upsellTargetSku, setUpsellTargetSku] = useState("");
+  const [upsellDiscountPct, setUpsellDiscountPct] = useState("15");
 
-  // Lead Form Builder state
+  const [comboTitle, setComboTitle] = useState("");
+  const [comboDesc, setComboDesc] = useState("");
+  const [comboSkus, setComboSkus] = useState<string[]>([]);
+  const [comboDiscountPct, setComboDiscountPct] = useState("15");
+
+  const [qtyRuleName, setQtyRuleName] = useState("");
+  const [qtyMinCount, setQtyMinCount] = useState("3");
+  const [qtyDiscountPct, setQtyDiscountPct] = useState("10");
+  const [qtyCategory, setQtyCategory] = useState("");
+
+  // Flexible Lead Form Builder state
+  const [editingFormId, setEditingFormId] = useState<string | undefined>(undefined);
   const [formTitle, setFormTitle] = useState("");
   const [formDesc, setFormDesc] = useState("");
   const [formAutoReply, setFormAutoReply] = useState(
     "Thank you! We received your request and will message you on WhatsApp shortly."
   );
+  const [formFields, setFormFields] = useState<DynamicFieldDraft[]>([
+    { key: "budget", label: "Estimated Budget / Quantity", type: "text", required: false, placeholder: "e.g. 20 units" },
+    { key: "notes", label: "How can we help you?", type: "textarea", required: true, placeholder: "Tell us what you need..." },
+  ]);
 
-  // Announcement Bar & Welcome Popup state
+  // Flexible Announcement Bar & Image-Enabled Welcome Popup state
   const [barEnabled, setBarEnabled] = useState(false);
   const [barText, setBarText] = useState("");
   const [barCtaLabel, setBarCtaLabel] = useState("");
   const [barBgColor, setBarBgColor] = useState("#0d5c3a");
   const [barTextColor, setBarTextColor] = useState("#ffffff");
+
   const [popupEnabled, setPopupEnabled] = useState(false);
+  const [popupBadge, setPopupBadge] = useState("Exclusive Store Offer");
   const [popupHeadline, setPopupHeadline] = useState("");
   const [popupSubtitle, setPopupSubtitle] = useState("");
+  const [popupCtaLabel, setPopupCtaLabel] = useState("Unlock Offer →");
+  const [popupButtonColor, setPopupButtonColor] = useState("#0d5c3a");
+  const [popupImageUrl, setPopupImageUrl] = useState("");
+  const [popupLayout, setPopupLayout] = useState<"IMAGE_TOP" | "IMAGE_LEFT" | "TEXT_ONLY">("IMAGE_TOP");
   const [popupDiscountCode, setPopupDiscountCode] = useState("");
   const [popupDelay, setPopupDelay] = useState(4);
   const [popupCollectWa, setPopupCollectWa] = useState(true);
+  const [uploadingPopupImg, setUploadingPopupImg] = useState(false);
+
+  // Newsletter state
+  const [subSearch, setSubSearch] = useState("");
+  const [newSubEmail, setNewSubEmail] = useState("");
+  const [newSubName, setNewSubName] = useState("");
+  const [newSubTag, setNewSubTag] = useState("VIP");
+  const [bcSubject, setBcSubject] = useState("");
+  const [bcMessage, setBcMessage] = useState("");
+  const [bcTag, setBcTag] = useState("ALL");
 
   // Campaign UTM state
   const [campName, setCampName] = useState("");
@@ -69,6 +146,7 @@ export function MarketingView({
 
   const isResellerTier = activeWorkspace === "reseller";
   const storefrontBaseUrl = buildStorefrontUrl(vendor.slug).replace(/\/+$/, "");
+  const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
 
   const loadOverview = useCallback(async () => {
     try {
@@ -79,12 +157,19 @@ export function MarketingView({
       setBarCtaLabel(res.marketing.announcementBar.ctaLabel || "");
       setBarBgColor(res.marketing.announcementBar.bgColor || "#0d5c3a");
       setBarTextColor(res.marketing.announcementBar.textColor || "#ffffff");
-      setPopupEnabled(Boolean(res.marketing.welcomePopup.enabled));
-      setPopupHeadline(res.marketing.welcomePopup.headline || "");
-      setPopupSubtitle(res.marketing.welcomePopup.subtitle || "");
-      setPopupDiscountCode(res.marketing.welcomePopup.discountCode || "");
-      setPopupDelay(res.marketing.welcomePopup.delaySeconds ?? 4);
-      setPopupCollectWa(res.marketing.welcomePopup.collectWhatsApp ?? true);
+
+      const wp = res.marketing.welcomePopup;
+      setPopupEnabled(Boolean(wp.enabled));
+      setPopupBadge(wp.badgeText || "Exclusive Store Offer");
+      setPopupHeadline(wp.headline || "");
+      setPopupSubtitle(wp.subtitle || "");
+      setPopupCtaLabel(wp.ctaLabel || "Unlock Offer →");
+      setPopupButtonColor(wp.buttonColor || "#0d5c3a");
+      setPopupImageUrl(wp.imageUrl || "");
+      setPopupLayout(wp.layout || "IMAGE_TOP");
+      setPopupDiscountCode(wp.discountCode || "");
+      setPopupDelay(wp.delaySeconds ?? 4);
+      setPopupCollectWa(wp.collectWhatsApp ?? true);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "Could not load Marketing & Funnels.");
     } finally {
@@ -117,70 +202,157 @@ export function MarketingView({
     URL.revokeObjectURL(url);
   };
 
-  const handleAddSubscriber = async (e: React.FormEvent) => {
+  const handleUploadPopupImage = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      notify.error("Please select an image file (JPG, PNG, or WebP).");
+      return;
+    }
+    setUploadingPopupImg(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Could not read file."));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch(`${getApiBaseUrl()}/api/v1/media/upload`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ dataUrl, filename: file.name }),
+      });
+      const out = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !out.url) throw new Error(out.error || "Image upload failed.");
+      setPopupImageUrl(out.url);
+      notify.success("Popup image uploaded!");
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "Image upload failed.");
+    } finally {
+      setUploadingPopupImg(false);
+    }
+  };
+
+  const handleSaveUpsell = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSubEmail.trim()) return;
+    if (!upsellTitle.trim() || !upsellTargetSku) {
+      notify.error("Enter an offer title and pick an upsell product.");
+      return;
+    }
     setBusy(true);
     try {
-      await api.addMarketingSubscriber({
-        email: newSubEmail.trim(),
-        name: newSubName.trim() || undefined,
-        phone: newSubPhone.trim() || undefined,
-        tags: newSubTag.trim() ? [newSubTag.trim()] : ["Newsletter"],
+      await api.saveMarketingUpsell({
+        title: upsellTitle.trim(),
+        badgeText: upsellBadge.trim() || "One-Time Add-On",
+        triggerProductSkus: upsellTriggerSku ? [upsellTriggerSku] : [],
+        upsellProductSku: upsellTargetSku,
+        offerDiscountPercent: Number(upsellDiscountPct) || 0,
       });
-      setNewSubEmail("");
-      setNewSubName("");
-      setNewSubPhone("");
-      notify.success("Subscriber added to your list!");
+      setUpsellTitle("");
+      setUpsellTargetSku("");
+      notify.success("Upsell / Order Bump published to your storefront!");
       await loadOverview();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not add subscriber.");
+      notify.error(err instanceof Error ? err.message : "Could not save upsell.");
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSendBroadcast = async (e: React.FormEvent) => {
+  const handleSaveCombo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bcSubject.trim() || !bcMessage.trim()) return;
+    if (!comboTitle.trim() || comboSkus.length < 2) {
+      notify.error("Enter a combo title and select at least 2 products.");
+      return;
+    }
     setBusy(true);
     try {
-      const res = await api.sendMarketingBroadcast({
-        subject: bcSubject.trim(),
-        message: bcMessage.trim(),
-        tagFilter: bcTag,
+      await api.saveMarketingCombo({
+        title: comboTitle.trim(),
+        description: comboDesc.trim(),
+        productSkus: comboSkus,
+        discountPercent: Math.max(1, Number(comboDiscountPct) || 10),
       });
-      setBcSubject("");
-      setBcMessage("");
-      notify.success(
-        res.deliveryMode === "RESEND_LIVE"
-          ? `Email broadcast delivered to ${res.sentCount} subscriber(s)!`
-          : `Broadcast logged for ${res.sentCount} subscriber(s). Configure RESEND_API_KEY to dispatch live emails.`
-      );
+      setComboTitle("");
+      setComboDesc("");
+      setComboSkus([]);
+      notify.success("Product Combo / Bundle published!");
       await loadOverview();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not send broadcast.");
+      notify.error(err instanceof Error ? err.message : "Could not save combo.");
     } finally {
       setBusy(false);
     }
   };
 
-  const handleCreateForm = async (e: React.FormEvent) => {
+  const handleSaveQtyDiscount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!qtyRuleName.trim()) {
+      notify.error("Enter a name for this automatic quantity discount.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.saveMarketingQuantityDiscount({
+        name: qtyRuleName.trim(),
+        minQuantity: Math.max(2, Number(qtyMinCount) || 2),
+        discountPercent: Math.max(1, Number(qtyDiscountPct) || 10),
+        category: qtyCategory || undefined,
+      });
+      setQtyRuleName("");
+      notify.success("Automatic Quantity Discount activated!");
+      await loadOverview();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "Could not save discount rule.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveLeadForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) return;
     setBusy(true);
     try {
+      const normalizedFields = formFields
+        .filter((f) => f.label.trim())
+        .map((f, idx) => ({
+          key:
+            f.key.trim() ||
+            f.label
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "_")
+              .replace(/^_|_$/g, "") ||
+            `field_${idx + 1}`,
+          label: f.label.trim(),
+          type: f.type,
+          required: f.required,
+          placeholder: f.placeholder?.trim() || undefined,
+          options:
+            f.type === "select"
+              ? (f.optionsText || "")
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : undefined,
+        }));
       await api.saveMarketingLeadForm({
+        id: editingFormId,
         title: formTitle.trim(),
         description: formDesc.trim(),
         autoReplyMessage: formAutoReply.trim(),
+        fields: normalizedFields,
       });
+      setEditingFormId(undefined);
       setFormTitle("");
       setFormDesc("");
-      notify.success("Lead capture form published!");
+      setFormFields([
+        { key: "budget", label: "Estimated Budget / Quantity", type: "text", required: false, placeholder: "e.g. 20 units" },
+        { key: "notes", label: "How can we help you?", type: "textarea", required: true, placeholder: "Tell us what you need..." },
+      ]);
+      notify.success(editingFormId ? "Lead form updated!" : "Lead capture form published!");
       await loadOverview();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not create form.");
+      notify.error(err instanceof Error ? err.message : "Could not save form.");
     } finally {
       setBusy(false);
     }
@@ -200,8 +372,13 @@ export function MarketingView({
         },
         welcomePopup: {
           enabled: popupEnabled,
+          badgeText: popupBadge,
           headline: popupHeadline,
           subtitle: popupSubtitle,
+          ctaLabel: popupCtaLabel,
+          buttonColor: popupButtonColor,
+          imageUrl: popupImageUrl,
+          layout: popupLayout,
           discountCode: popupDiscountCode,
           delaySeconds: popupDelay,
           collectWhatsApp: popupCollectWa,
@@ -216,37 +393,10 @@ export function MarketingView({
     }
   };
 
-  const handleCreateCampaign = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!campName.trim()) return;
-    setBusy(true);
-    try {
-      await api.createMarketingCampaign({
-        name: campName.trim(),
-        utmSource: campSource,
-        utmMedium: campMedium,
-        utmCampaign:
-          campSlug.trim() ||
-          campName
-            .trim()
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-"),
-      });
-      setCampName("");
-      setCampSlug("");
-      notify.success("Trackable UTM Campaign Link created!");
-      await loadOverview();
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not create campaign link.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="p-8 text-center text-xs font-semibold text-slate-500">
-        Loading Marketing &amp; Funnels CRM…
+        Loading Marketing &amp; Funnels Studio…
       </div>
     );
   }
@@ -267,22 +417,37 @@ export function MarketingView({
   const forms = m?.forms ?? [];
   const submissions = m?.submissions ?? [];
   const campaigns = m?.campaigns ?? [];
+  const upsells = m?.upsells ?? [];
+  const combos = m?.combos ?? [];
+  const quantityDiscounts = m?.quantityDiscounts ?? [];
   const abandonedOrders = data?.abandonedOrders ?? [];
   const segments = data?.segments;
 
   const tabs: Array<{ id: MarketingTab; label: string; count?: number }> = [
-    { id: "newsletter", label: "Newsletter & Broadcasts", count: subscribers.length },
-    { id: "forms", label: "Lead Forms & Inbox", count: submissions.filter((s) => s.status === "NEW").length || undefined },
-    { id: "bar-popup", label: "Bar & Welcome Popup" },
-    { id: "abandoned", label: "Abandoned Recovery", count: abandonedOrders.length || undefined },
-    { id: "campaigns", label: "Campaign Links (UTM)", count: campaigns.length || undefined },
-    { id: "segments", label: "Smart Segments" },
+    { id: "funnels", label: "⚡ Upsells, Combos & Auto Discounts", count: upsells.length + combos.length + quantityDiscounts.length || undefined },
+    { id: "forms", label: "📋 Dynamic Lead Forms", count: submissions.filter((s) => s.status === "NEW").length || undefined },
+    { id: "bar-popup", label: "🖼️ Bar & Image Popup" },
+    { id: "newsletter", label: "📬 Newsletter & Broadcasts", count: subscribers.length || undefined },
+    { id: "abandoned", label: "🛒 Abandoned Recovery", count: abandonedOrders.length || undefined },
+    { id: "campaigns", label: "🔗 Campaign UTM Links", count: campaigns.length || undefined },
+    { id: "segments", label: "🎯 Smart Segments" },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Header KPI Strip */}
+      {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Active Funnel Offers
+          </div>
+          <div className="text-2xl font-black text-slate-900 mt-1">
+            {upsells.length + combos.length + quantityDiscounts.length}
+          </div>
+          <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+            {upsells.length} upsells · {combos.length} combos · {quantityDiscounts.length} qty rules
+          </div>
+        </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Active Subscribers
@@ -290,8 +455,8 @@ export function MarketingView({
           <div className="text-2xl font-black text-slate-900 mt-1">
             {subscribers.filter((s) => s.status === "ACTIVE").length}
           </div>
-          <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
-            Synced from storefront &amp; forms
+          <div className="text-[11px] text-slate-500 font-semibold mt-0.5">
+            Captured from storefront &amp; popups
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
@@ -300,32 +465,21 @@ export function MarketingView({
           </div>
           <div className="text-2xl font-black text-slate-900 mt-1">{submissions.length}</div>
           <div className="text-[11px] text-amber-700 font-semibold mt-0.5">
-            {submissions.filter((s) => s.status === "NEW").length} awaiting follow-up
+            {submissions.filter((s) => s.status === "NEW").length} new leads to contact
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Recoverable Orders
+            Recoverable Carts
           </div>
           <div className="text-2xl font-black text-slate-900 mt-1">{abandonedOrders.length}</div>
           <div className="text-[11px] text-slate-500 font-semibold mt-0.5">
-            ₦{abandonedOrders.reduce((sum, o) => sum + (o.totalAmountNaira || 0), 0).toLocaleString()} pending
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Campaign Clicks
-          </div>
-          <div className="text-2xl font-black text-slate-900 mt-1">
-            {campaigns.reduce((sum, c) => sum + (c.clicks || 0), 0)}
-          </div>
-          <div className="text-[11px] text-slate-500 font-semibold mt-0.5">
-            Across {campaigns.length} UTM link{campaigns.length === 1 ? "" : "s"}
+            ₦{abandonedOrders.reduce((s, o) => s + (o.totalAmountNaira || 0), 0).toLocaleString()} unpaid
           </div>
         </div>
       </div>
 
-      {/* Sub-navigation pills */}
+      {/* Sub-navigation */}
       <div className="flex flex-wrap gap-2">
         {tabs.map((t) => (
           <button
@@ -352,220 +506,480 @@ export function MarketingView({
         ))}
       </div>
 
-      {/* TAB 1: NEWSLETTER & BROADCASTS */}
-      {tab === "newsletter" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Newsletter Subscribers</h3>
-                <p className="text-[11px] text-slate-500">
-                  Every email entered on your storefront footer, popup, or lead forms lands here.
-                </p>
+      {/* TAB 1: CARTFLOWS-STYLE UPSELLS, PRODUCT COMBOS & AUTOMATIC QUANTITY DISCOUNTS */}
+      {tab === "funnels" && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* 1A. Product Upsells / Order Bumps */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">1. Product Upsells &amp; Order Bumps</h3>
+              <p className="text-[11px] text-slate-500">
+                Spotlight an add-on product on Single Product Pages and Checkout to lift average order value.
+              </p>
+            </div>
+            <form onSubmit={handleSaveUpsell} className="space-y-2.5">
+              <input
+                type="text"
+                required
+                placeholder="Offer Headline (e.g. Add Matching Belt for 15% Off)"
+                value={upsellTitle}
+                onChange={(e) => setUpsellTitle(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+              <select
+                value={upsellTriggerSku}
+                onChange={(e) => setUpsellTriggerSku(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="">Trigger: Show on ALL Products</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.skuCode}>
+                    When viewing: {p.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                required
+                value={upsellTargetSku}
+                onChange={(e) => setUpsellTargetSku(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="">Select Upsell Product *</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.skuCode}>
+                    {p.name} ({p.basePriceFormatted})
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Badge (e.g. Hot Add-On)"
+                  value={upsellBadge}
+                  onChange={(e) => setUpsellBadge(e.target.value)}
+                  className="px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  max={80}
+                  placeholder="% Off"
+                  value={upsellDiscountPct}
+                  onChange={(e) => setUpsellDiscountPct(e.target.value)}
+                  className="px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
               </div>
               <button
-                type="button"
-                onClick={() =>
-                  exportCsv(
-                    `${vendor.slug}-subscribers.csv`,
-                    ["Email", "Name", "Phone", "Source", "Tags", "Subscribed At"],
-                    subscribers.map((s) => [
-                      s.email,
-                      s.name || "",
-                      s.phone || "",
-                      s.source,
-                      s.tags.join("; "),
-                      s.subscribedAt,
-                    ])
-                  )
-                }
-                disabled={subscribers.length === 0}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-              >
-                Export CSV
-              </button>
-            </div>
-
-            <form onSubmit={handleAddSubscriber} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-              <input
-                type="email"
-                required
-                placeholder="Email address *"
-                value={newSubEmail}
-                onChange={(e) => setNewSubEmail(e.target.value)}
-                className="sm:col-span-4 px-3 py-2 text-xs rounded-xl border border-slate-200"
-              />
-              <input
-                type="text"
-                placeholder="Name"
-                value={newSubName}
-                onChange={(e) => setNewSubName(e.target.value)}
-                className="sm:col-span-3 px-3 py-2 text-xs rounded-xl border border-slate-200"
-              />
-              <input
-                type="text"
-                placeholder="Tag (e.g. VIP)"
-                value={newSubTag}
-                onChange={(e) => setNewSubTag(e.target.value)}
-                className="sm:col-span-2 px-3 py-2 text-xs rounded-xl border border-slate-200"
-              />
-              <button
                 type="submit"
-                disabled={busy}
-                className="sm:col-span-3 px-3 py-2 rounded-xl bg-[#0d5c3a] text-white text-xs font-bold hover:bg-[#0b4b2f] cursor-pointer"
+                disabled={busy || products.length === 0}
+                className="w-full py-2.5 rounded-xl bg-[#0d5c3a] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
               >
-                + Add Contact
+                + Publish Upsell Offer
               </button>
             </form>
 
-            <input
-              type="text"
-              placeholder="Search subscribers by email, name, phone, or tag..."
-              value={subSearch}
-              onChange={(e) => setSubSearch(e.target.value)}
-              className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
-            />
-
-            {filteredSubs.length === 0 ? (
-              <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
-                No subscribers yet. Enable your Storefront Newsletter or Welcome Popup to start capturing leads automatically.
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
-                {filteredSubs.map((s) => (
-                  <div key={s.id} className="py-2.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-900 truncate">
-                        {s.email} {s.name ? <span className="font-normal text-slate-500">· {s.name}</span> : null}
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              {upsells.length === 0 ? (
+                <p className="text-[11px] text-slate-400">No upsell offers yet.</p>
+              ) : (
+                upsells.map((u) => {
+                  const prod = products.find((p) => p.skuCode === u.upsellProductSku);
+                  return (
+                    <div key={u.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">{u.title}</div>
+                        <div className="text-[10px] text-slate-500">
+                          Add-on: {prod?.name || u.upsellProductSku} · {u.offerDiscountPercent}% off
+                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
-                          {s.source}
-                        </span>
-                        {s.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-semibold"
-                          >
-                            #{tag}
-                          </span>
-                        ))}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.deleteMarketingUpsell(u.id);
+                          notify.success("Upsell deleted.");
+                          await loadOverview();
+                        }}
+                        className="text-[11px] font-bold text-rose-600 cursor-pointer shrink-0"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* 1B. Product Combos / Frequently Bought Together */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">2. Product Combos &amp; Bundles</h3>
+              <p className="text-[11px] text-slate-500">
+                Bundle 2+ products as &quot;Frequently Bought Together&quot; with a 1-click bundle discount.
+              </p>
+            </div>
+            <form onSubmit={handleSaveCombo} className="space-y-2.5">
+              <input
+                type="text"
+                required
+                placeholder="Bundle Name (e.g. Complete Skincare Trio)"
+                value={comboTitle}
+                onChange={(e) => setComboTitle(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+              <input
+                type="text"
+                placeholder="Short pitch (e.g. Everything you need + save 15%)"
+                value={comboDesc}
+                onChange={(e) => setComboDesc(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+              <div className="max-h-36 overflow-y-auto p-2.5 rounded-xl border border-slate-200 space-y-1.5 bg-slate-50">
+                <div className="text-[10px] font-bold uppercase text-slate-500">
+                  Pick 2+ Products ({comboSkus.length} selected)
+                </div>
+                {products.map((p) => {
+                  const checked = comboSkus.includes(p.skuCode);
+                  return (
+                    <label key={p.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setComboSkus((prev) =>
+                            checked ? prev.filter((s) => s !== p.skuCode) : [...prev, p.skuCode]
+                          )
+                        }
+                      />
+                      <span className="truncate flex-1">{p.name}</span>
+                      <span className="text-[10px] font-bold text-slate-500">{p.basePriceFormatted}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-[11px] font-bold text-slate-700 shrink-0">Bundle Discount %</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={70}
+                  value={comboDiscountPct}
+                  onChange={(e) => setComboDiscountPct(e.target.value)}
+                  className="flex-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy || comboSkus.length < 2}
+                className="w-full py-2.5 rounded-xl bg-[#0d5c3a] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
+              >
+                + Create Product Combo
+              </button>
+            </form>
+
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              {combos.length === 0 ? (
+                <p className="text-[11px] text-slate-400">No product combos yet.</p>
+              ) : (
+                combos.map((c) => (
+                  <div key={c.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 truncate">{c.title}</div>
+                      <div className="text-[10px] text-emerald-700 font-semibold">
+                        {c.productSkus.length} products · Save {c.discountPercent}%
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={async () => {
-                        await api.removeMarketingSubscriber(s.id);
-                        notify.success("Subscriber removed.");
+                        await api.deleteMarketingCombo(c.id);
+                        notify.success("Combo deleted.");
                         await loadOverview();
                       }}
-                      className="text-[11px] font-bold text-rose-600 hover:underline shrink-0 cursor-pointer"
+                      className="text-[11px] font-bold text-rose-600 cursor-pointer shrink-0"
                     >
-                      Remove
+                      Delete
                     </button>
                   </div>
-                ))}
-              </div>
-            )}
+                ))
+              )}
+            </div>
           </div>
 
-          {/* 1-Click Email Broadcast */}
-          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          {/* 1C. Automatic Quantity / Volume Discounts */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Send Email Broadcast</h3>
+              <h3 className="text-sm font-bold text-slate-900">3. Automatic Quantity Discounts</h3>
               <p className="text-[11px] text-slate-500">
-                Announce restocks, flash sales, or promo codes to your active list. Zero AI cost.
+                Auto-apply tiered discounts when shoppers buy 2+, 3+, or 5+ items—no coupon needed.
               </p>
             </div>
-            {isResellerTier ? (
-              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                Email Broadcasts are available on <strong>Solo Brand (Starter)</strong>, <strong>Growth</strong>, and <strong>Concierge</strong> plans. You can still collect and export CSV subscribers on your Reseller plan!
-              </div>
-            ) : (
-              <form onSubmit={handleSendBroadcast} className="space-y-3">
+            <form onSubmit={handleSaveQtyDiscount} className="space-y-2.5">
+              <input
+                type="text"
+                required
+                placeholder="Rule Name (e.g. Buy 3+ Get 10% Off)"
+                value={qtyRuleName}
+                onChange={(e) => setQtyRuleName(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Audience</label>
-                  <select
-                    value={bcTag}
-                    onChange={(e) => setBcTag(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-                  >
-                    <option value="ALL">All Active Subscribers ({subscribers.filter((s) => s.status === "ACTIVE").length})</option>
-                    {allTags.map((t) => (
-                      <option key={t} value={t}>Tag: #{t}</option>
-                    ))}
-                  </select>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Min Items</label>
+                  <input
+                    type="number"
+                    min={2}
+                    value={qtyMinCount}
+                    onChange={(e) => setQtyMinCount(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                  />
                 </div>
-                <input
-                  type="text"
-                  required
-                  placeholder="Email subject (e.g. Weekend Restock + 15% Off!)"
-                  value={bcSubject}
-                  onChange={(e) => setBcSubject(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
-                />
-                <textarea
-                  rows={5}
-                  required
-                  placeholder="Write your announcement, restock alert, or coupon code..."
-                  value={bcMessage}
-                  onChange={(e) => setBcMessage(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
-                />
-                <button
-                  type="submit"
-                  disabled={busy || subscribers.length === 0}
-                  className="w-full py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
-                >
-                  {busy ? "Sending Broadcast..." : "Send Broadcast Now →"}
-                </button>
-              </form>
-            )}
-
-            {(m?.broadcasts?.length ?? 0) > 0 && (
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <div className="text-[11px] font-bold text-slate-500 uppercase">Recent Broadcasts</div>
-                {m!.broadcasts.slice(0, 4).map((b) => (
-                  <div key={b.id} className="p-2.5 rounded-xl bg-slate-50 text-xs flex justify-between">
-                    <span className="font-semibold text-slate-800 truncate">{b.subject}</span>
-                    <span className="text-emerald-700 font-bold shrink-0">{b.recipientCount} sent</span>
-                  </div>
-                ))}
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Auto % Off</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={70}
+                    value={qtyDiscountPct}
+                    onChange={(e) => setQtyDiscountPct(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                  />
+                </div>
               </div>
-            )}
+              <select
+                value={qtyCategory}
+                onChange={(e) => setQtyCategory(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="">Applies to: Entire Store</option>
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    Category: {cat}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-2.5 rounded-xl bg-[#0d5c3a] text-white text-xs font-bold cursor-pointer"
+              >
+                + Activate Auto Discount Rule
+              </button>
+            </form>
+
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              {quantityDiscounts.length === 0 ? (
+                <p className="text-[11px] text-slate-400">No automatic quantity rules yet.</p>
+              ) : (
+                quantityDiscounts.map((q) => (
+                  <div key={q.id} className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="font-bold text-slate-900">{q.name}</div>
+                      <div className="text-[10px] text-emerald-800 font-semibold">
+                        Buy {q.minQuantity}+ items → {q.discountPercent}% off {q.category ? `(${q.category})` : "(Storewide)"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await api.deleteMarketingQuantityDiscount(q.id);
+                        notify.success("Discount rule removed.");
+                        await loadOverview();
+                      }}
+                      className="text-[11px] font-bold text-rose-600 cursor-pointer shrink-0"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* TAB 2: LEAD CAPTURE FORMS & SUBMISSIONS INBOX */}
+      {/* TAB 2: FLEXIBLE DYNAMIC LEAD CAPTURE FORM BUILDER & INBOX */}
       {tab === "forms" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">Create Lead Capture Form</h3>
-              <p className="text-[11px] text-slate-500">
-                Publish a shareable link for Wholesale Inquiries, Custom Orders, Waitlists, or Event Quotes.
-              </p>
+          <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {editingFormId ? "Edit Lead Capture Form" : "Flexible Lead Form Builder"}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Add custom text, number, dropdown, checkbox, or textarea fields—or start from a template.
+                </p>
+              </div>
+              {editingFormId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingFormId(undefined);
+                    setFormTitle("");
+                    setFormDesc("");
+                  }}
+                  className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer"
+                >
+                  Cancel Edit
+                </button>
+              )}
             </div>
-            <form onSubmit={handleCreateForm} className="space-y-3">
+
+            {/* 1-Click Starter Templates */}
+            <div className="flex flex-wrap gap-1.5">
+              {(["wholesale", "custom", "waitlist"] as const).map((tplKey) => (
+                <button
+                  key={tplKey}
+                  type="button"
+                  onClick={() => {
+                    const tpl = FORM_TEMPLATES[tplKey]!;
+                    setFormTitle(tpl.title);
+                    setFormDesc(tpl.description);
+                    setFormAutoReply(tpl.autoReply);
+                    setFormFields(tpl.fields);
+                    notify.info(`Loaded "${tpl.title}" template — customize any field below!`);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 text-[10px] font-bold text-slate-700 cursor-pointer"
+                >
+                  ✨ Use {FORM_TEMPLATES[tplKey]!.title}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={handleSaveLeadForm} className="space-y-3">
               <input
                 type="text"
                 required
-                placeholder="Form Title (e.g. Wholesale Inquiry Form)"
+                placeholder="Form Title *"
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 font-semibold"
               />
               <textarea
                 rows={2}
-                placeholder="Short description shown to visitors..."
+                placeholder="Description shown at the top of the form..."
                 value={formDesc}
                 onChange={(e) => setFormDesc(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
               />
+
+              {/* Dynamic Custom Fields List */}
+              <div className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-700">
+                    Custom Form Fields (Full Name, WhatsApp &amp; Email are always included)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormFields((prev) => [
+                        ...prev,
+                        {
+                          key: `field_${prev.length + 1}`,
+                          label: "",
+                          type: "text",
+                          required: false,
+                          placeholder: "",
+                          optionsText: "",
+                        },
+                      ])
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-[#0d5c3a] text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    + Add Field
+                  </button>
+                </div>
+
+                {formFields.map((field, idx) => (
+                  <div key={idx} className="p-2.5 rounded-xl bg-white border border-slate-200 space-y-2">
+                    <div className="grid grid-cols-12 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Field Label *"
+                        value={field.label}
+                        onChange={(e) =>
+                          setFormFields((prev) =>
+                            prev.map((f, i) => (i === idx ? { ...f, label: e.target.value } : f))
+                          )
+                        }
+                        className="col-span-6 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
+                      />
+                      <select
+                        value={field.type}
+                        onChange={(e) =>
+                          setFormFields((prev) =>
+                            prev.map((f, i) =>
+                              i === idx
+                                ? { ...f, type: e.target.value as DynamicFieldDraft["type"] }
+                                : f
+                            )
+                          )
+                        }
+                        className="col-span-4 px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+                      >
+                        <option value="text">Short Text</option>
+                        <option value="textarea">Long Text</option>
+                        <option value="number">Number</option>
+                        <option value="select">Dropdown Select</option>
+                        <option value="checkbox">Checkbox</option>
+                        <option value="phone">Phone</option>
+                        <option value="email">Email</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormFields((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="col-span-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder={
+                          field.type === "select"
+                            ? "Options (comma-separated, e.g. Small, Medium, Large)"
+                            : "Placeholder hint (optional)"
+                        }
+                        value={field.type === "select" ? field.optionsText || "" : field.placeholder || ""}
+                        onChange={(e) =>
+                          setFormFields((prev) =>
+                            prev.map((f, i) =>
+                              i === idx
+                                ? field.type === "select"
+                                  ? { ...f, optionsText: e.target.value }
+                                  : { ...f, placeholder: e.target.value }
+                                : f
+                            )
+                          )
+                        }
+                        className="flex-1 px-2.5 py-1 text-[11px] rounded-lg border border-slate-200"
+                      />
+                      <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={field.required}
+                          onChange={(e) =>
+                            setFormFields((prev) =>
+                              prev.map((f, i) =>
+                                i === idx ? { ...f, required: e.target.checked } : f
+                              )
+                            )
+                          }
+                        />
+                        Required
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
               <input
                 type="text"
-                placeholder="Thank-you / auto-reply message"
+                placeholder="Thank-you / auto-reply message after submission"
                 value={formAutoReply}
                 onChange={(e) => setFormAutoReply(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
@@ -575,21 +989,44 @@ export function MarketingView({
                 disabled={busy}
                 className="w-full py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white text-xs font-bold cursor-pointer"
               >
-                + Publish Lead Form
+                {editingFormId ? "Save Form Changes" : "+ Publish Dynamic Form"}
               </button>
             </form>
 
+            {/* Published Forms List */}
             <div className="pt-3 border-t border-slate-100 space-y-2.5">
-              <div className="text-[11px] font-bold text-slate-500 uppercase">Your Active Forms ({forms.length})</div>
-              {forms.length === 0 ? (
-                <p className="text-xs text-slate-400">No forms created yet.</p>
-              ) : (
-                forms.map((f) => {
-                  const publicUrl = `${storefrontBaseUrl}/form/${encodeURIComponent(f.slug)}`;
-                  return (
-                    <div key={f.id} className="p-3 rounded-xl border border-slate-200 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900">{f.title}</span>
+              <div className="text-[11px] font-bold text-slate-500 uppercase">Published Forms ({forms.length})</div>
+              {forms.map((f) => {
+                const publicUrl = `${storefrontBaseUrl}/form/${encodeURIComponent(f.slug)}`;
+                return (
+                  <div key={f.id} className="p-3 rounded-xl border border-slate-200 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900">
+                        {f.title} <span className="text-[10px] font-normal text-slate-400">({f.fields.length} custom fields)</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingFormId(f.id);
+                            setFormTitle(f.title);
+                            setFormDesc(f.description);
+                            setFormAutoReply(f.autoReplyMessage);
+                            setFormFields(
+                              f.fields.map((fld) => ({
+                                key: fld.key,
+                                label: fld.label,
+                                type: fld.type,
+                                required: fld.required,
+                                placeholder: fld.placeholder,
+                                optionsText: (fld.options || []).join(", "),
+                              }))
+                            );
+                          }}
+                          className="text-[11px] text-emerald-700 font-bold hover:underline cursor-pointer"
+                        >
+                          Edit
+                        </button>
                         <button
                           type="button"
                           onClick={async () => {
@@ -602,33 +1039,34 @@ export function MarketingView({
                           Delete
                         </button>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <code className="flex-1 text-[10px] bg-slate-50 px-2 py-1 rounded truncate text-slate-600">
-                          {publicUrl}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() => copyText(publicUrl, "Form link")}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-[10px] font-bold cursor-pointer"
-                        >
-                          Copy Link
-                        </button>
-                      </div>
                     </div>
-                  );
-                })
-              )}
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 text-[10px] bg-slate-50 px-2 py-1 rounded truncate text-slate-600">
+                        {publicUrl}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => copyText(publicUrl, "Form link")}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-[10px] font-bold cursor-pointer"
+                      >
+                        Copy Link
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          {/* Submissions Inbox */}
+          <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
             <h3 className="text-sm font-bold text-slate-900">Lead Submissions Pipeline ({submissions.length})</h3>
             {submissions.length === 0 ? (
               <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
-                No lead submissions yet. Share a form link on Instagram bio or WhatsApp status to capture leads!
+                No lead submissions yet. Copy any published form link above and share it on Instagram or WhatsApp!
               </div>
             ) : (
-              <div className="space-y-3 max-h-[520px] overflow-y-auto">
+              <div className="space-y-3 max-h-[600px] overflow-y-auto">
                 {submissions.map((sub) => {
                   const waClean = sub.phone.replace(/\D/g, "");
                   return (
@@ -650,7 +1088,7 @@ export function MarketingView({
                                 sub.id,
                                 e.target.value as typeof sub.status
                               );
-                              notify.success("Lead pipeline status updated.");
+                              notify.success("Lead status updated.");
                               await loadOverview();
                             }}
                             className="px-2.5 py-1 text-[11px] font-bold rounded-lg border border-slate-200 bg-slate-50"
@@ -677,7 +1115,7 @@ export function MarketingView({
                         <div className="p-2.5 rounded-lg bg-slate-50 text-[11px] text-slate-700 space-y-1">
                           {Object.entries(sub.answers).map(([k, v]) => (
                             <div key={k}>
-                              <span className="font-bold capitalize">{k}:</span> {v}
+                              <span className="font-bold capitalize">{k.replace(/_/g, " ")}:</span> {v}
                             </div>
                           ))}
                         </div>
@@ -691,136 +1129,450 @@ export function MarketingView({
         </div>
       )}
 
-      {/* TAB 3: ANNOUNCEMENT BAR & WELCOME POPUP */}
+      {/* TAB 3: FLEXIBLE ANNOUNCEMENT BAR & IMAGE-ENABLED WELCOME POPUP + LIVE PREVIEW */}
       {tab === "bar-popup" && (
-        <form onSubmit={handleSaveBarPopup} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Top Announcement Bar</h3>
-                <p className="text-[11px] text-slate-500">Pinned above your storefront header.</p>
+        <form onSubmit={handleSaveBarPopup} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-7 space-y-6">
+            {/* Announcement Bar */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Top Announcement Bar</h3>
+                  <p className="text-[11px] text-slate-500">Pinned above your storefront header.</p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+                  <input type="checkbox" checked={barEnabled} onChange={(e) => setBarEnabled(e.target.checked)} />
+                  <span>{barEnabled ? "Live" : "Off"}</span>
+                </label>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={barEnabled}
-                  onChange={(e) => setBarEnabled(e.target.checked)}
-                />
-                <span>{barEnabled ? "Live" : "Off"}</span>
-              </label>
-            </div>
-            <input
-              type="text"
-              placeholder="e.g. Free Lagos delivery on orders over ₦50,000!"
-              value={barText}
-              onChange={(e) => setBarText(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
-            />
-            <div className="grid grid-cols-3 gap-2">
               <input
                 type="text"
-                placeholder="CTA label"
-                value={barCtaLabel}
-                onChange={(e) => setBarCtaLabel(e.target.value)}
-                className="px-3 py-2 text-xs rounded-xl border border-slate-200"
+                placeholder="e.g. Free Lagos delivery on orders over ₦50,000!"
+                value={barText}
+                onChange={(e) => setBarText(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
               />
-              <label className="flex items-center gap-2 px-2 py-1 rounded-xl border border-slate-200 text-[11px]">
-                Bg <input type="color" value={barBgColor} onChange={(e) => setBarBgColor(e.target.value)} />
-              </label>
-              <label className="flex items-center gap-2 px-2 py-1 rounded-xl border border-slate-200 text-[11px]">
-                Text <input type="color" value={barTextColor} onChange={(e) => setBarTextColor(e.target.value)} />
-              </label>
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  placeholder="CTA label"
+                  value={barCtaLabel}
+                  onChange={(e) => setBarCtaLabel(e.target.value)}
+                  className="px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
+                <label className="flex items-center gap-2 px-2 py-1 rounded-xl border border-slate-200 text-[11px]">
+                  Bg <input type="color" value={barBgColor} onChange={(e) => setBarBgColor(e.target.value)} />
+                </label>
+                <label className="flex items-center gap-2 px-2 py-1 rounded-xl border border-slate-200 text-[11px]">
+                  Text <input type="color" value={barTextColor} onChange={(e) => setBarTextColor(e.target.value)} />
+                </label>
+              </div>
             </div>
-            <div
-              className="rounded-xl px-4 py-2.5 text-center text-xs font-bold"
-              style={{ backgroundColor: barBgColor, color: barTextColor }}
-            >
-              {barText || "Preview your announcement bar here"}{" "}
-              {barCtaLabel ? <span className="underline ml-2">{barCtaLabel} →</span> : null}
+
+            {/* Flexible Image + Text Welcome Popup */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Flexible Marketing Popup (Image + Text)</h3>
+                  <p className="text-[11px] text-slate-500">Upload a promo graphic, pick a layout, and collect leads or reveal a coupon.</p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+                  <input type="checkbox" checked={popupEnabled} onChange={(e) => setPopupEnabled(e.target.checked)} />
+                  <span>{popupEnabled ? "Live" : "Off"}</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {(["IMAGE_TOP", "IMAGE_LEFT", "TEXT_ONLY"] as const).map((ly) => (
+                  <button
+                    key={ly}
+                    type="button"
+                    onClick={() => setPopupLayout(ly)}
+                    className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                      popupLayout === ly
+                        ? "border-[#0d5c3a] bg-emerald-50 text-emerald-900"
+                        : "border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {ly === "IMAGE_TOP" ? "🖼️ Image Top" : ly === "IMAGE_LEFT" ? "◧ Split Left" : "📝 Text Only"}
+                  </button>
+                ))}
+              </div>
+
+              {popupLayout !== "TEXT_ONLY" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
+                    {uploadingPopupImg ? "Uploading..." : "📤 Upload Popup Image"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleUploadPopupImage(f);
+                      }}
+                    />
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="Or paste image URL (https://...)"
+                    value={popupImageUrl}
+                    onChange={(e) => setPopupImageUrl(e.target.value)}
+                    className="flex-1 min-w-[180px] px-3 py-2 text-xs rounded-xl border border-slate-200"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Small Badge (e.g. Limited Drop)"
+                  value={popupBadge}
+                  onChange={(e) => setPopupBadge(e.target.value)}
+                  className="px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
+                <input
+                  type="text"
+                  placeholder="CTA Button Text"
+                  value={popupCtaLabel}
+                  onChange={(e) => setPopupCtaLabel(e.target.value)}
+                  className="px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <input
+                type="text"
+                placeholder="Headline (e.g. Unlock 15% Off Your First Order)"
+                value={popupHeadline}
+                onChange={(e) => setPopupHeadline(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 font-semibold"
+              />
+              <textarea
+                rows={2}
+                placeholder="Body text / offer description"
+                value={popupSubtitle}
+                onChange={(e) => setPopupSubtitle(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={popupDiscountCode}
+                  onChange={(e) => setPopupDiscountCode(e.target.value)}
+                  className="px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                >
+                  <option value="">No coupon reveal</option>
+                  {discounts.map((d) => (
+                    <option key={d.id} value={d.code}>
+                      {d.code} ({d.label})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={popupDelay}
+                  onChange={(e) => setPopupDelay(Math.max(1, Number(e.target.value) || 4))}
+                  placeholder="Delay (s)"
+                  className="px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
+                <label className="flex items-center gap-2 px-2 py-1 rounded-xl border border-slate-200 text-[11px]">
+                  Btn <input type="color" value={popupButtonColor} onChange={(e) => setPopupButtonColor(e.target.value)} />
+                </label>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={popupCollectWa}
+                  onChange={(e) => setPopupCollectWa(e.target.checked)}
+                />
+                <span>Also collect buyer WhatsApp number</span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-3 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white text-xs font-bold cursor-pointer"
+              >
+                {busy ? "Saving..." : "Save & Publish Live to Storefront"}
+              </button>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Welcome Discount Popup</h3>
-                <p className="text-[11px] text-slate-500">Collects emails &amp; WhatsApp numbers in exchange for a coupon.</p>
+          {/* Live Visual Preview */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="bg-slate-900/5 rounded-2xl border border-slate-200 p-5 space-y-4">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Live Storefront Popup Preview
               </div>
-              <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={popupEnabled}
-                  disabled={isResellerTier}
-                  onChange={(e) => setPopupEnabled(e.target.checked)}
-                />
-                <span>{popupEnabled ? "Live" : "Off"}</span>
-              </label>
-            </div>
-            <input
-              type="text"
-              placeholder="Headline (e.g. Unlock 10% Off Your First Order)"
-              value={popupHeadline}
-              onChange={(e) => setPopupHeadline(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
-            />
-            <input
-              type="text"
-              placeholder="Subtitle"
-              value={popupSubtitle}
-              onChange={(e) => setPopupSubtitle(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={popupDiscountCode}
-                onChange={(e) => setPopupDiscountCode(e.target.value)}
-                className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              {barEnabled && (
+                <div
+                  className="rounded-xl px-3 py-2 text-center text-[11px] font-bold"
+                  style={{ backgroundColor: barBgColor, color: barTextColor }}
+                >
+                  {barText || "Your announcement bar text"}{" "}
+                  {barCtaLabel ? <span className="underline ml-1">{barCtaLabel} →</span> : null}
+                </div>
+              )}
+              <div
+                className={`bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden ${
+                  popupLayout === "IMAGE_LEFT" ? "grid grid-cols-12" : ""
+                }`}
               >
-                <option value="">No coupon reveal</option>
-                {discounts.map((d) => (
-                  <option key={d.id} value={d.code}>
-                    {d.code} ({d.label})
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                min={1}
-                max={30}
-                value={popupDelay}
-                onChange={(e) => setPopupDelay(Math.max(1, Number(e.target.value) || 4))}
-                placeholder="Delay (sec)"
-                className="px-3 py-2 text-xs rounded-xl border border-slate-200"
-              />
+                {popupLayout !== "TEXT_ONLY" && (
+                  <div
+                    className={
+                      popupLayout === "IMAGE_LEFT"
+                        ? "col-span-5 bg-slate-100 min-h-[220px]"
+                        : "w-full h-44 bg-slate-100"
+                    }
+                  >
+                    {popupImageUrl ? (
+                      <img src={popupImageUrl} alt="Popup banner" className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-xs text-slate-400 font-semibold p-4 text-center">
+                        Upload or paste a promo image
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className={`p-5 space-y-2.5 ${popupLayout === "IMAGE_LEFT" ? "col-span-7" : ""}`}>
+                  {popupBadge && (
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                      {popupBadge}
+                    </div>
+                  )}
+                  <h4 className="text-base font-black text-slate-900 leading-tight">
+                    {popupHeadline || "Unlock 15% Off Your First Order"}
+                  </h4>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    {popupSubtitle || "Join our VIP list for restock drops and exclusive store offers."}
+                  </p>
+                  <div className="px-3 py-2 rounded-lg border border-slate-200 text-[11px] text-slate-400">
+                    Your Email Address
+                  </div>
+                  {popupCollectWa && (
+                    <div className="px-3 py-2 rounded-lg border border-slate-200 text-[11px] text-slate-400">
+                      WhatsApp Number (Optional)
+                    </div>
+                  )}
+                  <div
+                    className="w-full py-2.5 rounded-xl text-center text-xs font-extrabold text-white"
+                    style={{ backgroundColor: popupButtonColor || "#0d5c3a" }}
+                  >
+                    {popupCtaLabel || "Unlock Offer →"}
+                  </div>
+                </div>
+              </div>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={popupCollectWa}
-                onChange={(e) => setPopupCollectWa(e.target.checked)}
-              />
-              <span>Also collect buyer WhatsApp number</span>
-            </label>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white text-xs font-bold cursor-pointer"
-            >
-              {busy ? "Saving..." : "Save Storefront Bar & Popup"}
-            </button>
           </div>
         </form>
       )}
 
-      {/* TAB 4: ABANDONED ORDER RECOVERY */}
+      {/* TAB 4: NEWSLETTER & BROADCASTS */}
+      {tab === "newsletter" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Newsletter Subscribers</h3>
+                <p className="text-[11px] text-slate-500">
+                  Every email or WhatsApp contact captured on your storefront lands here.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  exportCsv(
+                    `${vendor.slug}-subscribers.csv`,
+                    ["Email", "Name", "Phone", "Source", "Tags", "Subscribed At"],
+                    subscribers.map((s) => [s.email, s.name || "", s.phone || "", s.source, s.tags.join("; "), s.subscribedAt])
+                  )
+                }
+                disabled={subscribers.length === 0}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              >
+                Export CSV
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newSubEmail.trim()) return;
+                setBusy(true);
+                try {
+                  await api.addMarketingSubscriber({
+                    email: newSubEmail.trim(),
+                    name: newSubName.trim() || undefined,
+                    tags: newSubTag.trim() ? [newSubTag.trim()] : ["Newsletter"],
+                  });
+                  setNewSubEmail("");
+                  setNewSubName("");
+                  notify.success("Subscriber added!");
+                  await loadOverview();
+                } catch (err) {
+                  notify.error(err instanceof Error ? err.message : "Could not add subscriber.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="grid grid-cols-1 sm:grid-cols-12 gap-2"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Email or WhatsApp *"
+                value={newSubEmail}
+                onChange={(e) => setNewSubEmail(e.target.value)}
+                className="sm:col-span-4 px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+              <input
+                type="text"
+                placeholder="Name"
+                value={newSubName}
+                onChange={(e) => setNewSubName(e.target.value)}
+                className="sm:col-span-3 px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+              <input
+                type="text"
+                placeholder="Tag"
+                value={newSubTag}
+                onChange={(e) => setNewSubTag(e.target.value)}
+                className="sm:col-span-2 px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="sm:col-span-3 px-3 py-2 rounded-xl bg-[#0d5c3a] text-white text-xs font-bold cursor-pointer"
+              >
+                + Add Contact
+              </button>
+            </form>
+
+            <input
+              type="text"
+              placeholder="Search subscribers..."
+              value={subSearch}
+              onChange={(e) => setSubSearch(e.target.value)}
+              className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
+            />
+
+            {filteredSubs.length === 0 ? (
+              <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+                No subscribers yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
+                {filteredSubs.map((s) => (
+                  <div key={s.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 truncate">
+                        {s.email} {s.phone ? <span className="font-normal text-emerald-700">· {s.phone}</span> : null}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                          {s.source}
+                        </span>
+                        {s.tags.map((tag) => (
+                          <span key={tag} className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-semibold">
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await api.removeMarketingSubscriber(s.id);
+                        notify.success("Subscriber removed.");
+                        await loadOverview();
+                      }}
+                      className="text-[11px] font-bold text-rose-600 hover:underline shrink-0 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <h3 className="text-sm font-bold text-slate-900">Send Email Broadcast</h3>
+            {isResellerTier ? (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                Email Broadcasts are available on Starter, Growth, and Concierge plans.
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!bcSubject.trim() || !bcMessage.trim()) return;
+                  setBusy(true);
+                  try {
+                    const res = await api.sendMarketingBroadcast({
+                      subject: bcSubject.trim(),
+                      message: bcMessage.trim(),
+                      tagFilter: bcTag,
+                    });
+                    setBcSubject("");
+                    setBcMessage("");
+                    notify.success(`Broadcast processed for ${res.sentCount} subscriber(s)!`);
+                    await loadOverview();
+                  } catch (err) {
+                    notify.error(err instanceof Error ? err.message : "Could not send broadcast.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <select
+                  value={bcTag}
+                  onChange={(e) => setBcTag(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                >
+                  <option value="ALL">All Active Subscribers ({subscribers.filter((s) => s.status === "ACTIVE").length})</option>
+                  {allTags.map((t) => (
+                    <option key={t} value={t}>Tag: #{t}</option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  required
+                  placeholder="Email subject"
+                  value={bcSubject}
+                  onChange={(e) => setBcSubject(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
+                <textarea
+                  rows={5}
+                  required
+                  placeholder="Write your announcement, restock alert, or coupon code..."
+                  value={bcMessage}
+                  onChange={(e) => setBcMessage(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || subscribers.length === 0}
+                  className="w-full py-2.5 rounded-xl bg-[#0d5c3a] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
+                >
+                  Send Broadcast Now →
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: ABANDONED RECOVERY */}
       {tab === "abandoned" && (
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Abandoned &amp; Unpaid Checkout Recovery</h3>
-            <p className="text-[11px] text-slate-500">
-              Follow up on unpaid or expired checkouts in 1 click on WhatsApp to recover lost sales.
-            </p>
-          </div>
+          <h3 className="text-sm font-bold text-slate-900">Abandoned &amp; Unpaid Checkout Recovery</h3>
           {abandonedOrders.length === 0 ? (
             <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
               No abandoned or unpaid orders right now.
@@ -859,18 +1611,38 @@ export function MarketingView({
         </div>
       )}
 
-      {/* TAB 5: CAMPAIGN UTM LINKS */}
+      {/* TAB 6: CAMPAIGN UTM LINKS */}
       {tab === "campaigns" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form
-            onSubmit={handleCreateCampaign}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!campName.trim()) return;
+              setBusy(true);
+              try {
+                await api.createMarketingCampaign({
+                  name: campName.trim(),
+                  utmSource: campSource,
+                  utmMedium: campMedium,
+                  utmCampaign: campSlug.trim() || campName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+                });
+                setCampName("");
+                setCampSlug("");
+                notify.success("Campaign link created!");
+                await loadOverview();
+              } catch (err) {
+                notify.error(err instanceof Error ? err.message : "Could not create campaign.");
+              } finally {
+                setBusy(false);
+              }
+            }}
             className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 space-y-3"
           >
             <h3 className="text-sm font-bold text-slate-900">Create Trackable UTM Link</h3>
             <input
               type="text"
               required
-              placeholder="Campaign Name (e.g. Instagram Bio Launch)"
+              placeholder="Campaign Name"
               value={campName}
               onChange={(e) => setCampName(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
@@ -883,14 +1655,13 @@ export function MarketingView({
               >
                 <option value="instagram">Instagram</option>
                 <option value="tiktok">TikTok</option>
-                <option value="whatsapp">WhatsApp Status</option>
+                <option value="whatsapp">WhatsApp</option>
                 <option value="facebook">Facebook</option>
                 <option value="influencer">Influencer</option>
-                <option value="email">Email</option>
               </select>
               <input
                 type="text"
-                placeholder="Medium (social)"
+                placeholder="Medium"
                 value={campMedium}
                 onChange={(e) => setCampMedium(e.target.value)}
                 className="px-3 py-2 text-xs rounded-xl border border-slate-200"
@@ -903,119 +1674,55 @@ export function MarketingView({
               onChange={(e) => setCampSlug(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
             />
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-[#0d5c3a] text-white text-xs font-bold cursor-pointer"
-            >
-              Generate Trackable Link →
+            <button type="submit" disabled={busy} className="w-full py-2.5 rounded-xl bg-[#0d5c3a] text-white text-xs font-bold cursor-pointer">
+              Generate Link →
             </button>
           </form>
 
           <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
             <h3 className="text-sm font-bold text-slate-900">Active Campaign Links ({campaigns.length})</h3>
-            {campaigns.length === 0 ? (
-              <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
-                Create UTM links for Instagram, TikTok, or influencers to measure clicks and leads per channel.
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {campaigns.map((c) => {
-                  const fullUrl = `${storefrontBaseUrl}?utm_source=${encodeURIComponent(c.utmSource)}&utm_medium=${encodeURIComponent(c.utmMedium)}&utm_campaign=${encodeURIComponent(c.utmCampaign)}`;
-                  return (
-                    <div key={c.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <div className="text-xs font-bold text-slate-900">{c.name}</div>
-                          <div className="text-[10px] text-slate-500">
-                            {c.utmSource} / {c.utmMedium} / {c.utmCampaign}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-3 text-xs font-bold">
-                          <span className="text-emerald-700">{c.clicks} clicks</span>
-                          <span className="text-indigo-700">{c.leads} leads</span>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await api.deleteMarketingCampaign(c.id);
-                              notify.success("Campaign removed.");
-                              await loadOverview();
-                            }}
-                            className="text-rose-600 text-[11px] hover:underline cursor-pointer"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <code className="flex-1 text-[10px] bg-slate-50 px-2 py-1 rounded truncate text-slate-600">
-                          {fullUrl}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() => copyText(fullUrl, "Campaign link")}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-[10px] font-bold cursor-pointer"
-                        >
-                          Copy
-                        </button>
-                      </div>
+            {campaigns.map((c) => {
+              const fullUrl = `${storefrontBaseUrl}?utm_source=${encodeURIComponent(c.utmSource)}&utm_medium=${encodeURIComponent(c.utmMedium)}&utm_campaign=${encodeURIComponent(c.utmCampaign)}`;
+              return (
+                <div key={c.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-slate-900">{c.name}</div>
+                    <div className="flex items-center gap-3 text-xs font-bold">
+                      <span className="text-emerald-700">{c.clicks} clicks</span>
+                      <span className="text-indigo-700">{c.leads} leads</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.deleteMarketingCampaign(c.id);
+                          await loadOverview();
+                        }}
+                        className="text-rose-600 text-[11px] cursor-pointer"
+                      >
+                        Delete
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 text-[10px] bg-slate-50 px-2 py-1 rounded truncate text-slate-600">{fullUrl}</code>
+                    <button type="button" onClick={() => copyText(fullUrl, "Campaign link")} className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-[10px] font-bold cursor-pointer">
+                      Copy
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* TAB 6: SMART CUSTOMER SEGMENTS */}
+      {/* TAB 7: SMART SEGMENTS */}
       {tab === "segments" && segments && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {[
-            {
-              title: "🔁 Repeat Buyers (2+ Paid Orders)",
-              items: segments.repeatBuyers,
-              desc: "Your most loyal returning shoppers.",
-              csv: () =>
-                exportCsv(
-                  `${vendor.slug}-repeat-buyers.csv`,
-                  ["Name", "Phone", "Orders", "Total Spent (NGN)"],
-                  segments.repeatBuyers.map((c) => [c.name, c.phone, String(c.orderCount), String(c.totalSpentNaira)])
-                ),
-            },
-            {
-              title: "💎 High Spenders (₦50,000+ Lifetime)",
-              items: segments.highSpenders,
-              desc: "VIP customers ideal for early access drops.",
-              csv: () =>
-                exportCsv(
-                  `${vendor.slug}-high-spenders.csv`,
-                  ["Name", "Phone", "Orders", "Total Spent (NGN)"],
-                  segments.highSpenders.map((c) => [c.name, c.phone, String(c.orderCount), String(c.totalSpentNaira)])
-                ),
-            },
-            {
-              title: "⏳ Inactive (30+ Days Since Last Order)",
-              items: segments.inactive30d,
-              desc: "Great targets for a win-back promo code.",
-              csv: () =>
-                exportCsv(
-                  `${vendor.slug}-inactive-30d.csv`,
-                  ["Name", "Phone", "Last Order"],
-                  segments.inactive30d.map((c) => [c.name, c.phone, c.lastOrderAt])
-                ),
-            },
-            {
-              title: "📬 Newsletter Only (No Purchase Yet)",
-              items: segments.newsletterOnly,
-              desc: "Warm leads subscribed but haven't ordered yet.",
-              csv: () =>
-                exportCsv(
-                  `${vendor.slug}-newsletter-only.csv`,
-                  ["Email", "Name", "Phone"],
-                  segments.newsletterOnly.map((s) => [s.email, s.name || "", s.phone || ""])
-                ),
-            },
+            { title: "🔁 Repeat Buyers (2+ Orders)", items: segments.repeatBuyers, desc: "Your most loyal returning shoppers." },
+            { title: "💎 High Spenders (₦50,000+)", items: segments.highSpenders, desc: "VIP customers ideal for early drops." },
+            { title: "⏳ Inactive (30+ Days)", items: segments.inactive30d, desc: "Targets for a win-back promo." },
+            { title: "📬 Newsletter Only", items: segments.newsletterOnly, desc: "Subscribed leads who haven't ordered yet." },
           ].map((seg) => (
             <div key={seg.title} className="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between gap-4">
               <div>
@@ -1023,14 +1730,6 @@ export function MarketingView({
                 <p className="text-[11px] text-slate-500 mt-0.5">{seg.desc}</p>
                 <div className="text-xl font-black text-[#0d5c3a] mt-2">{seg.items.length}</div>
               </div>
-              <button
-                type="button"
-                disabled={seg.items.length === 0}
-                onClick={seg.csv}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer shrink-0"
-              >
-                Export CSV
-              </button>
             </div>
           ))}
         </div>

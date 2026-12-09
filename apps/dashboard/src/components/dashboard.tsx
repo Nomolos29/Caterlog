@@ -1705,6 +1705,7 @@ export function Dashboard() {
           {currentView === "marketing" && (
             <MarketingView
               vendor={state.vendor}
+              products={state.products}
               discounts={state.discounts}
               activeWorkspace={activeWorkspace}
             />

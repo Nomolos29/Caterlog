@@ -537,19 +537,31 @@ export function StorefrontSocialNewsletterSection({
   const headingFont = resolveHeadingFontStyle(theme.fontPairing);
   const [contactInput, setContactInput] = useState("");
   const [subscribedMsg, setSubscribedMsg] = useState<string | null>(null);
+  const [subscribeError, setSubscribeError] = useState<string | null>(null);
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = contactInput.trim();
-    if (!val) return;
+    if (!val) {
+      setSubscribeError("Please enter your email address or WhatsApp number.");
+      return;
+    }
+    setSubscribeError(null);
     try {
       await onSubscribe?.(val);
       setSubscribedMsg(`✓ Subscribed to ${businessName} new arrivals & private offers!`);
       setContactInput("");
-    } catch {
-      setSubscribedMsg("Please enter a valid email address to subscribe.");
+    } catch (err) {
+      setSubscribeError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not subscribe right now. Please try again."
+      );
     }
-    setTimeout(() => setSubscribedMsg(null), 5000);
+    setTimeout(() => {
+      setSubscribedMsg(null);
+      setSubscribeError(null);
+    }, 6000);
   };
 
   if (variant === "dark-rounded-card") {
@@ -560,12 +572,12 @@ export function StorefrontSocialNewsletterSection({
             <h2 className="text-xl @sm:text-3xl @lg:text-4xl font-extrabold leading-tight break-words" style={headingFont}>
               {copy.newsletterHeadline || "Ready to Get Our New Stuff?"}
             </h2>
-            <form onSubmit={handleSubscribe} className="flex items-center max-w-sm bg-white rounded-full p-1.5">
+            <form onSubmit={handleSubscribe} noValidate className="flex items-center max-w-sm bg-white rounded-full p-1.5">
               <input
-                type="email"
+                type="text"
                 value={contactInput}
                 onChange={(e) => setContactInput(e.target.value)}
-                placeholder="Your Email Address..."
+                placeholder="Your Email or WhatsApp Number..."
                 className="flex-1 min-w-0 px-3.5 py-1.5 text-xs text-gray-900 bg-transparent focus:outline-none"
               />
               <button
@@ -575,6 +587,9 @@ export function StorefrontSocialNewsletterSection({
                 Subscribe
               </button>
             </form>
+            {subscribeError && (
+              <p className="text-xs font-semibold text-rose-400">{subscribeError}</p>
+            )}
             {subscribedMsg && (
               <p className="text-xs font-semibold text-emerald-400">{subscribedMsg}</p>
             )}
@@ -615,14 +630,15 @@ export function StorefrontSocialNewsletterSection({
           </p>
           <form
             onSubmit={handleSubscribe}
+            noValidate
             className="max-w-md mx-auto flex items-center border-b pb-2"
             style={{ borderColor: palette.textPrimary }}
           >
             <input
-              type="email"
+              type="text"
               value={contactInput}
               onChange={(e) => setContactInput(e.target.value)}
-              placeholder="Enter your email address..."
+              placeholder="Enter your email or WhatsApp number..."
               className="flex-1 text-xs bg-transparent focus:outline-none"
               style={{ color: palette.textPrimary }}
             />
@@ -634,6 +650,9 @@ export function StorefrontSocialNewsletterSection({
               Subscribe ›
             </button>
           </form>
+          {subscribeError && (
+            <p className="text-xs font-semibold text-rose-600 mt-2">{subscribeError}</p>
+          )}
           {subscribedMsg && (
             <p className="text-xs font-semibold text-emerald-600 mt-2">{subscribedMsg}</p>
           )}
@@ -708,14 +727,15 @@ export function StorefrontSocialNewsletterSection({
         </h3>
         <form
           onSubmit={handleSubscribe}
+          noValidate
           className="w-full max-w-md flex items-center border-b pb-1.5"
           style={{ borderColor: palette.textPrimary }}
         >
           <input
-            type="email"
+            type="text"
             value={contactInput}
             onChange={(e) => setContactInput(e.target.value)}
-            placeholder="TYPE YOUR EMAIL ADDRESS HERE"
+            placeholder="TYPE YOUR EMAIL OR WHATSAPP HERE"
             className="flex-1 min-w-0 text-xs tracking-wider bg-transparent focus:outline-none"
             style={{ color: palette.textPrimary }}
           />
@@ -727,6 +747,9 @@ export function StorefrontSocialNewsletterSection({
             →
           </button>
         </form>
+        {subscribeError && (
+          <span className="text-xs font-semibold text-rose-600">{subscribeError}</span>
+        )}
         {subscribedMsg && (
           <span className="text-xs font-semibold text-emerald-600">{subscribedMsg}</span>
         )}

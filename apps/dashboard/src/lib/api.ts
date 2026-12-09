@@ -1746,8 +1746,10 @@ export const api = {
         fields: Array<{
           key: string;
           label: string;
-          type: "text" | "email" | "phone" | "number" | "textarea";
+          type: "text" | "email" | "phone" | "number" | "textarea" | "select" | "checkbox";
           required: boolean;
+          placeholder?: string;
+          options?: string[];
         }>;
         autoReplyMessage: string;
         active: boolean;
@@ -1777,10 +1779,43 @@ export const api = {
         enabled: boolean;
         headline: string;
         subtitle: string;
+        badgeText?: string;
+        ctaLabel?: string;
+        buttonColor?: string;
+        imageUrl?: string;
+        layout?: "IMAGE_TOP" | "IMAGE_LEFT" | "TEXT_ONLY";
         discountCode?: string;
         delaySeconds: number;
         collectWhatsApp: boolean;
       };
+      upsells?: Array<{
+        id: string;
+        title: string;
+        badgeText?: string;
+        triggerProductSkus: string[];
+        upsellProductSku: string;
+        offerDiscountPercent: number;
+        active: boolean;
+        createdAt: string;
+      }>;
+      combos?: Array<{
+        id: string;
+        title: string;
+        description?: string;
+        productSkus: string[];
+        discountPercent: number;
+        active: boolean;
+        createdAt: string;
+      }>;
+      quantityDiscounts?: Array<{
+        id: string;
+        name: string;
+        minQuantity: number;
+        discountPercent: number;
+        category?: string;
+        active: boolean;
+        createdAt: string;
+      }>;
       campaigns: Array<{
         id: string;
         name: string;
@@ -1893,8 +1928,10 @@ export const api = {
     fields?: Array<{
       key: string;
       label: string;
-      type: "text" | "email" | "phone" | "number" | "textarea";
+      type: "text" | "email" | "phone" | "number" | "textarea" | "select" | "checkbox";
       required: boolean;
+      placeholder?: string;
+      options?: string[];
     }>;
   }) {
     return request("/api/v1/vendor/marketing/forms", {
@@ -1946,6 +1983,68 @@ export const api = {
     return request(`/api/v1/vendor/marketing/campaigns/${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
+  },
+
+  saveMarketingUpsell(input: {
+    id?: string;
+    title: string;
+    badgeText?: string;
+    triggerProductSkus?: string[];
+    upsellProductSku: string;
+    offerDiscountPercent?: number;
+    active?: boolean;
+  }) {
+    return request("/api/v1/vendor/marketing/upsells", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteMarketingUpsell(id: string) {
+    return request(`/api/v1/vendor/marketing/upsells/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  saveMarketingCombo(input: {
+    id?: string;
+    title: string;
+    description?: string;
+    productSkus: string[];
+    discountPercent: number;
+    active?: boolean;
+  }) {
+    return request("/api/v1/vendor/marketing/combos", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteMarketingCombo(id: string) {
+    return request(`/api/v1/vendor/marketing/combos/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  saveMarketingQuantityDiscount(input: {
+    id?: string;
+    name: string;
+    minQuantity: number;
+    discountPercent: number;
+    category?: string;
+    active?: boolean;
+  }) {
+    return request("/api/v1/vendor/marketing/quantity-discounts", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteMarketingQuantityDiscount(id: string) {
+    return request(
+      `/api/v1/vendor/marketing/quantity-discounts/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
   },
 };
 

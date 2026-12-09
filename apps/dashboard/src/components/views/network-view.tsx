@@ -2272,13 +2272,36 @@ export function NetworkView({
                         Quantity to Book *
                       </label>
                       <input
-                        type="number"
-                        min={Math.max(1, bookingTarget.product.moq || bookingTarget.supplier.wholesaleTerms.moqWholesale || 1)}
+                        type="text"
+                        inputMode="numeric"
                         required
-                        value={bookingQty}
-                        onChange={(e) => setBookingQty(Math.max(1, Number(e.target.value) || 1))}
+                        value={bookingQty === 0 ? "" : String(bookingQty)}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/\D/g, "");
+                          setBookingQty(raw === "" ? 0 : Number(raw));
+                        }}
+                        placeholder={`Min ${Math.max(1, bookingTarget.product.moq || bookingTarget.supplier.wholesaleTerms.moqWholesale || 1)}`}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-bold text-gray-900"
                       />
+                      {bookingQty > 0 &&
+                        bookingQty <
+                          Math.max(
+                            1,
+                            bookingTarget.product.moq ||
+                              bookingTarget.supplier.wholesaleTerms.moqWholesale ||
+                              1
+                          ) && (
+                          <p className="text-[10px] font-bold text-rose-600 mt-1">
+                            Minimum order quantity is{" "}
+                            {Math.max(
+                              1,
+                              bookingTarget.product.moq ||
+                                bookingTarget.supplier.wholesaleTerms.moqWholesale ||
+                                1
+                            )}{" "}
+                            units.
+                          </p>
+                        )}
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-gray-700 mb-1">

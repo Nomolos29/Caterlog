@@ -7,6 +7,7 @@ import {
   parseVendorWhatsAppCommand,
 } from "@caterlog/commerce-core";
 import { isTerritoryDeliverable } from "@caterlog/shared";
+import { prisma } from "@caterlog/database";
 import { CaterlogStage1Engine } from "./runtime-engine.ts";
 import { captureServerError, logAuditEvent } from "./telemetry.ts";
 import {
@@ -80,6 +81,12 @@ import {
   createCampaignLink,
   deleteCampaignLink,
   recordPublicCampaignHit,
+  saveUpsellOffer,
+  deleteUpsellOffer,
+  saveProductCombo,
+  deleteProductCombo,
+  saveAutoQuantityDiscount,
+  deleteAutoQuantityDiscount,
   type LeadPipelineStatus,
 } from "./marketing-crm.ts";
 import {
@@ -2516,10 +2523,8 @@ export function createCaterlogApiServer(
 
       // 7. Dashboard REST API: Full Vendor State (`GET /api/v1/vendor/state`)
       if (req.method === "GET" && path === "/api/v1/vendor/state") {
-        if (
-          url.searchParams.get("refresh") === "true" ||
-          url.searchParams.get("sync") === "true"
-        ) {
+        // Always sync fresh PostgreSQL state (catches Super Admin price/stock edits & storefront orders live)
+        if (isDatabaseMode) {
           await engine.syncFromDatabase();
         }
         return sendJson(res, 200, engine.serializeState());
@@ -3712,6 +3717,19 @@ export function createCaterlogApiServer(
         const shortCode = decodeURIComponent(
           path.replace("/api/v1/vendor/orders/", "").replace("/dispatch", ""),
         );
+        const existingOrd = engine.orders.find(
+          (o) => o.shortCode.toUpperCase() === shortCode.toUpperCase(),
+        );
+        if (
+          engine.vendor.role === "reseller" ||
+          (existingOrd?.isDropship &&
+            !existingOrd.shortCode.toUpperCase().startsWith("DS-"))
+        ) {
+          throw new HttpError(
+            403,
+            "Resellers do not trigger shipping for mirrored products. The supplier receives the wholesale cost + shipping fee and manages dispatch directly.",
+          );
+        }
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           riderPhone?: string;
         };
@@ -4239,6 +4257,9 @@ export function createCaterlogApiServer(
               announcementBar?: unknown;
               welcomePopup?: unknown;
               activeForms?: Array<{ slug: string; title: string; description: string }>;
+              upsells?: unknown[];
+              combos?: unknown[];
+              quantityDiscounts?: unknown[];
             }
           | undefined;
         if (isDatabaseMode) {
@@ -4256,6 +4277,9 @@ export function createCaterlogApiServer(
                   title: f.title,
                   description: f.description,
                 })),
+              upsells: mState.upsells.filter((u) => u.active),
+              combos: mState.combos.filter((c) => c.active),
+              quantityDiscounts: mState.quantityDiscounts.filter((q) => q.active),
             };
           }
         }
@@ -4495,8 +4519,10 @@ export function createCaterlogApiServer(
           fields?: Array<{
             key: string;
             label: string;
-            type: "text" | "email" | "phone" | "number" | "textarea";
+            type: "text" | "email" | "phone" | "number" | "textarea" | "select" | "checkbox";
             required: boolean;
+            placeholder?: string;
+            options?: string[];
           }>;
           autoReplyMessage?: string;
           active?: boolean;
@@ -4586,6 +4612,97 @@ export function createCaterlogApiServer(
           path.slice("/api/v1/vendor/marketing/campaigns/".length),
         );
         const state = await deleteCampaignLink(engine.vendor.id, campId);
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt15. CartFlows-Style Upsell Offers (`POST /api/v1/vendor/marketing/upsells` & `DELETE /:id`)
+      if (req.method === "POST" && path === "/api/v1/vendor/marketing/upsells") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          id?: string;
+          title?: string;
+          badgeText?: string;
+          triggerProductSkus?: string[];
+          upsellProductSku?: string;
+          offerDiscountPercent?: number;
+          active?: boolean;
+        };
+        const result = await saveUpsellOffer(engine.vendor.id, {
+          id: body.id,
+          title: body.title || "",
+          badgeText: body.badgeText,
+          triggerProductSkus: body.triggerProductSkus,
+          upsellProductSku: body.upsellProductSku || "",
+          offerDiscountPercent: body.offerDiscountPercent,
+          active: body.active,
+        });
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+      if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/marketing/upsells/")) {
+        const id = decodeURIComponent(path.slice("/api/v1/vendor/marketing/upsells/".length));
+        const state = await deleteUpsellOffer(engine.vendor.id, id);
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt16. CartFlows-Style Product Combos / Bundles (`POST /api/v1/vendor/marketing/combos` & `DELETE /:id`)
+      if (req.method === "POST" && path === "/api/v1/vendor/marketing/combos") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          id?: string;
+          title?: string;
+          description?: string;
+          productSkus?: string[];
+          discountPercent?: number;
+          active?: boolean;
+        };
+        const result = await saveProductCombo(engine.vendor.id, {
+          id: body.id,
+          title: body.title || "",
+          description: body.description,
+          productSkus: body.productSkus || [],
+          discountPercent: body.discountPercent ?? 10,
+          active: body.active,
+        });
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+      if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/marketing/combos/")) {
+        const id = decodeURIComponent(path.slice("/api/v1/vendor/marketing/combos/".length));
+        const state = await deleteProductCombo(engine.vendor.id, id);
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt17. Automatic Quantity / Volume Discounts (`POST /api/v1/vendor/marketing/quantity-discounts` & `DELETE /:id`)
+      if (req.method === "POST" && path === "/api/v1/vendor/marketing/quantity-discounts") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          id?: string;
+          name?: string;
+          minQuantity?: number;
+          discountPercent?: number;
+          category?: string;
+          active?: boolean;
+        };
+        const result = await saveAutoQuantityDiscount(engine.vendor.id, {
+          id: body.id,
+          name: body.name || "",
+          minQuantity: body.minQuantity ?? 3,
+          discountPercent: body.discountPercent ?? 10,
+          category: body.category,
+          active: body.active,
+        });
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/marketing/quantity-discounts/")
+      ) {
+        const id = decodeURIComponent(
+          path.slice("/api/v1/vendor/marketing/quantity-discounts/".length),
+        );
+        const state = await deleteAutoQuantityDiscount(engine.vendor.id, id);
+        tenantPool.invalidateSlug(engine.vendor.slug);
         return sendJson(res, 200, { ok: true, state });
       }
 
@@ -5007,8 +5124,10 @@ export function createCaterlogApiServer(
           productSku: targetProduct.skuCode,
           quantity: requestedQty,
           targetDeliveryDate: deliveryDate,
-          notes: body.notes?.trim() || "Submitted via Storefront",
+          notes: body.notes?.trim() || "Submitted via Storefront (Awaiting Deposit Payment)",
         });
+        // Payment validates booking: keep booking in DEPOSIT_PENDING until upfront deposit is settled
+        created.status = "DEPOSIT_PENDING";
         await storefrontEngine.flushPersistence();
         const totalAmountNaira =
           Math.round(Number(targetProduct.basePriceKobo) / 100) * requestedQty;
@@ -5016,11 +5135,77 @@ export function createCaterlogApiServer(
           (totalAmountNaira * depositPercent) / 100,
         );
         return sendJson(res, 201, {
-          status: "created",
+          status: "awaiting_payment",
           booking: created,
           depositPercent,
           depositAmountNaira,
           totalAmountNaira,
+          paymentRequired: true,
+        });
+      }
+
+      // 15g-sf2c. Public Storefront Booking Deposit Payment Confirmation (`POST /api/v1/public/storefront/:slug/bookings/:bookingCode/pay`)
+      if (
+        req.method === "POST" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.includes("/bookings/") &&
+        path.endsWith("/pay")
+      ) {
+        const rest = path.slice("/api/v1/public/storefront/".length);
+        const parts = rest.split("/");
+        const slugParam = decodeURIComponent(parts[0] || "").trim();
+        const bookingCode = decodeURIComponent(parts[2] || "").trim();
+        const loaded = isDatabaseMode
+          ? await tenantPool.getOrLoadBySlug(slugParam, true)
+          : engine;
+        if (!loaded) {
+          throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          paymentMethod?: "CARD" | "BANK_TRANSFER";
+          paymentReference?: string;
+          depositAmountNaira?: number;
+        };
+        const targetBooking = loaded.getWholesaleBookings().find(
+          (b) =>
+            b.reference.toUpperCase() === bookingCode.toUpperCase() ||
+            b.id === bookingCode,
+        );
+        if (!targetBooking) {
+          throw new HttpError(404, `Booking "${bookingCode}" was not found.`);
+        }
+        const paidNaira =
+          body.depositAmountNaira && body.depositAmountNaira > 0
+            ? Math.round(body.depositAmountNaira)
+            : targetBooking.depositRequiredNaira;
+        targetBooking.depositPaidNaira = paidNaira;
+        targetBooking.depositStatus =
+          paidNaira >= targetBooking.depositRequiredNaira ? "PAID" : "PARTIAL";
+        targetBooking.status = "DEPOSIT_PAID";
+        targetBooking.notes = `${targetBooking.notes ? `${targetBooking.notes} · ` : ""}Validated via ${body.paymentMethod || "CARD"} (${body.paymentReference || `BKPAY-${Date.now().toString(36).toUpperCase()}`})`;
+        await loaded.flushPersistence();
+
+        if (isDatabaseMode) {
+          await prisma.vendorNotification
+            .create({
+              data: {
+                vendorId: loaded.vendor.id,
+                notificationKey: `booking-paid-${targetBooking.reference}`,
+                title: `Booking Validated & Paid (${targetBooking.reference})`,
+                message: `${targetBooking.clientName} paid ₦${paidNaira.toLocaleString()} deposit for ${targetBooking.quantity}× ${targetBooking.productName} (Target: ${targetBooking.targetDeliveryDate}).`,
+                category: "ORDERS",
+                targetView: "bookings",
+                targetRef: targetBooking.reference,
+                linkText: "Open Bookings",
+                isRead: false,
+                isDismissed: false,
+              },
+            })
+            .catch(() => {});
+        }
+        return sendJson(res, 200, {
+          status: "validated",
+          booking: targetBooking,
         });
       }
 

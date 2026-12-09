@@ -61,7 +61,7 @@ export function SocialFlyerQrModal({
   const fullStoreUrl = buildStorefrontUrl(vendor.slug);
   const qrTargetUrl =
     format !== "QR_TABLE_TENT" && format !== "STORE_LINK_CARD" && activeProduct
-      ? buildStorefrontUrl(vendor.slug, `sku=${encodeURIComponent(activeProduct.skuCode)}`)
+      ? `${fullStoreUrl.replace(/\/+$/, "")}/product/${encodeURIComponent(activeProduct.skuCode)}`
       : fullStoreUrl;
   const realQrSrc = buildRealQrImageUrl(qrTargetUrl, 320);
 

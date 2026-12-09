@@ -15,8 +15,10 @@ export interface MarketingSubscriber {
 export interface LeadFormField {
   key: string;
   label: string;
-  type: "text" | "email" | "phone" | "number" | "textarea";
+  type: "text" | "email" | "phone" | "number" | "textarea" | "select" | "checkbox";
   required: boolean;
+  placeholder?: string;
+  options?: string[];
 }
 
 export interface LeadCaptureForm {
@@ -63,9 +65,45 @@ export interface WelcomePopupConfig {
   enabled: boolean;
   headline: string;
   subtitle: string;
+  badgeText?: string;
+  ctaLabel?: string;
+  buttonColor?: string;
+  imageUrl?: string;
+  layout?: "IMAGE_TOP" | "IMAGE_LEFT" | "TEXT_ONLY";
   discountCode?: string;
   delaySeconds: number;
   collectWhatsApp: boolean;
+}
+
+export interface UpsellOfferItem {
+  id: string;
+  title: string;
+  badgeText?: string;
+  triggerProductSkus: string[]; // empty = applies to all products
+  upsellProductSku: string;
+  offerDiscountPercent: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface ProductComboItem {
+  id: string;
+  title: string;
+  description?: string;
+  productSkus: string[];
+  discountPercent: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface AutoQuantityDiscountItem {
+  id: string;
+  name: string;
+  minQuantity: number;
+  discountPercent: number;
+  category?: string; // empty = all categories
+  active: boolean;
+  createdAt: string;
 }
 
 export interface CampaignLinkItem {
@@ -100,6 +138,9 @@ export interface VendorMarketingState {
   welcomePopup: WelcomePopupConfig;
   campaigns: CampaignLinkItem[];
   broadcasts: MarketingBroadcastLog[];
+  upsells: UpsellOfferItem[];
+  combos: ProductComboItem[];
+  quantityDiscounts: AutoQuantityDiscountItem[];
 }
 
 export function createDefaultMarketingState(): VendorMarketingState {
@@ -119,12 +160,20 @@ export function createDefaultMarketingState(): VendorMarketingState {
       enabled: false,
       headline: "Unlock 10% Off Your First Order",
       subtitle: "Join our VIP list for restock drops and exclusive store offers.",
+      badgeText: "Exclusive Store Offer",
+      ctaLabel: "Unlock Offer →",
+      buttonColor: "#0d5c3a",
+      imageUrl: "",
+      layout: "IMAGE_TOP",
       discountCode: "",
       delaySeconds: 4,
       collectWhatsApp: true,
     },
     campaigns: [],
     broadcasts: [],
+    upsells: [],
+    combos: [],
+    quantityDiscounts: [],
   };
 }
 
@@ -154,6 +203,9 @@ export function extractMarketingStateFromConfig(
     },
     campaigns: Array.isArray(m.campaigns) ? m.campaigns : [],
     broadcasts: Array.isArray(m.broadcasts) ? m.broadcasts : [],
+    upsells: Array.isArray(m.upsells) ? m.upsells : [],
+    combos: Array.isArray(m.combos) ? m.combos : [],
+    quantityDiscounts: Array.isArray(m.quantityDiscounts) ? m.quantityDiscounts : [],
   };
 }
 
@@ -208,32 +260,46 @@ export async function getVendorMarketingState(
 export async function addMarketingSubscriber(
   vendorId: string,
   input: {
-    email: string;
+    email?: string;
     phone?: string;
     name?: string;
     source?: MarketingSubscriber["source"];
     tags?: string[];
   }
 ): Promise<{ subscriber: MarketingSubscriber; state: VendorMarketingState }> {
-  const email = (input.email || "").trim().toLowerCase();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  const rawContact = (input.email || input.phone || "").trim();
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawContact);
+  const digitsOnly = rawContact.replace(/\D/g, "");
+  const isPhone = !isEmail && digitsOnly.length >= 7 && digitsOnly.length <= 15;
+
+  if (!isEmail && !isPhone) {
+    throw Object.assign(
+      new Error("Please enter a valid email address or WhatsApp phone number."),
+      { status: 400 }
+    );
   }
+  const email = isEmail ? rawContact.toLowerCase() : "";
+  const phone = isPhone ? rawContact : input.phone?.trim() || undefined;
   let saved!: MarketingSubscriber;
   const state = await mutateVendorMarketingState(vendorId, (m) => {
-    const existing = m.subscribers.find((s) => s.email.toLowerCase() === email);
+    const existing = m.subscribers.find(
+      (s) =>
+        (email && s.email && s.email.toLowerCase() === email) ||
+        (phone && s.phone && s.phone.replace(/\D/g, "") === phone.replace(/\D/g, ""))
+    );
     const incomingTags = (input.tags || []).map((t) => t.trim()).filter(Boolean);
     if (existing) {
       existing.status = "ACTIVE";
-      if (input.phone?.trim()) existing.phone = input.phone.trim();
+      if (email) existing.email = email;
+      if (phone) existing.phone = phone;
       if (input.name?.trim()) existing.name = input.name.trim();
       existing.tags = Array.from(new Set([...existing.tags, ...incomingTags]));
       saved = existing;
     } else {
       saved = {
         id: `sub_${crypto.randomBytes(6).toString("hex")}`,
-        email,
-        phone: input.phone?.trim() || undefined,
+        email: email || `${digitsOnly}@whatsapp.lead`,
+        phone,
         name: input.name?.trim() || undefined,
         source: input.source || "STOREFRONT",
         tags: incomingTags.length > 0 ? incomingTags : ["Newsletter"],
@@ -639,4 +705,163 @@ export async function recordPublicCampaignHit(
     );
     if (camp) camp.clicks += 1;
   }).catch(() => {});
+}
+
+export async function saveUpsellOffer(
+  vendorId: string,
+  input: {
+    id?: string;
+    title: string;
+    badgeText?: string;
+    triggerProductSkus?: string[];
+    upsellProductSku: string;
+    offerDiscountPercent?: number;
+    active?: boolean;
+  }
+): Promise<{ upsell: UpsellOfferItem; state: VendorMarketingState }> {
+  const title = input.title?.trim();
+  const upsellProductSku = input.upsellProductSku?.trim();
+  if (!title || !upsellProductSku) {
+    throw Object.assign(new Error("Upsell title and upsell product are required."), { status: 400 });
+  }
+  const offerDiscountPercent = Math.min(80, Math.max(0, Number(input.offerDiscountPercent) || 0));
+  let saved!: UpsellOfferItem;
+  const state = await mutateVendorMarketingState(vendorId, (m) => {
+    const existing = input.id ? m.upsells.find((u) => u.id === input.id) : undefined;
+    if (existing) {
+      existing.title = title;
+      existing.badgeText = input.badgeText?.trim() || "Special Add-On";
+      existing.triggerProductSkus = (input.triggerProductSkus || []).filter(Boolean);
+      existing.upsellProductSku = upsellProductSku;
+      existing.offerDiscountPercent = offerDiscountPercent;
+      if (typeof input.active === "boolean") existing.active = input.active;
+      saved = existing;
+    } else {
+      saved = {
+        id: `ups_${crypto.randomBytes(6).toString("hex")}`,
+        title,
+        badgeText: input.badgeText?.trim() || "One-Time Add-On",
+        triggerProductSkus: (input.triggerProductSkus || []).filter(Boolean),
+        upsellProductSku,
+        offerDiscountPercent,
+        active: input.active ?? true,
+        createdAt: new Date().toISOString(),
+      };
+      m.upsells.unshift(saved);
+    }
+  });
+  return { upsell: saved, state };
+}
+
+export async function deleteUpsellOffer(
+  vendorId: string,
+  id: string
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    m.upsells = m.upsells.filter((u) => u.id !== id);
+  });
+}
+
+export async function saveProductCombo(
+  vendorId: string,
+  input: {
+    id?: string;
+    title: string;
+    description?: string;
+    productSkus: string[];
+    discountPercent: number;
+    active?: boolean;
+  }
+): Promise<{ combo: ProductComboItem; state: VendorMarketingState }> {
+  const title = input.title?.trim();
+  const productSkus = Array.from(new Set((input.productSkus || []).map((s) => s.trim()).filter(Boolean)));
+  if (!title || productSkus.length < 2) {
+    throw Object.assign(new Error("Combo title and at least 2 products are required."), { status: 400 });
+  }
+  const discountPercent = Math.min(70, Math.max(1, Number(input.discountPercent) || 10));
+  let saved!: ProductComboItem;
+  const state = await mutateVendorMarketingState(vendorId, (m) => {
+    const existing = input.id ? m.combos.find((c) => c.id === input.id) : undefined;
+    if (existing) {
+      existing.title = title;
+      existing.description = input.description?.trim() || "";
+      existing.productSkus = productSkus;
+      existing.discountPercent = discountPercent;
+      if (typeof input.active === "boolean") existing.active = input.active;
+      saved = existing;
+    } else {
+      saved = {
+        id: `cmb_${crypto.randomBytes(6).toString("hex")}`,
+        title,
+        description: input.description?.trim() || `Bundle & save ${discountPercent}%`,
+        productSkus,
+        discountPercent,
+        active: input.active ?? true,
+        createdAt: new Date().toISOString(),
+      };
+      m.combos.unshift(saved);
+    }
+  });
+  return { combo: saved, state };
+}
+
+export async function deleteProductCombo(
+  vendorId: string,
+  id: string
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    m.combos = m.combos.filter((c) => c.id !== id);
+  });
+}
+
+export async function saveAutoQuantityDiscount(
+  vendorId: string,
+  input: {
+    id?: string;
+    name: string;
+    minQuantity: number;
+    discountPercent: number;
+    category?: string;
+    active?: boolean;
+  }
+): Promise<{ rule: AutoQuantityDiscountItem; state: VendorMarketingState }> {
+  const name = input.name?.trim();
+  const minQuantity = Math.max(2, Number(input.minQuantity) || 2);
+  const discountPercent = Math.min(70, Math.max(1, Number(input.discountPercent) || 5));
+  if (!name) {
+    throw Object.assign(new Error("Discount rule name is required."), { status: 400 });
+  }
+  let saved!: AutoQuantityDiscountItem;
+  const state = await mutateVendorMarketingState(vendorId, (m) => {
+    const existing = input.id ? m.quantityDiscounts.find((q) => q.id === input.id) : undefined;
+    if (existing) {
+      existing.name = name;
+      existing.minQuantity = minQuantity;
+      existing.discountPercent = discountPercent;
+      existing.category = input.category?.trim() || undefined;
+      if (typeof input.active === "boolean") existing.active = input.active;
+      saved = existing;
+    } else {
+      saved = {
+        id: `qty_${crypto.randomBytes(6).toString("hex")}`,
+        name,
+        minQuantity,
+        discountPercent,
+        category: input.category?.trim() || undefined,
+        active: input.active ?? true,
+        createdAt: new Date().toISOString(),
+      };
+      m.quantityDiscounts.unshift(saved);
+    }
+  });
+  return { rule: saved, state };
+}
+
+export async function deleteAutoQuantityDiscount(
+  vendorId: string,
+  id: string
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    m.quantityDiscounts = m.quantityDiscounts.filter((q) => q.id !== id);
+  });
 }

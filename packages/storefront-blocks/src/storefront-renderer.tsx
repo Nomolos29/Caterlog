@@ -1143,7 +1143,7 @@ export function StorefrontRenderer({
         businessName={vendor.businessName}
       />
 
-      {/* 6. MARKETING WELCOME DISCOUNT POPUP */}
+      {/* 6. FLEXIBLE MARKETING IMAGE + TEXT WELCOME POPUP */}
       {showWelcomePopup && marketing?.welcomePopup?.enabled && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
@@ -1151,7 +1151,11 @@ export function StorefrontRenderer({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`relative w-full max-w-md ${cardRadius} p-6 sm:p-7 shadow-2xl border space-y-4`}
+            className={`relative w-full ${
+              marketing.welcomePopup.layout === "IMAGE_LEFT" && marketing.welcomePopup.imageUrl
+                ? "max-w-2xl grid grid-cols-1 sm:grid-cols-12"
+                : "max-w-md"
+            } ${cardRadius} overflow-hidden shadow-2xl border`}
             style={{
               backgroundColor: palette.cardSurfaceBg,
               borderColor: palette.borderSubtle,
@@ -1161,87 +1165,118 @@ export function StorefrontRenderer({
             <button
               type="button"
               onClick={() => setShowWelcomePopup(false)}
-              className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/10 hover:bg-black/20 flex items-center justify-center text-xs font-bold cursor-pointer"
+              className="absolute top-3.5 right-3.5 z-10 w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 text-white flex items-center justify-center text-xs font-bold cursor-pointer"
             >
               ✕
             </button>
-            {popupSubmitted ? (
-              <div className="text-center space-y-3 py-3">
-                <div className="text-3xl">🎉</div>
-                <h3 className="text-lg font-black">Welcome to {vendor.businessName}!</h3>
-                {marketing.welcomePopup.discountCode ? (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
-                    <div className="text-[10px] font-bold uppercase">Use this code at checkout</div>
-                    <div className="text-xl font-mono font-black tracking-widest mt-0.5">
-                      {marketing.welcomePopup.discountCode}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-xs opacity-75">You are now subscribed to our exclusive offers!</p>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowWelcomePopup(false)}
-                  className="w-full py-2.5 rounded-xl font-bold text-xs text-white cursor-pointer"
-                  style={{ backgroundColor: config.theme.accentColor }}
-                >
-                  Start Shopping →
-                </button>
-              </div>
-            ) : (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setPopupError("");
-                  try {
-                    await handleNewsletterSubscribe(popupEmail, "POPUP", popupPhone || undefined);
-                    setPopupSubmitted(true);
-                  } catch (err) {
-                    setPopupError(err instanceof Error ? err.message : "Enter a valid email address.");
+            {marketing.welcomePopup.layout !== "TEXT_ONLY" &&
+              marketing.welcomePopup.imageUrl && (
+                <div
+                  className={
+                    marketing.welcomePopup.layout === "IMAGE_LEFT"
+                      ? "sm:col-span-5 h-48 sm:h-auto"
+                      : "w-full h-48"
                   }
-                }}
-                className="space-y-3"
-              >
-                <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
-                  Exclusive Store Offer
+                >
+                  <img
+                    src={marketing.welcomePopup.imageUrl}
+                    alt={marketing.welcomePopup.headline || vendor.businessName}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
-                <h3 className="text-xl font-black leading-tight">
-                  {marketing.welcomePopup.headline || "Unlock Your Welcome Offer"}
-                </h3>
-                <p className="text-xs leading-relaxed opacity-75">
-                  {marketing.welcomePopup.subtitle}
-                </p>
-                {popupError && (
-                  <div className="text-xs font-bold text-rose-600">{popupError}</div>
-                )}
-                <input
-                  type="email"
-                  required
-                  placeholder="Your Email Address *"
-                  value={popupEmail}
-                  onChange={(e) => setPopupEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border bg-transparent"
-                  style={{ borderColor: palette.borderSubtle }}
-                />
-                {marketing.welcomePopup.collectWhatsApp && (
+              )}
+            <div
+              className={`p-6 sm:p-7 space-y-4 ${
+                marketing.welcomePopup.layout === "IMAGE_LEFT" && marketing.welcomePopup.imageUrl
+                  ? "sm:col-span-7"
+                  : ""
+              }`}
+            >
+              {popupSubmitted ? (
+                <div className="text-center space-y-3 py-3">
+                  <div className="text-3xl">🎉</div>
+                  <h3 className="text-lg font-black">Welcome to {vendor.businessName}!</h3>
+                  {marketing.welcomePopup.discountCode ? (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                      <div className="text-[10px] font-bold uppercase">Use this code at checkout</div>
+                      <div className="text-xl font-mono font-black tracking-widest mt-0.5">
+                        {marketing.welcomePopup.discountCode}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs opacity-75">You are now subscribed to our exclusive offers!</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowWelcomePopup(false)}
+                    className="w-full py-2.5 rounded-xl font-bold text-xs text-white cursor-pointer"
+                    style={{
+                      backgroundColor:
+                        marketing.welcomePopup.buttonColor || config.theme.accentColor,
+                    }}
+                  >
+                    Start Shopping →
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setPopupError("");
+                    try {
+                      await handleNewsletterSubscribe(popupEmail, "POPUP", popupPhone || undefined);
+                      setPopupSubmitted(true);
+                    } catch (err) {
+                      setPopupError(err instanceof Error ? err.message : "Enter a valid email or WhatsApp number.");
+                    }
+                  }}
+                  noValidate
+                  className="space-y-3"
+                >
+                  <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
+                    {marketing.welcomePopup.badgeText || "Exclusive Store Offer"}
+                  </div>
+                  <h3 className="text-xl font-black leading-tight">
+                    {marketing.welcomePopup.headline || "Unlock Your Welcome Offer"}
+                  </h3>
+                  <p className="text-xs leading-relaxed opacity-75">
+                    {marketing.welcomePopup.subtitle}
+                  </p>
+                  {popupError && (
+                    <div className="text-xs font-bold text-rose-600">{popupError}</div>
+                  )}
                   <input
-                    type="tel"
-                    placeholder="WhatsApp Number (Optional)"
-                    value={popupPhone}
-                    onChange={(e) => setPopupPhone(e.target.value)}
+                    type="text"
+                    required
+                    placeholder="Your Email or WhatsApp *"
+                    value={popupEmail}
+                    onChange={(e) => setPopupEmail(e.target.value)}
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border bg-transparent"
                     style={{ borderColor: palette.borderSubtle }}
                   />
-                )}
-                <button
-                  type="submit"
-                  className="w-full py-3 rounded-xl font-extrabold text-xs text-white cursor-pointer"
-                  style={{ backgroundColor: config.theme.accentColor }}
-                >
-                  Unlock Offer →
-                </button>
-              </form>
-            )}
+                  {marketing.welcomePopup.collectWhatsApp && (
+                    <input
+                      type="tel"
+                      placeholder="WhatsApp Number (Optional)"
+                      value={popupPhone}
+                      onChange={(e) => setPopupPhone(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border bg-transparent"
+                      style={{ borderColor: palette.borderSubtle }}
+                    />
+                  )}
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-xl font-extrabold text-xs text-white cursor-pointer"
+                    style={{
+                      backgroundColor:
+                        marketing.welcomePopup.buttonColor || config.theme.accentColor,
+                    }}
+                  >
+                    {marketing.welcomePopup.ctaLabel || "Unlock Offer →"}
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       )}
