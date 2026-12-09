@@ -57,7 +57,31 @@ import {
   syncShopperCartHoldsDb,
   TenantEnginePool,
   unlockStandbySession,
+  getSecurityPinStatus,
+  createSecurityPin,
+  deactivateSecurityPin,
+  activateSecurityPin,
+  changeSecurityPin,
+  requestSecurityPinResetOtp,
+  verifySecurityPinResetChannel,
+  confirmSecurityPinReset,
 } from "./auth/production-auth.ts";
+import {
+  getVendorMarketingState,
+  addMarketingSubscriber,
+  removeMarketingSubscriber,
+  sendMarketingBroadcast,
+  upsertLeadCaptureForm,
+  deleteLeadCaptureForm,
+  getPublicLeadCaptureForm,
+  submitPublicLeadCaptureForm,
+  updateLeadSubmissionStatus,
+  saveBarAndPopupConfig,
+  createCampaignLink,
+  deleteCampaignLink,
+  recordPublicCampaignHit,
+  type LeadPipelineStatus,
+} from "./marketing-crm.ts";
 import {
   checkNeonAuthStatus,
   checkNeonPostgresPool,
@@ -921,6 +945,195 @@ export function createCaterlogApiServer(
           throw new HttpError(400, "Please enter a valid 6-digit security passcode.");
         }
         return sendJson(res, 200, { unlocked: true });
+      }
+
+      // 1c-pin-status. 6-Digit Security PIN Status (`GET /api/v1/auth/pin/status`)
+      if (req.method === "GET" && path === "/api/v1/auth/pin/status") {
+        if (!authenticatedTenant) {
+          throw new HttpError(401, "Authentication required.");
+        }
+        const status = await getSecurityPinStatus(
+          authenticatedTenant.vendorId,
+          authenticatedTenant.email,
+        );
+        return sendJson(res, 200, status);
+      }
+
+      // 1c-pin-create. Create 6-Digit Security PIN (`POST /api/v1/auth/pin/create`)
+      if (req.method === "POST" && path === "/api/v1/auth/pin/create") {
+        if (!authenticatedTenant) {
+          throw new HttpError(401, "Authentication required.");
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          newPin?: string;
+          password?: string;
+          resetToken?: string;
+        };
+        try {
+          const result = await createSecurityPin({
+            vendorId: authenticatedTenant.vendorId,
+            userId: authenticatedTenant.userId,
+            newPin: body.newPin || "",
+            password: body.password,
+            resetToken: body.resetToken,
+          });
+          tenantPool.invalidateSlug(authenticatedTenant.vendorSlug);
+          return sendJson(res, 200, result);
+        } catch (err) {
+          throw new HttpError(
+            (err as { status?: number })?.status || 400,
+            err instanceof Error ? err.message : "Could not create Security PIN.",
+          );
+        }
+      }
+
+      // 1c-pin-deactivate. Deactivate 6-Digit Security PIN (`POST /api/v1/auth/pin/deactivate`)
+      if (req.method === "POST" && path === "/api/v1/auth/pin/deactivate") {
+        if (!authenticatedTenant) {
+          throw new HttpError(401, "Authentication required.");
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          currentPin?: string;
+        };
+        try {
+          const result = await deactivateSecurityPin({
+            vendorId: authenticatedTenant.vendorId,
+            currentPin: body.currentPin || "",
+          });
+          tenantPool.invalidateSlug(authenticatedTenant.vendorSlug);
+          return sendJson(res, 200, result);
+        } catch (err) {
+          throw new HttpError(
+            (err as { status?: number })?.status || 400,
+            err instanceof Error ? err.message : "Could not deactivate Security PIN.",
+          );
+        }
+      }
+
+      // 1c-pin-activate. Activate / Re-enable 6-Digit Security PIN (`POST /api/v1/auth/pin/activate`)
+      if (req.method === "POST" && path === "/api/v1/auth/pin/activate") {
+        if (!authenticatedTenant) {
+          throw new HttpError(401, "Authentication required.");
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          currentPin?: string;
+          resetToken?: string;
+          newPin?: string;
+        };
+        try {
+          const result = await activateSecurityPin({
+            vendorId: authenticatedTenant.vendorId,
+            currentPin: body.currentPin,
+            resetToken: body.resetToken,
+            newPin: body.newPin,
+          });
+          tenantPool.invalidateSlug(authenticatedTenant.vendorSlug);
+          return sendJson(res, 200, result);
+        } catch (err) {
+          throw new HttpError(
+            (err as { status?: number })?.status || 400,
+            err instanceof Error ? err.message : "Could not activate Security PIN.",
+          );
+        }
+      }
+
+      // 1c-pin-change. Change 6-Digit Security PIN (`POST /api/v1/auth/pin/change`)
+      if (req.method === "POST" && path === "/api/v1/auth/pin/change") {
+        if (!authenticatedTenant) {
+          throw new HttpError(401, "Authentication required.");
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          currentPin?: string;
+          newPin?: string;
+        };
+        try {
+          const result = await changeSecurityPin({
+            vendorId: authenticatedTenant.vendorId,
+            currentPin: body.currentPin || "",
+            newPin: body.newPin || "",
+          });
+          tenantPool.invalidateSlug(authenticatedTenant.vendorSlug);
+          return sendJson(res, 200, result);
+        } catch (err) {
+          throw new HttpError(
+            (err as { status?: number })?.status || 400,
+            err instanceof Error ? err.message : "Could not change Security PIN.",
+          );
+        }
+      }
+
+      // 1c-pin-reset-otp. Request Email OTP for Forgotten 6-Digit PIN (`POST /api/v1/auth/pin/reset/request-otp`)
+      if (req.method === "POST" && path === "/api/v1/auth/pin/reset/request-otp") {
+        if (!authenticatedTenant) {
+          throw new HttpError(401, "Authentication required.");
+        }
+        try {
+          const result = await requestSecurityPinResetOtp({
+            vendorId: authenticatedTenant.vendorId,
+            email: authenticatedTenant.email,
+            businessName: authenticatedTenant.businessName,
+          });
+          return sendJson(res, 200, result);
+        } catch (err) {
+          throw new HttpError(
+            (err as { status?: number })?.status || 400,
+            err instanceof Error ? err.message : "Could not send PIN reset OTP.",
+          );
+        }
+      }
+
+      // 1c-pin-reset-verify. Verify Email OTP or Google Authenticator Code (`POST /api/v1/auth/pin/reset/verify`)
+      if (req.method === "POST" && path === "/api/v1/auth/pin/reset/verify") {
+        if (!authenticatedTenant) {
+          throw new HttpError(401, "Authentication required.");
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          channel?: "EMAIL_OTP" | "GOOGLE_AUTH";
+          code?: string;
+        };
+        try {
+          const result = await verifySecurityPinResetChannel({
+            vendorId: authenticatedTenant.vendorId,
+            email: authenticatedTenant.email,
+            channel: body.channel === "GOOGLE_AUTH" ? "GOOGLE_AUTH" : "EMAIL_OTP",
+            code: body.code || "",
+            verifyTotp: (code) => engine.verifyGoogleAuthenticatorCode(code),
+          });
+          return sendJson(res, 200, result);
+        } catch (err) {
+          throw new HttpError(
+            (err as { status?: number })?.status || 403,
+            err instanceof Error ? err.message : "Verification failed.",
+          );
+        }
+      }
+
+      // 1c-pin-reset-confirm. Set New 6-Digit PIN After Secondary Channel Verification (`POST /api/v1/auth/pin/reset/confirm`)
+      if (req.method === "POST" && path === "/api/v1/auth/pin/reset/confirm") {
+        if (!authenticatedTenant) {
+          throw new HttpError(401, "Authentication required.");
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          resetToken?: string;
+          newPin?: string;
+          unlockStandby?: boolean;
+        };
+        try {
+          const result = await confirmSecurityPinReset({
+            vendorId: authenticatedTenant.vendorId,
+            rawSessionToken: requestToken || undefined,
+            resetToken: body.resetToken || "",
+            newPin: body.newPin || "",
+            unlockStandby: Boolean(body.unlockStandby),
+          });
+          tenantPool.invalidateSlug(authenticatedTenant.vendorSlug);
+          return sendJson(res, 200, result);
+        } catch (err) {
+          throw new HttpError(
+            (err as { status?: number })?.status || 400,
+            err instanceof Error ? err.message : "Could not reset Security PIN.",
+          );
+        }
       }
 
       // 1c-verify-email-req. Request 6-Digit Email Verification Code on Signup (`POST /api/v1/auth/verify-email/request`)
@@ -3953,7 +4166,10 @@ export function createCaterlogApiServer(
           (path.startsWith("/api/v1/public/storefront/") &&
             !path.endsWith("/checkout") &&
             !path.endsWith("/bookings") &&
-            !path.endsWith("/stock")))
+            !path.endsWith("/stock") &&
+            !path.endsWith("/newsletter") &&
+            !path.endsWith("/campaign-hit") &&
+            !path.includes("/forms/")))
       ) {
         let storefrontEngine = engine;
         if (isDatabaseMode) {
@@ -4018,7 +4234,359 @@ export function createCaterlogApiServer(
             };
           });
         }
-        return sendJson(res, 200, sfPayload);
+        let marketingPayload:
+          | {
+              announcementBar?: unknown;
+              welcomePopup?: unknown;
+              activeForms?: Array<{ slug: string; title: string; description: string }>;
+            }
+          | undefined;
+        if (isDatabaseMode) {
+          const mState = await getVendorMarketingState(storefrontEngine.vendor.id).catch(
+            () => null,
+          );
+          if (mState) {
+            marketingPayload = {
+              announcementBar: mState.announcementBar,
+              welcomePopup: mState.welcomePopup,
+              activeForms: mState.forms
+                .filter((f) => f.active)
+                .map((f) => ({
+                  slug: f.slug,
+                  title: f.title,
+                  description: f.description,
+                })),
+            };
+          }
+        }
+        return sendJson(res, 200, {
+          ...sfPayload,
+          ...(marketingPayload ? { marketing: marketingPayload } : {}),
+        });
+      }
+
+      // 15g-mkt1. Public Storefront Newsletter Subscribe (`POST /api/v1/public/storefront/:slug/newsletter`)
+      if (
+        req.method === "POST" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.endsWith("/newsletter")
+      ) {
+        const slugParam = decodeURIComponent(
+          path.slice("/api/v1/public/storefront/".length).split("/")[0] || "",
+        ).trim();
+        const loaded = isDatabaseMode
+          ? await tenantPool.getOrLoadBySlug(slugParam)
+          : engine;
+        if (!loaded) {
+          throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          email?: string;
+          phone?: string;
+          name?: string;
+          source?: "STOREFRONT" | "POPUP" | "FORM";
+          tags?: string[];
+        };
+        const result = await addMarketingSubscriber(loaded.vendor.id, {
+          email: body.email || "",
+          phone: body.phone,
+          name: body.name,
+          source: body.source || "STOREFRONT",
+          tags: body.tags,
+        });
+        return sendJson(res, 201, {
+          ok: true,
+          subscriber: result.subscriber,
+        });
+      }
+
+      // 15g-mkt2. Public Lead Capture Form Fetch (`GET /api/v1/public/storefront/:slug/forms/:formSlug`)
+      if (
+        req.method === "GET" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.includes("/forms/") &&
+        !path.endsWith("/submit")
+      ) {
+        const parts = path.slice("/api/v1/public/storefront/".length).split("/");
+        const slugParam = decodeURIComponent(parts[0] || "").trim();
+        const formSlug = decodeURIComponent(parts[2] || "").trim();
+        const found = await getPublicLeadCaptureForm(slugParam, formSlug);
+        if (!found) {
+          throw new HttpError(404, "Lead capture form not found.");
+        }
+        return sendJson(res, 200, found);
+      }
+
+      // 15g-mkt3. Public Lead Capture Form Submit (`POST /api/v1/public/storefront/:slug/forms/:formSlug/submit`)
+      if (
+        req.method === "POST" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.includes("/forms/") &&
+        path.endsWith("/submit")
+      ) {
+        const parts = path.slice("/api/v1/public/storefront/".length).split("/");
+        const slugParam = decodeURIComponent(parts[0] || "").trim();
+        const formSlug = decodeURIComponent(parts[2] || "").trim();
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          name?: string;
+          phone?: string;
+          email?: string;
+          answers?: Record<string, string>;
+          utmCampaign?: string;
+        };
+        const result = await submitPublicLeadCaptureForm(slugParam, formSlug, {
+          name: body.name || "",
+          phone: body.phone || "",
+          email: body.email,
+          answers: body.answers,
+          utmCampaign: body.utmCampaign,
+        });
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+
+      // 15g-mkt4. Public Campaign UTM Click Recorder (`POST /api/v1/public/storefront/:slug/campaign-hit`)
+      if (
+        req.method === "POST" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.endsWith("/campaign-hit")
+      ) {
+        const slugParam = decodeURIComponent(
+          path.slice("/api/v1/public/storefront/".length).split("/")[0] || "",
+        ).trim();
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          utmCampaign?: string;
+        };
+        if (slugParam && body.utmCampaign) {
+          await recordPublicCampaignHit(slugParam, body.utmCampaign);
+        }
+        return sendJson(res, 200, { ok: true });
+      }
+
+      // 15g-mkt5. Merchant Marketing & Funnels CRM Overview (`GET /api/v1/vendor/marketing/overview`)
+      if (req.method === "GET" && path === "/api/v1/vendor/marketing/overview") {
+        const marketing = await getVendorMarketingState(engine.vendor.id);
+        const stateSnap = engine.serializeState();
+        const paidOrders = stateSnap.orders.filter(
+          (o) =>
+            o.status === "PAID" ||
+            o.status === "PROCESSING" ||
+            o.status === "OUT_FOR_DELIVERY" ||
+            o.status === "FULFILLED",
+        );
+        const abandonedOrders = stateSnap.orders
+          .filter((o) => o.status === "PENDING_PAYMENT" || o.status === "EXPIRED")
+          .slice(0, 50)
+          .map((o) => ({
+            id: o.id,
+            shortCode: o.shortCode,
+            customerName: o.customerName,
+            customerPhone: o.customerPhone,
+            productName: o.productName,
+            quantity: o.quantity,
+            totalAmountNaira: o.totalAmountNaira,
+            totalAmountFormatted: o.totalAmountFormatted,
+            status: o.status,
+            createdAt: o.createdAt,
+          }));
+
+        // Smart Customer Segments from real order history
+        const byPhone = new Map<
+          string,
+          { name: string; phone: string; orderCount: number; totalSpentNaira: number; lastOrderAt: string }
+        >();
+        for (const o of paidOrders) {
+          const key = (o.customerPhone || o.customerName || "").trim();
+          if (!key) continue;
+          const createdIso =
+            o.createdAt instanceof Date
+              ? o.createdAt.toISOString()
+              : String(o.createdAt);
+          const prev = byPhone.get(key);
+          if (prev) {
+            prev.orderCount += 1;
+            prev.totalSpentNaira += o.totalAmountNaira || 0;
+            if (createdIso > prev.lastOrderAt) prev.lastOrderAt = createdIso;
+          } else {
+            byPhone.set(key, {
+              name: o.customerName || "Customer",
+              phone: o.customerPhone || "",
+              orderCount: 1,
+              totalSpentNaira: o.totalAmountNaira || 0,
+              lastOrderAt: createdIso,
+            });
+          }
+        }
+        const customersList = Array.from(byPhone.values());
+        const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+        const segments = {
+          repeatBuyers: customersList.filter((c) => c.orderCount >= 2),
+          highSpenders: customersList
+            .filter((c) => c.totalSpentNaira >= 50000)
+            .sort((a, b) => b.totalSpentNaira - a.totalSpentNaira),
+          inactive30d: customersList.filter((c) => c.lastOrderAt < thirtyDaysAgoIso),
+          newsletterOnly: marketing.subscribers.filter(
+            (s) => s.status === "ACTIVE" && (!s.phone || !byPhone.has(s.phone)),
+          ),
+        };
+
+        return sendJson(res, 200, {
+          marketing,
+          abandonedOrders,
+          segments,
+        });
+      }
+
+      // 15g-mkt6. Merchant Add Subscriber (`POST /api/v1/vendor/marketing/subscribers`)
+      if (req.method === "POST" && path === "/api/v1/vendor/marketing/subscribers") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          email?: string;
+          phone?: string;
+          name?: string;
+          tags?: string[];
+        };
+        const result = await addMarketingSubscriber(engine.vendor.id, {
+          email: body.email || "",
+          phone: body.phone,
+          name: body.name,
+          source: "MANUAL",
+          tags: body.tags,
+        });
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+
+      // 15g-mkt7. Merchant Remove Subscriber (`DELETE /api/v1/vendor/marketing/subscribers/:id`)
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/marketing/subscribers/")
+      ) {
+        const subId = decodeURIComponent(
+          path.slice("/api/v1/vendor/marketing/subscribers/".length),
+        );
+        const state = await removeMarketingSubscriber(engine.vendor.id, subId);
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt8. Merchant Send Email Broadcast (`POST /api/v1/vendor/marketing/broadcast`)
+      if (req.method === "POST" && path === "/api/v1/vendor/marketing/broadcast") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          subject?: string;
+          message?: string;
+          tagFilter?: string;
+        };
+        const result = await sendMarketingBroadcast(
+          engine.vendor.id,
+          engine.vendor.businessName,
+          {
+            subject: body.subject || "",
+            message: body.message || "",
+            tagFilter: body.tagFilter,
+          },
+        );
+        return sendJson(res, 200, { ok: true, ...result });
+      }
+
+      // 15g-mkt9. Merchant Upsert Lead Capture Form (`POST /api/v1/vendor/marketing/forms`)
+      if (req.method === "POST" && path === "/api/v1/vendor/marketing/forms") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          id?: string;
+          title?: string;
+          description?: string;
+          slug?: string;
+          fields?: Array<{
+            key: string;
+            label: string;
+            type: "text" | "email" | "phone" | "number" | "textarea";
+            required: boolean;
+          }>;
+          autoReplyMessage?: string;
+          active?: boolean;
+        };
+        const result = await upsertLeadCaptureForm(engine.vendor.id, {
+          id: body.id,
+          title: body.title || "",
+          description: body.description,
+          slug: body.slug,
+          fields: body.fields,
+          autoReplyMessage: body.autoReplyMessage,
+          active: body.active,
+        });
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+
+      // 15g-mkt10. Merchant Delete Lead Capture Form (`DELETE /api/v1/vendor/marketing/forms/:id`)
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/marketing/forms/")
+      ) {
+        const formId = decodeURIComponent(
+          path.slice("/api/v1/vendor/marketing/forms/".length),
+        );
+        const state = await deleteLeadCaptureForm(engine.vendor.id, formId);
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt11. Merchant Update Lead Submission Status (`PATCH /api/v1/vendor/marketing/submissions/:id`)
+      if (
+        req.method === "PATCH" &&
+        path.startsWith("/api/v1/vendor/marketing/submissions/")
+      ) {
+        const subId = decodeURIComponent(
+          path.slice("/api/v1/vendor/marketing/submissions/".length),
+        );
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          status?: LeadPipelineStatus;
+        };
+        const state = await updateLeadSubmissionStatus(
+          engine.vendor.id,
+          subId,
+          body.status || "CONTACTED",
+        );
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt12. Merchant Save Announcement Bar & Welcome Popup (`PUT /api/v1/vendor/marketing/bar-popup`)
+      if (req.method === "PUT" && path === "/api/v1/vendor/marketing/bar-popup") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          announcementBar?: Record<string, unknown>;
+          welcomePopup?: Record<string, unknown>;
+        };
+        const state = await saveBarAndPopupConfig(engine.vendor.id, {
+          announcementBar: body.announcementBar as any,
+          welcomePopup: body.welcomePopup as any,
+        });
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt13. Merchant Create Campaign Link (`POST /api/v1/vendor/marketing/campaigns`)
+      if (req.method === "POST" && path === "/api/v1/vendor/marketing/campaigns") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          name?: string;
+          utmSource?: string;
+          utmMedium?: string;
+          utmCampaign?: string;
+          destinationPath?: string;
+        };
+        const result = await createCampaignLink(engine.vendor.id, {
+          name: body.name || "",
+          utmSource: body.utmSource || "instagram",
+          utmMedium: body.utmMedium || "social",
+          utmCampaign: body.utmCampaign || "",
+          destinationPath: body.destinationPath,
+        });
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+
+      // 15g-mkt14. Merchant Delete Campaign Link (`DELETE /api/v1/vendor/marketing/campaigns/:id`)
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/marketing/campaigns/")
+      ) {
+        const campId = decodeURIComponent(
+          path.slice("/api/v1/vendor/marketing/campaigns/".length),
+        );
+        const state = await deleteCampaignLink(engine.vendor.id, campId);
+        return sendJson(res, 200, { ok: true, state });
       }
 
       // 15g-sf2. Public Storefront Instant Checkout (`POST /api/v1/public/storefront/checkout` & `POST /api/v1/public/storefront/:slug/checkout`)

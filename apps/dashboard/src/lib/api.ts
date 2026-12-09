@@ -1599,6 +1599,68 @@ export const api = {
     });
   },
 
+  async getSecurityPinStatus(): Promise<{
+    hasPin: boolean;
+    pinEnabled: boolean;
+    pinSetAt: string | null;
+    totpEnabled: boolean;
+    emailMasked: string;
+  }> {
+    return request("/api/v1/auth/pin/status", { method: "GET" });
+  },
+
+  async createSecurityPin(input: {
+    newPin: string;
+    password?: string;
+    resetToken?: string;
+  }): Promise<{ ok: true; hasPin: true; pinEnabled: true; pinSetAt: string }> {
+    return request("/api/v1/auth/pin/create", { method: "POST", ...jsonBody(input) });
+  },
+
+  async deactivateSecurityPin(input: {
+    currentPin: string;
+  }): Promise<{ ok: true; hasPin: true; pinEnabled: false }> {
+    return request("/api/v1/auth/pin/deactivate", { method: "POST", ...jsonBody(input) });
+  },
+
+  async activateSecurityPin(input: {
+    currentPin?: string;
+    resetToken?: string;
+    newPin?: string;
+  }): Promise<{ ok: true; hasPin: true; pinEnabled: true }> {
+    return request("/api/v1/auth/pin/activate", { method: "POST", ...jsonBody(input) });
+  },
+
+  async changeSecurityPin(input: {
+    currentPin: string;
+    newPin: string;
+  }): Promise<{ ok: true; hasPin: true; pinEnabled: true; pinSetAt: string }> {
+    return request("/api/v1/auth/pin/change", { method: "POST", ...jsonBody(input) });
+  },
+
+  async requestSecurityPinResetOtp(): Promise<{
+    ok: true;
+    emailMasked: string;
+    expiresInSeconds: number;
+  }> {
+    return request("/api/v1/auth/pin/reset/request-otp", { method: "POST" });
+  },
+
+  async verifySecurityPinResetChannel(input: {
+    channel: "EMAIL_OTP" | "GOOGLE_AUTH";
+    code: string;
+  }): Promise<{ verified: true; resetToken: string; expiresAt: string }> {
+    return request("/api/v1/auth/pin/reset/verify", { method: "POST", ...jsonBody(input) });
+  },
+
+  async confirmSecurityPinReset(input: {
+    resetToken: string;
+    newPin: string;
+    unlockStandby?: boolean;
+  }): Promise<{ ok: true; hasPin: true; pinEnabled: true; unlocked: boolean }> {
+    return request("/api/v1/auth/pin/reset/confirm", { method: "POST", ...jsonBody(input) });
+  },
+
   async logoutAccount(): Promise<void> {
     try {
       await request("/api/v1/auth/logout", { method: "POST" });
@@ -1661,6 +1723,228 @@ export const api = {
     return request("/api/v1/auth/reset-password", {
       method: "POST",
       ...jsonBody(input),
+    });
+  },
+
+  getMarketingOverview(): Promise<{
+    marketing: {
+      subscribers: Array<{
+        id: string;
+        email: string;
+        phone?: string;
+        name?: string;
+        source: "STOREFRONT" | "POPUP" | "FORM" | "MANUAL";
+        tags: string[];
+        status: "ACTIVE" | "UNSUBSCRIBED";
+        subscribedAt: string;
+      }>;
+      forms: Array<{
+        id: string;
+        slug: string;
+        title: string;
+        description: string;
+        fields: Array<{
+          key: string;
+          label: string;
+          type: "text" | "email" | "phone" | "number" | "textarea";
+          required: boolean;
+        }>;
+        autoReplyMessage: string;
+        active: boolean;
+        createdAt: string;
+      }>;
+      submissions: Array<{
+        id: string;
+        formId: string;
+        formSlug: string;
+        formTitle: string;
+        name: string;
+        phone: string;
+        email?: string;
+        answers: Record<string, string>;
+        status: "NEW" | "CONTACTED" | "QUALIFIED" | "CONVERTED" | "ARCHIVED";
+        submittedAt: string;
+      }>;
+      announcementBar: {
+        enabled: boolean;
+        text: string;
+        ctaLabel?: string;
+        ctaUrl?: string;
+        bgColor: string;
+        textColor: string;
+      };
+      welcomePopup: {
+        enabled: boolean;
+        headline: string;
+        subtitle: string;
+        discountCode?: string;
+        delaySeconds: number;
+        collectWhatsApp: boolean;
+      };
+      campaigns: Array<{
+        id: string;
+        name: string;
+        slug: string;
+        utmSource: string;
+        utmMedium: string;
+        utmCampaign: string;
+        destinationPath: string;
+        clicks: number;
+        leads: number;
+        orders: number;
+        revenueNaira: number;
+        createdAt: string;
+      }>;
+      broadcasts: Array<{
+        id: string;
+        subject: string;
+        tagFilter?: string;
+        recipientCount: number;
+        sentAt: string;
+        deliveryMode: "RESEND_LIVE" | "LOGGED_ONLY";
+      }>;
+    };
+    abandonedOrders: Array<{
+      id: string;
+      shortCode: string;
+      customerName: string;
+      customerPhone: string;
+      productName: string;
+      quantity: number;
+      totalAmountNaira: number;
+      totalAmountFormatted: string;
+      status: string;
+      createdAt: string;
+    }>;
+    segments: {
+      repeatBuyers: Array<{
+        name: string;
+        phone: string;
+        orderCount: number;
+        totalSpentNaira: number;
+        lastOrderAt: string;
+      }>;
+      highSpenders: Array<{
+        name: string;
+        phone: string;
+        orderCount: number;
+        totalSpentNaira: number;
+        lastOrderAt: string;
+      }>;
+      inactive30d: Array<{
+        name: string;
+        phone: string;
+        orderCount: number;
+        totalSpentNaira: number;
+        lastOrderAt: string;
+      }>;
+      newsletterOnly: Array<{
+        id: string;
+        email: string;
+        phone?: string;
+        name?: string;
+        subscribedAt: string;
+      }>;
+    };
+  }> {
+    return request("/api/v1/vendor/marketing/overview", { method: "GET" });
+  },
+
+  addMarketingSubscriber(input: {
+    email: string;
+    phone?: string;
+    name?: string;
+    tags?: string[];
+  }) {
+    return request("/api/v1/vendor/marketing/subscribers", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  removeMarketingSubscriber(id: string) {
+    return request(`/api/v1/vendor/marketing/subscribers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  sendMarketingBroadcast(input: {
+    subject: string;
+    message: string;
+    tagFilter?: string;
+  }): Promise<{
+    ok: boolean;
+    sentCount: number;
+    deliveryMode: "RESEND_LIVE" | "LOGGED_ONLY";
+  }> {
+    return request("/api/v1/vendor/marketing/broadcast", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  saveMarketingLeadForm(input: {
+    id?: string;
+    title: string;
+    description?: string;
+    slug?: string;
+    autoReplyMessage?: string;
+    active?: boolean;
+    fields?: Array<{
+      key: string;
+      label: string;
+      type: "text" | "email" | "phone" | "number" | "textarea";
+      required: boolean;
+    }>;
+  }) {
+    return request("/api/v1/vendor/marketing/forms", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteMarketingLeadForm(id: string) {
+    return request(`/api/v1/vendor/marketing/forms/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  updateMarketingSubmissionStatus(
+    id: string,
+    status: "NEW" | "CONTACTED" | "QUALIFIED" | "CONVERTED" | "ARCHIVED"
+  ) {
+    return request(`/api/v1/vendor/marketing/submissions/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      ...jsonBody({ status }),
+    });
+  },
+
+  saveMarketingBarAndPopup(input: {
+    announcementBar?: Record<string, unknown>;
+    welcomePopup?: Record<string, unknown>;
+  }) {
+    return request("/api/v1/vendor/marketing/bar-popup", {
+      method: "PUT",
+      ...jsonBody(input),
+    });
+  },
+
+  createMarketingCampaign(input: {
+    name: string;
+    utmSource: string;
+    utmMedium?: string;
+    utmCampaign: string;
+    destinationPath?: string;
+  }) {
+    return request("/api/v1/vendor/marketing/campaigns", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteMarketingCampaign(id: string) {
+    return request(`/api/v1/vendor/marketing/campaigns/${encodeURIComponent(id)}`, {
+      method: "DELETE",
     });
   },
 };

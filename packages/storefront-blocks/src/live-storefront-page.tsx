@@ -35,6 +35,7 @@ export function LiveStorefrontPageClient({
     [],
   );
   const [discounts, setDiscounts] = useState<StorefrontDiscount[]>([]);
+  const [marketing, setMarketing] = useState<PublicStorefrontPayload["marketing"]>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<
@@ -128,6 +129,13 @@ export function LiveStorefrontPageClient({
             ? prev
             : nextDiscounts,
         );
+        if (data.marketing) {
+          setMarketing((prev) =>
+            JSON.stringify(prev) === JSON.stringify(data.marketing)
+              ? prev
+              : data.marketing,
+          );
+        }
         setError(null);
       } catch (err) {
         setErrorStatus("network_error");
@@ -283,6 +291,8 @@ export function LiveStorefrontPageClient({
         discounts={discounts}
         config={config}
         initialPage={initialPage}
+        apiBaseUrl={getApiHost()}
+        marketing={marketing}
         onOrderCompleted={() => void loadStorefront(false)}
       />
       {liveConnected && (

@@ -20,6 +20,7 @@ import { OrdersView } from "./views/orders-view";
 import { ProductsView } from "./views/products-view";
 import { NetworkView } from "./views/network-view";
 import { CustomersView } from "./views/customers-view";
+import { MarketingView } from "./views/marketing-view";
 import { PaymentsView } from "./views/payments-view";
 import { MarketBoostView } from "./views/market-boost-view";
 import { PaymentLinksView } from "./views/payment-links-view";
@@ -120,6 +121,7 @@ export function Dashboard() {
         "storefront",
         "network",
         "customers",
+        "marketing",
         "payments",
         "subscriptions",
         "notifications",
@@ -138,6 +140,7 @@ export function Dashboard() {
         "storefront",
         "network",
         "customers",
+        "marketing",
         "payments",
         "subscriptions",
         "notifications",
@@ -154,6 +157,7 @@ export function Dashboard() {
         "market-boost",
         "network",
         "customers",
+        "marketing",
         "payments",
         "subscriptions",
         "analytics",
@@ -173,6 +177,7 @@ export function Dashboard() {
         "market-boost",
         "network",
         "customers",
+        "marketing",
         "payments",
         "subscriptions",
         "analytics",
@@ -1258,6 +1263,8 @@ export function Dashboard() {
               : "My Suppliers / Supply Chain";
       case "customers":
         return "Customers / Directory";
+      case "marketing":
+        return "Marketing & Funnels / CRM";
       case "payments":
         return "Payments / Split transactions";
       case "market-boost":
@@ -1692,6 +1699,14 @@ export function Dashboard() {
                 setPaymentLinkCustomer(customerName);
                 setCurrentView("payment-links");
               }}
+            />
+          )}
+
+          {currentView === "marketing" && (
+            <MarketingView
+              vendor={state.vendor}
+              discounts={state.discounts}
+              activeWorkspace={activeWorkspace}
             />
           )}
 

@@ -26,6 +26,7 @@ import { resolveVendorStorefrontConfig, type StorefrontConfig } from "@/lib/stor
 import { BillingSubscriptionView } from "./billing-subscription-view";
 import { SocialSyncWizardModal } from "../modals/social-sync-wizard-modal";
 import { GoogleAuthenticatorLinkingModal } from "../modals/google-authenticator-modal";
+import { SecurityPinModal, type SecurityPinModalMode } from "../modals/security-pin-modal";
 
 export type SettingsTabId =
   | "notifications"
@@ -113,6 +114,34 @@ export function SettingsView({
     subscription?.planId === "PRO" ||
     subscription?.planId === "SCALE";
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
+
+  // 6-Digit Security PIN lifecycle state
+  const [pinStatus, setPinStatus] = useState<{
+    hasPin: boolean;
+    pinEnabled: boolean;
+    pinSetAt: string | null;
+    totpEnabled: boolean;
+    emailMasked: string;
+  }>({
+    hasPin: false,
+    pinEnabled: false,
+    pinSetAt: null,
+    totpEnabled: Boolean(vendor.totpEnabled),
+    emailMasked: "",
+  });
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [pinModalMode, setPinModalMode] = useState<SecurityPinModalMode>("CREATE");
+
+  const refreshPinStatus = () => {
+    api
+      .getSecurityPinStatus()
+      .then((st) => setPinStatus(st))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshPinStatus();
+  }, [vendor.id, vendor.totpEnabled]);
 
   // Shipbubble Logistics State
   const sbCfg = vendor.shipbubbleConfig ?? {
@@ -1253,6 +1282,135 @@ export function SettingsView({
             </div>
           ))}
         </div>
+
+        {/* 6-Digit Security PIN Lifecycle Card */}
+        <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs flex flex-col gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center text-lg shrink-0">
+                🔢
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-gray-900">
+                    6-Digit Standby &amp; Security PIN
+                  </h3>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      pinStatus.pinEnabled
+                        ? "bg-emerald-100 text-emerald-800"
+                        : pinStatus.hasPin
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {pinStatus.pinEnabled
+                      ? "✓ Active & Protecting Session"
+                      : pinStatus.hasPin
+                        ? "Paused (Deactivated)"
+                        : "Not Created Yet"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">
+                  Protects your dashboard during 15-minute inactivity standby lock and sensitive
+                  payout actions. Resetting a forgotten PIN always requires a secondary channel
+                  (Email OTP or Google Authenticator).
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!pinStatus.hasPin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinModalMode("CREATE");
+                    setPinModalOpen(true);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  Create 6-Digit PIN →
+                </button>
+              ) : pinStatus.pinEnabled ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinModalMode("CHANGE");
+                      setPinModalOpen(true);
+                    }}
+                    className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer"
+                  >
+                    Change PIN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinModalMode("FORGOT_VERIFY");
+                      setPinModalOpen(true);
+                    }}
+                    className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-bold cursor-pointer"
+                  >
+                    Reset via OTP / Auth
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinModalMode("DEACTIVATE");
+                      setPinModalOpen(true);
+                    }}
+                    className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
+                  >
+                    Deactivate PIN
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinModalMode("ACTIVATE");
+                      setPinModalOpen(true);
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white text-xs font-bold shadow-xs cursor-pointer"
+                  >
+                    Activate PIN →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinModalMode("FORGOT_VERIFY");
+                      setPinModalOpen(true);
+                    }}
+                    className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-bold cursor-pointer"
+                  >
+                    Forgot PIN? Reset
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <SecurityPinModal
+          isOpen={pinModalOpen}
+          initialMode={pinModalMode}
+          hasPin={pinStatus.hasPin}
+          totpEnabled={Boolean(pinStatus.totpEnabled || vendor.totpEnabled)}
+          emailMasked={pinStatus.emailMasked}
+          onClose={() => setPinModalOpen(false)}
+          onSuccess={(res) => {
+            refreshPinStatus();
+            const msgMap: Record<string, string> = {
+              created: "6-Digit Security PIN created and activated!",
+              activated: "6-Digit Security PIN reactivated!",
+              deactivated: "6-Digit Security PIN deactivated.",
+              changed: "6-Digit Security PIN updated successfully!",
+              reset: "6-Digit Security PIN reset and activated!",
+            };
+            notify.success(msgMap[res.action] || "Security PIN updated.");
+          }}
+        />
 
         {/* Google Authenticator Linking Card */}
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">

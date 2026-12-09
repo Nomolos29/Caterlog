@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { PlatformStateScreen } from "./platform-states";
 import type {
+  PublicStorefrontMarketingConfig,
   StorefrontActivePage,
   StorefrontDiscount,
   StorefrontOrderReceipt,
@@ -53,6 +54,7 @@ export interface StorefrontRendererProps {
   activeStudioSection?: StudioSectionId | null;
   onSelectStudioSection?: (section: StudioSectionId) => void;
   onOrderCompleted?: () => void;
+  marketing?: PublicStorefrontMarketingConfig;
 }
 
 export function StorefrontRenderer({
@@ -69,6 +71,7 @@ export function StorefrontRenderer({
   activeStudioSection,
   onSelectStudioSection,
   onOrderCompleted,
+  marketing,
 }: StorefrontRendererProps) {
   const palette = resolveSurfacePalette(config.theme.surfaceMode);
   const cardRadius = resolveRadiusClass(config.theme.borderRadius, "card");
@@ -107,6 +110,65 @@ export function StorefrontRenderer({
   const [cartSyncNotice, setCartSyncNotice] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState<StorefrontProduct | null>(null);
+
+  // Marketing Welcome Discount Popup & UTM Campaign Hit Tracking
+  const [showWelcomePopup, setShowWelcomePopup] = useState(false);
+  const [popupEmail, setPopupEmail] = useState("");
+  const [popupPhone, setPopupPhone] = useState("");
+  const [popupSubmitted, setPopupSubmitted] = useState(false);
+  const [popupError, setPopupError] = useState("");
+
+  useEffect(() => {
+    if (isStudioMode || typeof window === "undefined" || !vendor.slug) return;
+    const params = new URLSearchParams(window.location.search);
+    const utmCamp = params.get("utm_campaign");
+    if (utmCamp) {
+      const hitKey = `caterlog_utm_${vendor.slug}_${utmCamp}`;
+      if (!window.sessionStorage.getItem(hitKey)) {
+        window.sessionStorage.setItem(hitKey, "1");
+        fetch(
+          `${apiBaseUrl}/api/v1/public/storefront/${encodeURIComponent(vendor.slug)}/campaign-hit`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ utmCampaign: utmCamp }),
+          }
+        ).catch(() => {});
+      }
+    }
+  }, [apiBaseUrl, isStudioMode, vendor.slug]);
+
+  useEffect(() => {
+    if (isStudioMode || typeof window === "undefined" || !marketing?.welcomePopup?.enabled) return;
+    const seenKey = `caterlog_popup_seen_${vendor.slug}`;
+    if (window.sessionStorage.getItem(seenKey)) return;
+    const delayMs = Math.max(1, marketing.welcomePopup.delaySeconds || 4) * 1000;
+    const timer = window.setTimeout(() => {
+      window.sessionStorage.setItem(seenKey, "1");
+      setShowWelcomePopup(true);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [isStudioMode, marketing?.welcomePopup?.enabled, marketing?.welcomePopup?.delaySeconds, vendor.slug]);
+
+  const handleNewsletterSubscribe = async (
+    email: string,
+    source: "STOREFRONT" | "POPUP" = "STOREFRONT",
+    phone?: string
+  ) => {
+    if (isStudioMode || !vendor.slug) return;
+    const res = await fetch(
+      `${apiBaseUrl}/api/v1/public/storefront/${encodeURIComponent(vendor.slug)}/newsletter`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, phone, source }),
+      }
+    );
+    if (!res.ok) {
+      const errData = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errData.error || "Could not subscribe.");
+    }
+  };
 
   const getShopperSessionId = () => {
     if (typeof window === "undefined") return "ssr";
@@ -431,6 +493,28 @@ export function StorefrontRenderer({
         color: palette.textPrimary,
       }}
     >
+      {/* 0. LIVE MARKETING ANNOUNCEMENT BAR */}
+      {marketing?.announcementBar?.enabled && marketing.announcementBar.text && (
+        <div
+          className="w-full px-4 py-2 text-center text-xs font-bold flex items-center justify-center gap-2"
+          style={{
+            backgroundColor: marketing.announcementBar.bgColor || "#0d5c3a",
+            color: marketing.announcementBar.textColor || "#ffffff",
+          }}
+        >
+          <span>{marketing.announcementBar.text}</span>
+          {marketing.announcementBar.ctaLabel && (
+            <button
+              type="button"
+              onClick={() => setActivePage("shop")}
+              className="underline font-extrabold cursor-pointer"
+            >
+              {marketing.announcementBar.ctaLabel} →
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 1. HEADER SECTION */}
       <StudioWrapper id="header" label="Edit Header">
         <StorefrontHeaderSection
@@ -845,6 +929,7 @@ export function StorefrontRenderer({
                   instagramHandle={vendor.instagramHandle}
                   products={products}
                   onSelectProduct={setQuickViewProduct}
+                  onSubscribe={(email) => handleNewsletterSubscribe(email, "STOREFRONT")}
                 />
               </StudioWrapper>
             )}
@@ -1000,6 +1085,7 @@ export function StorefrontRenderer({
                   instagramHandle={vendor.instagramHandle}
                   products={products}
                   onSelectProduct={setQuickViewProduct}
+                  onSubscribe={(email) => handleNewsletterSubscribe(email, "STOREFRONT")}
                 />
               </StudioWrapper>
             )}
@@ -1056,6 +1142,109 @@ export function StorefrontRenderer({
         theme={config.theme}
         businessName={vendor.businessName}
       />
+
+      {/* 6. MARKETING WELCOME DISCOUNT POPUP */}
+      {showWelcomePopup && marketing?.welcomePopup?.enabled && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowWelcomePopup(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`relative w-full max-w-md ${cardRadius} p-6 sm:p-7 shadow-2xl border space-y-4`}
+            style={{
+              backgroundColor: palette.cardSurfaceBg,
+              borderColor: palette.borderSubtle,
+              color: palette.textPrimary,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowWelcomePopup(false)}
+              className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/10 hover:bg-black/20 flex items-center justify-center text-xs font-bold cursor-pointer"
+            >
+              ✕
+            </button>
+            {popupSubmitted ? (
+              <div className="text-center space-y-3 py-3">
+                <div className="text-3xl">🎉</div>
+                <h3 className="text-lg font-black">Welcome to {vendor.businessName}!</h3>
+                {marketing.welcomePopup.discountCode ? (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                    <div className="text-[10px] font-bold uppercase">Use this code at checkout</div>
+                    <div className="text-xl font-mono font-black tracking-widest mt-0.5">
+                      {marketing.welcomePopup.discountCode}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs opacity-75">You are now subscribed to our exclusive offers!</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowWelcomePopup(false)}
+                  className="w-full py-2.5 rounded-xl font-bold text-xs text-white cursor-pointer"
+                  style={{ backgroundColor: config.theme.accentColor }}
+                >
+                  Start Shopping →
+                </button>
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setPopupError("");
+                  try {
+                    await handleNewsletterSubscribe(popupEmail, "POPUP", popupPhone || undefined);
+                    setPopupSubmitted(true);
+                  } catch (err) {
+                    setPopupError(err instanceof Error ? err.message : "Enter a valid email address.");
+                  }
+                }}
+                className="space-y-3"
+              >
+                <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
+                  Exclusive Store Offer
+                </div>
+                <h3 className="text-xl font-black leading-tight">
+                  {marketing.welcomePopup.headline || "Unlock Your Welcome Offer"}
+                </h3>
+                <p className="text-xs leading-relaxed opacity-75">
+                  {marketing.welcomePopup.subtitle}
+                </p>
+                {popupError && (
+                  <div className="text-xs font-bold text-rose-600">{popupError}</div>
+                )}
+                <input
+                  type="email"
+                  required
+                  placeholder="Your Email Address *"
+                  value={popupEmail}
+                  onChange={(e) => setPopupEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border bg-transparent"
+                  style={{ borderColor: palette.borderSubtle }}
+                />
+                {marketing.welcomePopup.collectWhatsApp && (
+                  <input
+                    type="tel"
+                    placeholder="WhatsApp Number (Optional)"
+                    value={popupPhone}
+                    onChange={(e) => setPopupPhone(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border bg-transparent"
+                    style={{ borderColor: palette.borderSubtle }}
+                  />
+                )}
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-xl font-extrabold text-xs text-white cursor-pointer"
+                  style={{ backgroundColor: config.theme.accentColor }}
+                >
+                  Unlock Offer →
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

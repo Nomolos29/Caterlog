@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { SecurityPinModal } from "./security-pin-modal";
 
 interface StandbyLockOverlayProps {
   businessName: string;
@@ -33,10 +34,16 @@ export function StandbyLockOverlay({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [showForgotPinModal, setShowForgotPinModal] = useState(false);
+  const [totpEnabled, setTotpEnabled] = useState(false);
   const pinInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     pinInputRef.current?.focus();
+    api
+      .getSecurityPinStatus()
+      .then((st) => setTotpEnabled(Boolean(st.totpEnabled)))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -197,6 +204,16 @@ export function StandbyLockOverlay({
                 ? "Unlock Dashboard"
                 : "Activate 6-Digit Passcode & Unlock"}
           </button>
+
+          {hasSecurityPin && (
+            <button
+              type="button"
+              onClick={() => setShowForgotPinModal(true)}
+              className="w-full py-2 text-xs font-bold text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer"
+            >
+              Forgot your 6-digit PIN? Reset via Email OTP or Google Authenticator
+            </button>
+          )}
         </form>
 
         <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
@@ -212,6 +229,20 @@ export function StandbyLockOverlay({
           </button>
         </div>
       </div>
+
+      <SecurityPinModal
+        isOpen={showForgotPinModal}
+        initialMode="FORGOT_VERIFY"
+        hasPin={hasSecurityPin}
+        totpEnabled={totpEnabled}
+        emailMasked={maskEmail(email)}
+        unlockStandbyOnReset
+        onClose={() => setShowForgotPinModal(false)}
+        onSuccess={() => {
+          setShowForgotPinModal(false);
+          onUnlocked();
+        }}
+      />
     </div>
   );
 }

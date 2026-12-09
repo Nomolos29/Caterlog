@@ -522,6 +522,7 @@ export function StorefrontSocialNewsletterSection({
   instagramHandle,
   products,
   onSelectProduct,
+  onSubscribe,
 }: {
   variant: SocialNewsletterVariantId;
   theme: StorefrontThemeTokens;
@@ -530,17 +531,24 @@ export function StorefrontSocialNewsletterSection({
   instagramHandle?: string;
   products: StorefrontProduct[];
   onSelectProduct: (p: StorefrontProduct) => void;
+  onSubscribe?: (email: string) => Promise<void> | void;
 }) {
   const palette = resolveSurfacePalette(theme.surfaceMode);
   const headingFont = resolveHeadingFontStyle(theme.fontPairing);
   const [contactInput, setContactInput] = useState("");
   const [subscribedMsg, setSubscribedMsg] = useState<string | null>(null);
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contactInput.trim()) return;
-    setSubscribedMsg(`✓ Subscribed to ${businessName} new arrivals & private offers!`);
-    setContactInput("");
+    const val = contactInput.trim();
+    if (!val) return;
+    try {
+      await onSubscribe?.(val);
+      setSubscribedMsg(`✓ Subscribed to ${businessName} new arrivals & private offers!`);
+      setContactInput("");
+    } catch {
+      setSubscribedMsg("Please enter a valid email address to subscribe.");
+    }
     setTimeout(() => setSubscribedMsg(null), 5000);
   };
 

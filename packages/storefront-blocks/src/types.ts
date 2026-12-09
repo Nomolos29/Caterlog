@@ -122,6 +122,30 @@ export interface StorefrontVendorSummary {
   vacationModeEnabled?: boolean;
 }
 
+export interface PublicStorefrontMarketingConfig {
+  announcementBar?: {
+    enabled: boolean;
+    text: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
+    bgColor: string;
+    textColor: string;
+  };
+  welcomePopup?: {
+    enabled: boolean;
+    headline: string;
+    subtitle: string;
+    discountCode?: string;
+    delaySeconds: number;
+    collectWhatsApp: boolean;
+  };
+  activeForms?: Array<{
+    slug: string;
+    title: string;
+    description: string;
+  }>;
+}
+
 export interface PublicStorefrontPayload {
   vendor: StorefrontVendorSummary;
   canUseFullWebsite: boolean;
@@ -131,4 +155,5 @@ export interface PublicStorefrontPayload {
   bestSellers?: StorefrontProduct[];
   shippingZones: StorefrontShippingZone[];
   discounts: StorefrontDiscount[];
+  marketing?: PublicStorefrontMarketingConfig;
 }

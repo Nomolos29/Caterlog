@@ -1,0 +1,642 @@
+import crypto from "node:crypto";
+import { prisma } from "@caterlog/database";
+
+export interface MarketingSubscriber {
+  id: string;
+  email: string;
+  phone?: string;
+  name?: string;
+  source: "STOREFRONT" | "POPUP" | "FORM" | "MANUAL";
+  tags: string[];
+  status: "ACTIVE" | "UNSUBSCRIBED";
+  subscribedAt: string;
+}
+
+export interface LeadFormField {
+  key: string;
+  label: string;
+  type: "text" | "email" | "phone" | "number" | "textarea";
+  required: boolean;
+}
+
+export interface LeadCaptureForm {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  fields: LeadFormField[];
+  autoReplyMessage: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export type LeadPipelineStatus =
+  | "NEW"
+  | "CONTACTED"
+  | "QUALIFIED"
+  | "CONVERTED"
+  | "ARCHIVED";
+
+export interface LeadFormSubmission {
+  id: string;
+  formId: string;
+  formSlug: string;
+  formTitle: string;
+  name: string;
+  phone: string;
+  email?: string;
+  answers: Record<string, string>;
+  status: LeadPipelineStatus;
+  submittedAt: string;
+}
+
+export interface AnnouncementBarConfig {
+  enabled: boolean;
+  text: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  bgColor: string;
+  textColor: string;
+}
+
+export interface WelcomePopupConfig {
+  enabled: boolean;
+  headline: string;
+  subtitle: string;
+  discountCode?: string;
+  delaySeconds: number;
+  collectWhatsApp: boolean;
+}
+
+export interface CampaignLinkItem {
+  id: string;
+  name: string;
+  slug: string;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  destinationPath: string;
+  clicks: number;
+  leads: number;
+  orders: number;
+  revenueNaira: number;
+  createdAt: string;
+}
+
+export interface MarketingBroadcastLog {
+  id: string;
+  subject: string;
+  tagFilter?: string;
+  recipientCount: number;
+  sentAt: string;
+  deliveryMode: "RESEND_LIVE" | "LOGGED_ONLY";
+}
+
+export interface VendorMarketingState {
+  subscribers: MarketingSubscriber[];
+  forms: LeadCaptureForm[];
+  submissions: LeadFormSubmission[];
+  announcementBar: AnnouncementBarConfig;
+  welcomePopup: WelcomePopupConfig;
+  campaigns: CampaignLinkItem[];
+  broadcasts: MarketingBroadcastLog[];
+}
+
+export function createDefaultMarketingState(): VendorMarketingState {
+  return {
+    subscribers: [],
+    forms: [],
+    submissions: [],
+    announcementBar: {
+      enabled: false,
+      text: "Free nationwide shipping on qualifying orders — Shop now!",
+      ctaLabel: "Shop Collection",
+      ctaUrl: "",
+      bgColor: "#0d5c3a",
+      textColor: "#ffffff",
+    },
+    welcomePopup: {
+      enabled: false,
+      headline: "Unlock 10% Off Your First Order",
+      subtitle: "Join our VIP list for restock drops and exclusive store offers.",
+      discountCode: "",
+      delaySeconds: 4,
+      collectWhatsApp: true,
+    },
+    campaigns: [],
+    broadcasts: [],
+  };
+}
+
+export function extractMarketingStateFromConfig(
+  storefrontConfig: unknown
+): VendorMarketingState {
+  const defaults = createDefaultMarketingState();
+  if (!storefrontConfig || typeof storefrontConfig !== "object" || Array.isArray(storefrontConfig)) {
+    return defaults;
+  }
+  const ext = (storefrontConfig as Record<string, unknown>).__vendorExtendedState;
+  if (!ext || typeof ext !== "object" || Array.isArray(ext)) return defaults;
+  const raw = (ext as Record<string, unknown>).marketing;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return defaults;
+  const m = raw as Partial<VendorMarketingState>;
+  return {
+    subscribers: Array.isArray(m.subscribers) ? m.subscribers : [],
+    forms: Array.isArray(m.forms) ? m.forms : [],
+    submissions: Array.isArray(m.submissions) ? m.submissions : [],
+    announcementBar: {
+      ...defaults.announcementBar,
+      ...(m.announcementBar && typeof m.announcementBar === "object" ? m.announcementBar : {}),
+    },
+    welcomePopup: {
+      ...defaults.welcomePopup,
+      ...(m.welcomePopup && typeof m.welcomePopup === "object" ? m.welcomePopup : {}),
+    },
+    campaigns: Array.isArray(m.campaigns) ? m.campaigns : [],
+    broadcasts: Array.isArray(m.broadcasts) ? m.broadcasts : [],
+  };
+}
+
+async function mutateVendorMarketingState(
+  vendorId: string,
+  mutator: (state: VendorMarketingState) => void
+): Promise<VendorMarketingState> {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: vendorId },
+    select: { storefrontConfig: true },
+  });
+  const existingCfg =
+    vendor?.storefrontConfig &&
+    typeof vendor.storefrontConfig === "object" &&
+    !Array.isArray(vendor.storefrontConfig)
+      ? { ...(vendor.storefrontConfig as Record<string, unknown>) }
+      : {};
+  const existingExt =
+    existingCfg.__vendorExtendedState &&
+    typeof existingCfg.__vendorExtendedState === "object" &&
+    !Array.isArray(existingCfg.__vendorExtendedState)
+      ? { ...(existingCfg.__vendorExtendedState as Record<string, unknown>) }
+      : {};
+
+  const state = extractMarketingStateFromConfig(existingCfg);
+  mutator(state);
+  existingExt.marketing = state;
+  existingCfg.__vendorExtendedState = existingExt;
+
+  await prisma.vendor.update({
+    where: { id: vendorId },
+    data: {
+      storefrontConfig: existingCfg as unknown as Parameters<
+        typeof prisma.vendor.update
+      >[0]["data"]["storefrontConfig"],
+    },
+  });
+
+  return state;
+}
+
+export async function getVendorMarketingState(
+  vendorId: string
+): Promise<VendorMarketingState> {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: vendorId },
+    select: { storefrontConfig: true },
+  });
+  return extractMarketingStateFromConfig(vendor?.storefrontConfig);
+}
+
+export async function addMarketingSubscriber(
+  vendorId: string,
+  input: {
+    email: string;
+    phone?: string;
+    name?: string;
+    source?: MarketingSubscriber["source"];
+    tags?: string[];
+  }
+): Promise<{ subscriber: MarketingSubscriber; state: VendorMarketingState }> {
+  const email = (input.email || "").trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw Object.assign(new Error("Please enter a valid email address."), { status: 400 });
+  }
+  let saved!: MarketingSubscriber;
+  const state = await mutateVendorMarketingState(vendorId, (m) => {
+    const existing = m.subscribers.find((s) => s.email.toLowerCase() === email);
+    const incomingTags = (input.tags || []).map((t) => t.trim()).filter(Boolean);
+    if (existing) {
+      existing.status = "ACTIVE";
+      if (input.phone?.trim()) existing.phone = input.phone.trim();
+      if (input.name?.trim()) existing.name = input.name.trim();
+      existing.tags = Array.from(new Set([...existing.tags, ...incomingTags]));
+      saved = existing;
+    } else {
+      saved = {
+        id: `sub_${crypto.randomBytes(6).toString("hex")}`,
+        email,
+        phone: input.phone?.trim() || undefined,
+        name: input.name?.trim() || undefined,
+        source: input.source || "STOREFRONT",
+        tags: incomingTags.length > 0 ? incomingTags : ["Newsletter"],
+        status: "ACTIVE",
+        subscribedAt: new Date().toISOString(),
+      };
+      m.subscribers.unshift(saved);
+    }
+  });
+  return { subscriber: saved, state };
+}
+
+export async function removeMarketingSubscriber(
+  vendorId: string,
+  subscriberId: string
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    m.subscribers = m.subscribers.filter((s) => s.id !== subscriberId);
+  });
+}
+
+export async function sendMarketingBroadcast(
+  vendorId: string,
+  vendorBusinessName: string,
+  input: { subject: string; message: string; tagFilter?: string }
+): Promise<{
+  sentCount: number;
+  deliveryMode: "RESEND_LIVE" | "LOGGED_ONLY";
+  broadcast: MarketingBroadcastLog;
+  state: VendorMarketingState;
+}> {
+  const subject = input.subject?.trim();
+  const message = input.message?.trim();
+  if (!subject || !message) {
+    throw Object.assign(new Error("Broadcast subject and message are required."), { status: 400 });
+  }
+
+  const current = await getVendorMarketingState(vendorId);
+  const tagFilter = input.tagFilter?.trim();
+  const recipients = current.subscribers.filter(
+    (s) =>
+      s.status === "ACTIVE" &&
+      (!tagFilter ||
+        tagFilter === "ALL" ||
+        s.tags.some((t) => t.toLowerCase() === tagFilter.toLowerCase()))
+  );
+
+  if (recipients.length === 0) {
+    throw Object.assign(
+      new Error("No active subscribers matched this audience."),
+      { status: 400 }
+    );
+  }
+
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const fromEmail =
+    process.env.EMAIL_FROM?.trim() ||
+    `${vendorBusinessName.replace(/[^a-zA-Z0-9 ]/g, "") || "Caterlog Store"} <no-reply@caterlog.store>`;
+  let sentCount = 0;
+  let deliveryMode: "RESEND_LIVE" | "LOGGED_ONLY" = "LOGGED_ONLY";
+
+  if (resendKey) {
+    deliveryMode = "RESEND_LIVE";
+    const safeHtml = message
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\n/g, "<br/>");
+    for (const sub of recipients.slice(0, 100)) {
+      try {
+        const resp = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [sub.email],
+            subject,
+            html: `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:24px;"><h2 style="color:#0d5c3a;">${vendorBusinessName}</h2><p style="line-height:1.6;color:#1f2937;">${safeHtml}</p><hr style="margin-top:24px;border:none;border-top:1px solid #e5e7eb;"/><p style="font-size:11px;color:#6b7280;">You received this message because you subscribed to ${vendorBusinessName} on Caterlog.</p></div>`,
+          }),
+        });
+        if (resp.ok) sentCount += 1;
+      } catch {
+        // Continue sending to remaining recipients
+      }
+    }
+  } else {
+    sentCount = recipients.length;
+  }
+
+  const broadcast: MarketingBroadcastLog = {
+    id: `bc_${crypto.randomBytes(6).toString("hex")}`,
+    subject,
+    tagFilter: tagFilter && tagFilter !== "ALL" ? tagFilter : undefined,
+    recipientCount: sentCount,
+    sentAt: new Date().toISOString(),
+    deliveryMode,
+  };
+
+  const state = await mutateVendorMarketingState(vendorId, (m) => {
+    m.broadcasts.unshift(broadcast);
+    if (m.broadcasts.length > 30) m.broadcasts = m.broadcasts.slice(0, 30);
+  });
+
+  return { sentCount, deliveryMode, broadcast, state };
+}
+
+export async function upsertLeadCaptureForm(
+  vendorId: string,
+  input: {
+    id?: string;
+    title: string;
+    description?: string;
+    slug?: string;
+    fields?: LeadFormField[];
+    autoReplyMessage?: string;
+    active?: boolean;
+  }
+): Promise<{ form: LeadCaptureForm; state: VendorMarketingState }> {
+  const title = input.title?.trim();
+  if (!title) {
+    throw Object.assign(new Error("Form title is required."), { status: 400 });
+  }
+  const cleanSlug =
+    (input.slug || title)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || `form-${crypto.randomBytes(2).toString("hex")}`;
+
+  const defaultFields: LeadFormField[] = [
+    { key: "budget", label: "Estimated Budget / Quantity", type: "text", required: false },
+    { key: "notes", label: "How can we help you?", type: "textarea", required: true },
+  ];
+
+  let saved!: LeadCaptureForm;
+  const state = await mutateVendorMarketingState(vendorId, (m) => {
+    const existing = input.id ? m.forms.find((f) => f.id === input.id) : undefined;
+    if (existing) {
+      existing.title = title;
+      existing.description = input.description?.trim() ?? existing.description;
+      existing.slug = cleanSlug;
+      if (Array.isArray(input.fields) && input.fields.length > 0) {
+        existing.fields = input.fields;
+      }
+      if (input.autoReplyMessage !== undefined) {
+        existing.autoReplyMessage = input.autoReplyMessage.trim();
+      }
+      if (typeof input.active === "boolean") {
+        existing.active = input.active;
+      }
+      saved = existing;
+    } else {
+      const uniqueSlug = m.forms.some((f) => f.slug === cleanSlug)
+        ? `${cleanSlug}-${crypto.randomBytes(2).toString("hex")}`
+        : cleanSlug;
+      saved = {
+        id: `frm_${crypto.randomBytes(6).toString("hex")}`,
+        slug: uniqueSlug,
+        title,
+        description:
+          input.description?.trim() ||
+          "Fill out your details below and our team will reach out shortly.",
+        fields:
+          Array.isArray(input.fields) && input.fields.length > 0
+            ? input.fields
+            : defaultFields,
+        autoReplyMessage:
+          input.autoReplyMessage?.trim() ||
+          "Thank you! We received your inquiry and will follow up on WhatsApp shortly.",
+        active: input.active ?? true,
+        createdAt: new Date().toISOString(),
+      };
+      m.forms.unshift(saved);
+    }
+  });
+  return { form: saved, state };
+}
+
+export async function deleteLeadCaptureForm(
+  vendorId: string,
+  formId: string
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    m.forms = m.forms.filter((f) => f.id !== formId);
+  });
+}
+
+export async function getPublicLeadCaptureForm(
+  vendorSlug: string,
+  formSlug: string
+): Promise<{
+  vendor: { slug: string; businessName: string; whatsappPhone: string | null };
+  form: LeadCaptureForm;
+} | null> {
+  const vendor = await prisma.vendor.findUnique({
+    where: { slug: vendorSlug.trim().toLowerCase() },
+    select: { slug: true, businessName: true, whatsappPhone: true, storefrontConfig: true },
+  });
+  if (!vendor) return null;
+  const state = extractMarketingStateFromConfig(vendor.storefrontConfig);
+  const form = state.forms.find(
+    (f) => f.slug.toLowerCase() === formSlug.trim().toLowerCase() && f.active
+  );
+  if (!form) return null;
+  return {
+    vendor: {
+      slug: vendor.slug,
+      businessName: vendor.businessName,
+      whatsappPhone: vendor.whatsappPhone,
+    },
+    form,
+  };
+}
+
+export async function submitPublicLeadCaptureForm(
+  vendorSlug: string,
+  formSlug: string,
+  input: {
+    name: string;
+    phone: string;
+    email?: string;
+    answers?: Record<string, string>;
+    utmCampaign?: string;
+  }
+): Promise<{ submission: LeadFormSubmission; autoReplyMessage: string }> {
+  const name = input.name?.trim();
+  const phone = input.phone?.trim();
+  if (!name || !phone) {
+    throw Object.assign(new Error("Your name and WhatsApp phone number are required."), {
+      status: 400,
+    });
+  }
+  const vendor = await prisma.vendor.findUnique({
+    where: { slug: vendorSlug.trim().toLowerCase() },
+    select: { id: true, businessName: true, storefrontConfig: true },
+  });
+  if (!vendor) {
+    throw Object.assign(new Error("Store not found."), { status: 404 });
+  }
+  const existingState = extractMarketingStateFromConfig(vendor.storefrontConfig);
+  const form = existingState.forms.find(
+    (f) => f.slug.toLowerCase() === formSlug.trim().toLowerCase() && f.active
+  );
+  if (!form) {
+    throw Object.assign(new Error("This form is no longer accepting submissions."), {
+      status: 404,
+    });
+  }
+
+  const submission: LeadFormSubmission = {
+    id: `lead_${crypto.randomBytes(6).toString("hex")}`,
+    formId: form.id,
+    formSlug: form.slug,
+    formTitle: form.title,
+    name,
+    phone,
+    email: input.email?.trim().toLowerCase() || undefined,
+    answers: input.answers || {},
+    status: "NEW",
+    submittedAt: new Date().toISOString(),
+  };
+
+  await mutateVendorMarketingState(vendor.id, (m) => {
+    m.submissions.unshift(submission);
+    if (submission.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submission.email)) {
+      const hasSub = m.subscribers.some(
+        (s) => s.email.toLowerCase() === submission.email
+      );
+      if (!hasSub) {
+        m.subscribers.unshift({
+          id: `sub_${crypto.randomBytes(6).toString("hex")}`,
+          email: submission.email,
+          phone: submission.phone,
+          name: submission.name,
+          source: "FORM",
+          tags: ["Lead Form", form.title],
+          status: "ACTIVE",
+          subscribedAt: submission.submittedAt,
+        });
+      }
+    }
+    if (input.utmCampaign) {
+      const camp = m.campaigns.find(
+        (c) => c.utmCampaign.toLowerCase() === input.utmCampaign!.toLowerCase()
+      );
+      if (camp) camp.leads += 1;
+    }
+  });
+
+  // Push real-time VendorNotification into merchant's inbox
+  await prisma.vendorNotification
+    .create({
+      data: {
+        vendorId: vendor.id,
+        notificationKey: `lead-${submission.id}`,
+        title: `New Lead: ${form.title}`,
+        message: `${name} (${phone}) submitted "${form.title}". Open Marketing & Funnels to follow up on WhatsApp.`,
+        category: "ACCOUNT",
+        targetView: "marketing",
+        targetRef: submission.id,
+        linkText: "Open Leads Inbox",
+        isRead: false,
+        isDismissed: false,
+      },
+    })
+    .catch(() => {});
+
+  return { submission, autoReplyMessage: form.autoReplyMessage };
+}
+
+export async function updateLeadSubmissionStatus(
+  vendorId: string,
+  submissionId: string,
+  status: LeadPipelineStatus
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    const sub = m.submissions.find((s) => s.id === submissionId);
+    if (sub) sub.status = status;
+  });
+}
+
+export async function saveBarAndPopupConfig(
+  vendorId: string,
+  input: {
+    announcementBar?: Partial<AnnouncementBarConfig>;
+    welcomePopup?: Partial<WelcomePopupConfig>;
+  }
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    if (input.announcementBar) {
+      m.announcementBar = { ...m.announcementBar, ...input.announcementBar };
+    }
+    if (input.welcomePopup) {
+      m.welcomePopup = { ...m.welcomePopup, ...input.welcomePopup };
+    }
+  });
+}
+
+export async function createCampaignLink(
+  vendorId: string,
+  input: {
+    name: string;
+    utmSource: string;
+    utmMedium?: string;
+    utmCampaign: string;
+    destinationPath?: string;
+  }
+): Promise<{ campaign: CampaignLinkItem; state: VendorMarketingState }> {
+  const name = input.name?.trim();
+  const utmSource = input.utmSource?.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "") || "instagram";
+  const utmCampaign =
+    input.utmCampaign?.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "") ||
+    `camp-${crypto.randomBytes(2).toString("hex")}`;
+  if (!name) {
+    throw Object.assign(new Error("Campaign name is required."), { status: 400 });
+  }
+  const campaign: CampaignLinkItem = {
+    id: `cmp_${crypto.randomBytes(6).toString("hex")}`,
+    name,
+    slug: utmCampaign,
+    utmSource,
+    utmMedium: input.utmMedium?.trim().toLowerCase() || "social",
+    utmCampaign,
+    destinationPath: input.destinationPath?.trim() || "",
+    clicks: 0,
+    leads: 0,
+    orders: 0,
+    revenueNaira: 0,
+    createdAt: new Date().toISOString(),
+  };
+  const state = await mutateVendorMarketingState(vendorId, (m) => {
+    m.campaigns.unshift(campaign);
+  });
+  return { campaign, state };
+}
+
+export async function deleteCampaignLink(
+  vendorId: string,
+  campaignId: string
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    m.campaigns = m.campaigns.filter((c) => c.id !== campaignId);
+  });
+}
+
+export async function recordPublicCampaignHit(
+  vendorSlug: string,
+  utmCampaign: string
+): Promise<void> {
+  const cleanCamp = utmCampaign.trim().toLowerCase();
+  if (!cleanCamp) return;
+  const vendor = await prisma.vendor.findUnique({
+    where: { slug: vendorSlug.trim().toLowerCase() },
+    select: { id: true },
+  });
+  if (!vendor) return;
+  await mutateVendorMarketingState(vendor.id, (m) => {
+    const camp = m.campaigns.find(
+      (c) => c.utmCampaign.toLowerCase() === cleanCamp
+    );
+    if (camp) camp.clicks += 1;
+  }).catch(() => {});
+}

@@ -27,6 +27,7 @@ export interface AuthenticatedTenantContext {
   standbyLocked?: boolean;
   standbyExpiresAt?: string;
   hasSecurityPin?: boolean;
+  securityPinEnabled?: boolean;
   inactivityStandbyMs?: number;
   standbyHardLimitMs?: number;
 }
@@ -585,20 +586,477 @@ export async function loginUserWithPassword(input: {
 
 const standbyPinFailures = new Map<string, number>();
 
-function extractVendorPinHash(storefrontConfig: unknown): string | null {
+function isWeakSixDigitPin(pin: string): boolean {
+  if (/^(\d)\1{5}$/.test(pin)) return true; // 000000 .. 999999
+  const blocked = new Set([
+    "123456",
+    "654321",
+    "012345",
+    "543210",
+    "121212",
+    "112233",
+    "101010",
+    "123123",
+  ]);
+  return blocked.has(pin);
+}
+
+function extractVendorPinState(storefrontConfig: unknown): {
+  pinHash: string | null;
+  pinEnabled: boolean;
+  pinSetAt: string | null;
+  pinResetTokenHash: string | null;
+  pinResetExpiresAt: string | null;
+  totpEnabled: boolean;
+} {
   if (!storefrontConfig || typeof storefrontConfig !== "object" || Array.isArray(storefrontConfig)) {
-    return null;
+    return {
+      pinHash: null,
+      pinEnabled: false,
+      pinSetAt: null,
+      pinResetTokenHash: null,
+      pinResetExpiresAt: null,
+      totpEnabled: false,
+    };
   }
   const ext = (storefrontConfig as Record<string, unknown>).__vendorExtendedState;
-  if (!ext || typeof ext !== "object" || Array.isArray(ext)) return null;
+  if (!ext || typeof ext !== "object" || Array.isArray(ext)) {
+    return {
+      pinHash: null,
+      pinEnabled: false,
+      pinSetAt: null,
+      pinResetTokenHash: null,
+      pinResetExpiresAt: null,
+      totpEnabled: false,
+    };
+  }
   const rec = ext as Record<string, unknown>;
-  if (typeof rec.standbyPinHash === "string" && rec.standbyPinHash.length > 0) {
-    return rec.standbyPinHash;
+  const pinHash =
+    typeof rec.standbyPinHash === "string" && rec.standbyPinHash.length > 0
+      ? rec.standbyPinHash
+      : typeof rec.transactionPinHash === "string" && rec.transactionPinHash.length > 0
+      ? rec.transactionPinHash
+      : null;
+  const pinEnabled = pinHash
+    ? rec.standbyPinEnabled === undefined
+      ? true
+      : Boolean(rec.standbyPinEnabled)
+    : false;
+  return {
+    pinHash,
+    pinEnabled,
+    pinSetAt: typeof rec.pinSetAt === "string" ? rec.pinSetAt : null,
+    pinResetTokenHash:
+      typeof rec.pinResetTokenHash === "string" ? rec.pinResetTokenHash : null,
+    pinResetExpiresAt:
+      typeof rec.pinResetExpiresAt === "string" ? rec.pinResetExpiresAt : null,
+    totpEnabled: Boolean(rec.totpEnabled || rec.googleAuthEnabled || rec.totpSecret),
+  };
+}
+
+function extractVendorPinHash(storefrontConfig: unknown): string | null {
+  return extractVendorPinState(storefrontConfig).pinHash;
+}
+
+async function mutateVendorExtendedState(
+  vendorId: string,
+  mutator: (ext: Record<string, unknown>) => void
+): Promise<Record<string, unknown>> {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: vendorId },
+    select: { storefrontConfig: true },
+  });
+  const existingCfg =
+    vendor?.storefrontConfig &&
+    typeof vendor.storefrontConfig === "object" &&
+    !Array.isArray(vendor.storefrontConfig)
+      ? { ...(vendor.storefrontConfig as Record<string, unknown>) }
+      : {};
+  const existingExt =
+    existingCfg.__vendorExtendedState &&
+    typeof existingCfg.__vendorExtendedState === "object" &&
+    !Array.isArray(existingCfg.__vendorExtendedState)
+      ? { ...(existingCfg.__vendorExtendedState as Record<string, unknown>) }
+      : {};
+  mutator(existingExt);
+  existingCfg.__vendorExtendedState = existingExt;
+  await prisma.vendor.update({
+    where: { id: vendorId },
+    data: {
+      storefrontConfig: existingCfg as unknown as Parameters<
+        typeof prisma.vendor.update
+      >[0]["data"]["storefrontConfig"],
+    },
+  });
+  return existingExt;
+}
+
+function maskEmailAddress(email: string): string {
+  const [user, domain] = email.split("@");
+  if (!user || !domain) return email;
+  return `${user.slice(0, 2)}${"•".repeat(Math.max(3, user.length - 2))}@${domain}`;
+}
+
+export async function getSecurityPinStatus(vendorId: string, email: string) {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: vendorId },
+    select: { storefrontConfig: true },
+  });
+  const st = extractVendorPinState(vendor?.storefrontConfig);
+  return {
+    hasPin: Boolean(st.pinHash),
+    pinEnabled: st.pinEnabled,
+    pinSetAt: st.pinSetAt,
+    totpEnabled: st.totpEnabled,
+    emailMasked: maskEmailAddress(email),
+  };
+}
+
+export async function createSecurityPin(input: {
+  vendorId: string;
+  userId: string | null;
+  newPin: string;
+  password?: string;
+  resetToken?: string;
+}): Promise<{ ok: true; hasPin: true; pinEnabled: true; pinSetAt: string }> {
+  const cleanPin = (input.newPin || "").trim().replace(/\D/g, "");
+  if (cleanPin.length !== 6) {
+    throw Object.assign(new Error("Security PIN must be exactly 6 digits."), { status: 400 });
   }
-  if (typeof rec.transactionPinHash === "string" && rec.transactionPinHash.length > 0) {
-    return rec.transactionPinHash;
+  if (isWeakSixDigitPin(cleanPin)) {
+    throw Object.assign(
+      new Error("Please choose a stronger 6-digit PIN (avoid repeating or sequential digits like 000000 or 123456)."),
+      { status: 400 }
+    );
   }
-  return null;
+
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: input.vendorId },
+    select: { storefrontConfig: true },
+  });
+  const pinState = extractVendorPinState(vendor?.storefrontConfig);
+
+  let verified = false;
+  if (input.resetToken && pinState.pinResetTokenHash && pinState.pinResetExpiresAt) {
+    const expMs = new Date(pinState.pinResetExpiresAt).getTime();
+    if (Date.now() <= expMs && hashSessionToken(input.resetToken) === pinState.pinResetTokenHash) {
+      verified = true;
+    }
+  }
+  if (!verified && input.password && input.userId) {
+    const user = await prisma.accountUser.findUnique({ where: { id: input.userId } });
+    if (user && verifyPassword(input.password, user.passwordHash)) {
+      verified = true;
+    }
+  }
+  if (!verified) {
+    throw Object.assign(
+      new Error("Please verify your account password or complete OTP / Google Authenticator verification first."),
+      { status: 403 }
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const newPinHash = hashPassword(cleanPin);
+  await mutateVendorExtendedState(input.vendorId, (ext) => {
+    ext.standbyPinHash = newPinHash;
+    ext.standbyPinEnabled = true;
+    ext.pinSetAt = nowIso;
+    delete ext.pinResetTokenHash;
+    delete ext.pinResetExpiresAt;
+  });
+
+  return { ok: true, hasPin: true, pinEnabled: true, pinSetAt: nowIso };
+}
+
+export async function deactivateSecurityPin(input: {
+  vendorId: string;
+  currentPin: string;
+}): Promise<{ ok: true; hasPin: true; pinEnabled: false }> {
+  const cleanPin = (input.currentPin || "").trim().replace(/\D/g, "");
+  if (cleanPin.length !== 6) {
+    throw Object.assign(new Error("Enter your current 6-digit PIN to deactivate."), { status: 400 });
+  }
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: input.vendorId },
+    select: { storefrontConfig: true },
+  });
+  const pinState = extractVendorPinState(vendor?.storefrontConfig);
+  if (!pinState.pinHash) {
+    throw Object.assign(new Error("No 6-digit security PIN is set on this account."), { status: 400 });
+  }
+  if (!verifySixDigitPinHash(cleanPin, pinState.pinHash)) {
+    throw Object.assign(new Error("Incorrect 6-digit PIN. Use 'Forgot PIN?' if you need to reset it."), {
+      status: 403,
+    });
+  }
+  await mutateVendorExtendedState(input.vendorId, (ext) => {
+    ext.standbyPinEnabled = false;
+  });
+  return { ok: true, hasPin: true, pinEnabled: false };
+}
+
+export async function activateSecurityPin(input: {
+  vendorId: string;
+  currentPin?: string;
+  resetToken?: string;
+  newPin?: string;
+}): Promise<{ ok: true; hasPin: true; pinEnabled: true }> {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: input.vendorId },
+    select: { storefrontConfig: true },
+  });
+  const pinState = extractVendorPinState(vendor?.storefrontConfig);
+
+  if (input.resetToken && input.newPin) {
+    const cleanNew = input.newPin.trim().replace(/\D/g, "");
+    if (cleanNew.length !== 6 || isWeakSixDigitPin(cleanNew)) {
+      throw Object.assign(new Error("Choose a strong 6-digit security PIN."), { status: 400 });
+    }
+    if (
+      !pinState.pinResetTokenHash ||
+      !pinState.pinResetExpiresAt ||
+      Date.now() > new Date(pinState.pinResetExpiresAt).getTime() ||
+      hashSessionToken(input.resetToken) !== pinState.pinResetTokenHash
+    ) {
+      throw Object.assign(
+        new Error("Verification token expired. Please verify via Email OTP or Google Authenticator again."),
+        { status: 403 }
+      );
+    }
+    const nowIso = new Date().toISOString();
+    const newHash = hashPassword(cleanNew);
+    await mutateVendorExtendedState(input.vendorId, (ext) => {
+      ext.standbyPinHash = newHash;
+      ext.standbyPinEnabled = true;
+      ext.pinSetAt = nowIso;
+      delete ext.pinResetTokenHash;
+      delete ext.pinResetExpiresAt;
+    });
+    return { ok: true, hasPin: true, pinEnabled: true };
+  }
+
+  if (!pinState.pinHash) {
+    throw Object.assign(new Error("No security PIN exists yet. Please create a new 6-digit PIN."), {
+      status: 400,
+    });
+  }
+  const cleanCurrent = (input.currentPin || "").trim().replace(/\D/g, "");
+  if (cleanCurrent.length !== 6 || !verifySixDigitPinHash(cleanCurrent, pinState.pinHash)) {
+    throw Object.assign(
+      new Error("Incorrect 6-digit PIN. Forgot your PIN? Use Email OTP or Google Authenticator to reset it."),
+      { status: 403 }
+    );
+  }
+  await mutateVendorExtendedState(input.vendorId, (ext) => {
+    ext.standbyPinEnabled = true;
+  });
+  return { ok: true, hasPin: true, pinEnabled: true };
+}
+
+export async function changeSecurityPin(input: {
+  vendorId: string;
+  currentPin: string;
+  newPin: string;
+}): Promise<{ ok: true; hasPin: true; pinEnabled: true; pinSetAt: string }> {
+  const cleanCurrent = (input.currentPin || "").trim().replace(/\D/g, "");
+  const cleanNew = (input.newPin || "").trim().replace(/\D/g, "");
+  if (cleanCurrent.length !== 6 || cleanNew.length !== 6) {
+    throw Object.assign(new Error("Both current and new PINs must be 6 digits."), { status: 400 });
+  }
+  if (cleanCurrent === cleanNew) {
+    throw Object.assign(new Error("New PIN must be different from your current PIN."), { status: 400 });
+  }
+  if (isWeakSixDigitPin(cleanNew)) {
+    throw Object.assign(
+      new Error("Please choose a stronger 6-digit PIN (avoid repeating or sequential digits)."),
+      { status: 400 }
+    );
+  }
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: input.vendorId },
+    select: { storefrontConfig: true },
+  });
+  const pinState = extractVendorPinState(vendor?.storefrontConfig);
+  if (!pinState.pinHash) {
+    throw Object.assign(new Error("No existing PIN found. Please create one first."), { status: 400 });
+  }
+  if (!verifySixDigitPinHash(cleanCurrent, pinState.pinHash)) {
+    throw Object.assign(new Error("Current 6-digit PIN is incorrect."), { status: 403 });
+  }
+  const nowIso = new Date().toISOString();
+  const nextHash = hashPassword(cleanNew);
+  await mutateVendorExtendedState(input.vendorId, (ext) => {
+    ext.standbyPinHash = nextHash;
+    ext.standbyPinEnabled = true;
+    ext.pinSetAt = nowIso;
+  });
+  return { ok: true, hasPin: true, pinEnabled: true, pinSetAt: nowIso };
+}
+
+export async function requestSecurityPinResetOtp(input: {
+  vendorId: string;
+  email: string;
+  businessName: string;
+}): Promise<{ ok: true; emailMasked: string; expiresInSeconds: number }> {
+  const email = input.email.trim().toLowerCase();
+  if (!email) {
+    throw Object.assign(new Error("No verified email address found on this account."), { status: 400 });
+  }
+  const rawCode = String(crypto.randomInt(100000, 999999));
+  const codeHash = hashSessionToken(`pinreset:${email}:${rawCode}`);
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+  await prisma.otpVerification.create({
+    data: {
+      vendorId: input.vendorId,
+      phone: email,
+      code: codeHash,
+      purpose: "PIN_RESET",
+      expiresAt,
+    },
+  });
+
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    const fromEmail = process.env.EMAIL_FROM?.trim() || "Caterlog Security <no-reply@caterlog.store>";
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [email],
+        subject: "Your Caterlog 6-Digit PIN Reset Verification Code",
+        html: `<p>Hi ${input.businessName},</p><p>Use this 6-digit verification code to reset your Caterlog Security PIN:</p><h2 style="letter-spacing:4px;font-family:monospace;">${rawCode}</h2><p>This code expires in 10 minutes. If you did not request this, secure your account immediately.</p>`,
+      }),
+    }).catch((err) => console.warn("[auth:pin-reset-otp] Resend dispatch error:", err));
+  } else {
+    console.info(`[auth:pin-reset-otp] PIN reset OTP for ${email}: ${rawCode}`);
+  }
+
+  return {
+    ok: true,
+    emailMasked: maskEmailAddress(email),
+    expiresInSeconds: 10 * 60,
+  };
+}
+
+export async function verifySecurityPinResetChannel(input: {
+  vendorId: string;
+  email: string;
+  channel: "EMAIL_OTP" | "GOOGLE_AUTH";
+  code: string;
+  verifyTotp?: (code: string) => boolean;
+}): Promise<{ verified: true; resetToken: string; expiresAt: string }> {
+  const cleanCode = (input.code || "").trim().replace(/\D/g, "");
+  if (cleanCode.length !== 6) {
+    throw Object.assign(new Error("Please enter a valid 6-digit verification code."), { status: 400 });
+  }
+
+  if (input.channel === "GOOGLE_AUTH") {
+    if (!input.verifyTotp || !input.verifyTotp(cleanCode)) {
+      throw Object.assign(
+        new Error("Invalid 6-digit Google Authenticator code. Ensure your device clock is synced and try again."),
+        { status: 403 }
+      );
+    }
+  } else {
+    const email = input.email.trim().toLowerCase();
+    const expectedHash = hashSessionToken(`pinreset:${email}:${cleanCode}`);
+    const latestOtp = await prisma.otpVerification.findFirst({
+      where: {
+        phone: email,
+        purpose: "PIN_RESET",
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!latestOtp || latestOtp.code !== expectedHash) {
+      throw Object.assign(
+        new Error("Invalid or expired Email OTP code. Please request a fresh code."),
+        { status: 403 }
+      );
+    }
+    await prisma.otpVerification.update({
+      where: { id: latestOtp.id },
+      data: { consumedAt: new Date() },
+    });
+  }
+
+  const resetToken = crypto.randomBytes(24).toString("hex");
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  await mutateVendorExtendedState(input.vendorId, (ext) => {
+    ext.pinResetTokenHash = hashSessionToken(resetToken);
+    ext.pinResetExpiresAt = expiresAt;
+  });
+
+  return { verified: true, resetToken, expiresAt };
+}
+
+export async function confirmSecurityPinReset(input: {
+  vendorId: string;
+  rawSessionToken?: string;
+  resetToken: string;
+  newPin: string;
+  unlockStandby?: boolean;
+}): Promise<{ ok: true; hasPin: true; pinEnabled: true; unlocked: boolean }> {
+  const cleanPin = (input.newPin || "").trim().replace(/\D/g, "");
+  if (cleanPin.length !== 6) {
+    throw Object.assign(new Error("New Security PIN must be exactly 6 digits."), { status: 400 });
+  }
+  if (isWeakSixDigitPin(cleanPin)) {
+    throw Object.assign(
+      new Error("Please choose a stronger 6-digit PIN (avoid repeating or sequential digits)."),
+      { status: 400 }
+    );
+  }
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: input.vendorId },
+    select: { storefrontConfig: true },
+  });
+  const pinState = extractVendorPinState(vendor?.storefrontConfig);
+  if (
+    !input.resetToken ||
+    !pinState.pinResetTokenHash ||
+    !pinState.pinResetExpiresAt ||
+    Date.now() > new Date(pinState.pinResetExpiresAt).getTime() ||
+    hashSessionToken(input.resetToken) !== pinState.pinResetTokenHash
+  ) {
+    throw Object.assign(
+      new Error("PIN reset session expired. Please verify via Email OTP or Google Authenticator again."),
+      { status: 403 }
+    );
+  }
+
+  const now = new Date();
+  const newHash = hashPassword(cleanPin);
+  await mutateVendorExtendedState(input.vendorId, (ext) => {
+    ext.standbyPinHash = newHash;
+    ext.standbyPinEnabled = true;
+    ext.pinSetAt = now.toISOString();
+    delete ext.pinResetTokenHash;
+    delete ext.pinResetExpiresAt;
+  });
+
+  let unlocked = false;
+  if (input.unlockStandby && input.rawSessionToken) {
+    const tokenHash = hashSessionToken(input.rawSessionToken);
+    const legacyHash = hashLegacySessionToken(input.rawSessionToken);
+    const updated = await prisma.vendorAuthSession.updateMany({
+      where: {
+        OR: [{ token: tokenHash }, { token: legacyHash }],
+        revokedAt: null,
+      },
+      data: { usedAt: now },
+    });
+    unlocked = updated.count > 0;
+  }
+
+  return { ok: true, hasPin: true, pinEnabled: true, unlocked };
 }
 
 function verifySixDigitPinHash(pin: string, storedHash: string): boolean {
@@ -661,10 +1119,12 @@ export async function resolveAuthenticatedSession(
     return null;
   }
 
-  // Tier 1: Inactivity Standby Lock (>= 15 minutes idle requires 6-digit security passcode)
-  const standbyLocked = idleMs >= INACTIVITY_STANDBY_MS;
+  // Tier 1: Inactivity Standby Lock (>= 15 minutes idle requires 6-digit security passcode when enabled)
+  const pinState = extractVendorPinState(session.vendor.storefrontConfig);
+  const hasSecurityPin = Boolean(pinState.pinHash);
+  const securityPinEnabled = pinState.pinEnabled;
+  const standbyLocked = idleMs >= INACTIVITY_STANDBY_MS && (securityPinEnabled || !hasSecurityPin);
   const standbyExpiresAt = new Date(lastActiveAt.getTime() + STANDBY_HARD_LIMIT_MS);
-  const hasSecurityPin = Boolean(extractVendorPinHash(session.vendor.storefrontConfig));
 
   // Throttle activity heartbeat writes to PostgreSQL (at most once per 60s when active)
   if (options?.touchActivity !== false && !standbyLocked && idleMs >= 60_000) {
@@ -692,6 +1152,7 @@ export async function resolveAuthenticatedSession(
     standbyLocked,
     standbyExpiresAt: standbyExpiresAt.toISOString(),
     hasSecurityPin,
+    securityPinEnabled,
     inactivityStandbyMs: INACTIVITY_STANDBY_MS,
     standbyHardLimitMs: STANDBY_HARD_LIMIT_MS,
   };
