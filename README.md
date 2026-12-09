@@ -1,336 +1,149 @@
 # Caterlog
 
-**Commerce Infrastructure for Chat-First African Vendors**
+**Commerce, Dropshipping & Conversion Infrastructure for Chat-First African Vendors**
 
-[![Stage](https://img.shields.io/badge/Stage-Stage%201%20(MVP%20Core)-blue)](#8-implementation-roadmap--repository-status)
-[![Architecture](https://img.shields.io/badge/Architecture-Headless%20Modular%20Monolith-success)](#3-system-architecture)
-[![Compliance](https://img.shields.io/badge/Compliance-NDPR%20Ready-orange)](#5-database-schema--monetary-integrity)
+[![Status](https://img.shields.io/badge/Status-Production%20Beta-emerald)](#9-implementation-roadmap--repository-status)
+[![Architecture](https://img.shields.io/badge/Architecture-Multi--Tenant%20Headless%20Monolith-blue)](#3-system-architecture--topology)
+[![Database](https://img.shields.io/badge/Database-Neon%20PostgreSQL%20%2B%20Prisma%20(43%20Models)-indigo)](#7-database-schema--monetary-integrity)
+[![Compliance](https://img.shields.io/badge/Security-Bank--Grade%202--Tier%20Session%20%2B%20NDPR-orange)](#5-security-authentication--admin-controls)
 
-> *"We don't want to build the next marketplace. We want to give every existing WhatsApp and Instagram vendor the commerce backend of a real marketplace — without asking them to change how they sell."*
-
----
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
+> *"We don't want to build the next marketplace. We want to give every WhatsApp, Instagram, and solo brand vendor the commerce, dropshipping, and conversion backend of a real marketplace — without forcing paid AI credit costs or asking them to change how they sell."*
 
 ---
 
 ## Table of Contents
 
 1. [Overview & Core Value Proposition](#1-overview--core-value-proposition)
-2. [The 6-Layer Platform Architecture](#2-the-6-layer-platform-architecture)
+2. [Subscription Tiers & Platform Capabilities](#2-subscription-tiers--platform-capabilities)
 3. [System Architecture & Topology](#3-system-architecture--topology)
-4. [How the WhatsApp & Co-Pilot Engine Works](#4-how-the-whatsapp--co-pilot-engine-works)
-5. [Dual-Access Vendor Management (WhatsApp Keywords + Web Dashboard)](#5-dual-access-vendor-management-whatsapp-keywords--web-dashboard)
+4. [Zero-AI WhatsApp Co-Pilot & Multi-Channel Sync](#4-zero-ai-whatsapp-co-pilot--multi-channel-sync)
+5. [Security, Authentication & Super Admin Controls](#5-security-authentication--admin-controls)
 6. [Repository Structure (Monorepo Map)](#6-repository-structure-monorepo-map)
 7. [Database Schema & Monetary Integrity](#7-database-schema--monetary-integrity)
-8. [Quick Start & Testing with Your WhatsApp](#8-quick-start--testing-with-your-whatsapp)
+8. [Quick Start, Testing & Deployment](#8-quick-start-testing--deployment)
 9. [Implementation Roadmap & Repository Status](#9-implementation-roadmap--repository-status)
 10. [Documentation Index](#10-documentation-index)
 
 ---
 
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
----
-
 ## 1. Overview & Core Value Proposition
 
-Most retail commerce in Nigeria and across Africa happens inside **WhatsApp chats, WhatsApp Status replies, and Instagram DMs**—not on traditional e-commerce websites. Vendors post product photos, buyers ask *"How much?"* or *"Send account,"* payments happen via bank transfer, and vendors track stock and orders in their heads or notebooks.
+Most retail commerce in Nigeria and across Africa happens inside **WhatsApp chats, WhatsApp Status replies, and Instagram DMs**. Vendors post product photos, buyers ask *"How much?"* or *"Send account,"* transfers happen manually, and stock is tracked in notebooks.
 
-**Caterlog (Duka)** drops an automated transaction, inventory, and verification layer directly into the conversations vendors are already having:
-- **In-Chat Bank Transfer Automation:** Generates dynamic 10-digit NUBAN virtual accounts (via Monnify) directly inside WhatsApp, verifies bank transfers server-to-server, and pushes `PAID` receipts back into the chat thread.
-- **Smart Co-Pilot (Autonomous Idle Takeover):** If a vendor is online/away (e.g., in traffic, packing orders, or sleeping) and doesn't reply within a configurable window (default `60s`), Caterlog steps in automatically—matching WhatsApp Status product photos, quoting live stock and shipping fees, and closing the sale end-to-end.
-- **Dual-Access Operations:** Vendors can run their entire store (check revenue breakdowns, set shipping fees, create discount codes, update stock, track pending transfers) either via **WhatsApp Keyword Commands** or through the **Mobile-First Web Dashboard**.
-- **Zero-Setup Auto-Generated Website:** Because Layer 1 structures the vendor's catalog, prices, photos, shipping zones, and best-sellers as a byproduct of chat sales, Caterlog can automatically generate a live, synchronized e-commerce website for the vendor with zero data re-entry.
+**Caterlog** drops a complete, multi-tenant commerce, storefront, dropship network, and CRM funnel layer directly underneath the channels vendors already use:
 
----
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
+- **In-Chat Bank Transfer & Card Automation:** Generates dynamic 10-digit NUBAN virtual accounts (via Monnify) directly inside WhatsApp and Web Storefronts, verifies payments server-to-server, and issues tamper-evident receipts.
+- **Zero-AI Deterministic Co-Pilot:** Built without paid LLM APIs to keep merchant subscriptions affordable. Matches product queries, Color × Size variants, WhatsApp Status photos (`pHash`), delivery zones, and natural intents (`"I want to checkout"`, tracking, delivery fees) in milliseconds—always pulling product images from the Caterlog Dashboard as the single source of truth.
+- **Auto-Generated Storefronts & Dedicated Single Product Pages:** Every vendor instantly gets a live multi-tenant website (`/[slug]`), dedicated **Single Product Pages** (`/[slug]/product/[sku]`) for meaningful product flier sharing, dynamic OpenGraph store preview cards, and real-time PostgreSQL cart-hold stock synchronization.
+- **CartFlows-Style Marketing & Funnels CRM:** Built-in **Upsells / Order Bumps**, **Product Combos ("Frequently Bought Together")**, **Automatic Quantity / Volume Discounts**, **Image + Text Welcome Popups**, **Top Announcement Bar**, **Dynamic Lead Capture Forms** (`/[slug]/form/[formSlug]`), **Newsletter & Email Broadcasts**, **Abandoned Checkout Recovery**, **Campaign UTM Tracking**, and **Smart Customer Segments**.
+- **Dropship Network & Automated Split Settlements:** Resellers mirror inventory from verified Growth & Concierge suppliers with real-time stock propagation. When a mirrored order is paid, Monnify splits settle **wholesale cost + shipping fee** directly to the supplier (who manages dispatch & courier fulfillment, auto-propagating shipment status back to the reseller) while the reseller keeps their exact net margin.
+- **Payment-Validated Advance Product Booking:** Supports both B2B supplier bulk bookings (via Business Wallet, Card, or Bank Transfer) and public Storefront advance bookings with MOQ, lead-time, and upfront deposit validation.
 
 ---
 
-## 2. The 6-Layer Platform Architecture
+## 2. Subscription Tiers & Platform Capabilities
 
-Caterlog is designed as six compounding layers. A vendor can stop at Layer 1 and immediately run a better business; each subsequent layer consumes the data generated by the layer beneath it.
+Pricing is dynamically synced from the shared `PlatformSetting` table (`ngnUsdtRate`, `fxBufferPercent`, `platformFeeBps`, and tier USD prices), with automated **1-week, 3-day, and 1-day** renewal reminders, optional **Auto-Renew**, a **7-day adaptive grace period**, and real-time `SubscriptionInvoice` logging.
 
-| Layer | Name | Summary | Monetization Role |
-| :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
---- | :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
---- | :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
---- | :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
---- |
-| **Layer 1** | **Chat Commerce Core** | In-chat virtual account generation, Smart Co-Pilot idle takeover, WhatsApp Status image matching, atomic stock locks, and Dual-Access Dashboard. | Free / Low-friction acquisition engine that captures structured catalog & order data. |
-| **Layer 2** | **Verification & Trust** | NDPR-compliant BVN/NIN/NUBAN identity verification and tamper-evident server-rendered Verified Seller badges in chat & checkout. | Increases buyer conversion across strangers and establishes platform trust. |
-| **Layer 3** | **Auto-Generated Website** | Instant, live multi-tenant storefront generated automatically from Layer 1 catalog, shipping, and order data. | Primary recurring SaaS subscription revenue. |
-| **Layer 4** | **Progressive Design Tiers** | **Standard** (category-matched templates), **Guided** (safe token customizer), and **Custom** (rapid bespoke design built on `@caterlog/storefront-ui`). | High-margin premium subscription & one-time bespoke design tier. |
-| **Layer 5** | **Multi-Channel Sync** | Single source of truth for inventory across WhatsApp, Instagram, and Web Storefront + Unified Order Inbox. | Core retention lock-in (eliminates cross-channel overselling). |
-| **Layer 6** | **Intelligence & Financing** | Anonymized informal retail demand intelligence + consent-based verified revenue history for licensed lending partners. | Post-scale B2B data licensing & financing referral revenue. |
-
----
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
+| Tier | Role Key | Default Price | Key Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Reseller** | `reseller` | `$5 / mo` | Mirror inventory from nationwide suppliers, storefront catalog, automated margin splits, supplier-managed shipping, newsletter & lead capture, UTM links. |
+| **Solo Brand (Starter)** | `starter` | `$10 / mo` | Own product catalog with Color × Size variant matrix, Storefront & Single Product Pages, Payment-Validated Advance Bookings, Full Marketing & Funnels CRM, Email Broadcasts, Shipbubble / Rider Dispatch. |
+| **Growth** | `growth` | `$15 / mo` | Everything in Starter + Full Brand Website Studio, Supplier Network publishing (resellers can mirror your catalog), Market Boost, Advanced Analytics, and Team & Audit (up to 4 staff). |
+| **Concierge (Pro)** | `pro` | `$20 / mo` | Everything in Growth + Dedicated Reseller Distribution Network, Wholesale Bookings Hub, Priority Trust & Settlement Controls, and Unlimited Team Seats. |
 
 ---
 
 ## 3. System Architecture & Topology
 
-Caterlog follows a **Headless Modular Monolith** architecture backed by an **Asynchronous Idempotent Webhook Pipeline** and a **Multi-Tenant Storefront Rendering Engine**.
+Caterlog is a **Multi-Tenant Headless Modular Monolith** powered by a shared **Neon PostgreSQL** database (43 Prisma models) and synchronized with the **Caterlog Super Admin Control Panel**.
 
 ```mermaid
 flowchart TD
-    subgraph Channels["Presentation & Channel Layer (Stateless Consumers)"]
-        WA["WhatsApp Cloud API & Coexistence\n(Buyer Chats + Vendor Keyword CLI)"]
-        Dashboard["Vendor Web Dashboard (PWA)\n(Kanban, Analytics, Shipping & Promos)"]
-        Storefront["Multi-Tenant Storefront Engine\n(Stage 3 Auto-Generated Websites + OG Cards)"]
+    subgraph Channels["Client & Channel Surfaces"]
+        WA["WhatsApp Cloud API\n(Zero-AI Co-Pilot + Vendor CLI)"]
+        Dashboard["Vendor Command Dashboard (Next.js)\n(Orders, Catalog, Marketing CRM, Bookings, Security)"]
+        Storefront["Multi-Tenant Storefront (Next.js)\n(/[slug], /product/[sku], /form/[formSlug], /track/[code])"]
     end
 
-    subgraph Edge["Ingestion & API Gateway"]
-        APIGW["REST / tRPC API Controllers"]
-        WebhookIngest["Webhook Signature Verifier\n(<50ms 200 OK Acknowledge)"]
-        Queue["BullMQ / Redis Job Queues\n(Webhooks, Co-Pilot Timers, Stock Expiry)"]
+    subgraph API["Caterlog API & Multi-Tenant Engine (apps/api)"]
+        Router["HTTP REST API & Webhook Gateway\n(CORS, Security Headers, HMAC Verification)"]
+        Pool["TenantEnginePool\n(DB-Synced Multi-Tenant LRU Cache)"]
+        Marketing["Marketing & Funnels CRM\n(Upsells, Combos, Auto Discounts, Forms, Popups)"]
+        Auth["Production Auth & 6-Digit PIN Engine\n(scrypt-v2, 2-Tier Standby Lock, Email OTP, TOTP)"]
+        AdminSync["Super Admin Controls Cache\n(Kill-Switches, Blacklist, Blocklist, Dynamic FX)"]
     end
 
-    subgraph Core["Caterlog Headless Commerce Core (packages/commerce-core)"]
-        CatalogSvc["Catalog & Atomic Inventory Service\n(SKU + pHash Image Matcher)"]
-        OrderSvc["Order & Stock Reservation State Machine"]
-        PaymentSvc["Payment Reconciliation Service\n(Server-to-Server Verification)"]
-        PromoShipSvc["Shipping Zone & Discount Engine"]
-        CopilotSvc["Smart Co-Pilot & Session Handoff Engine"]
-        AnalyticsSvc["Ledger & Transactional Breakdown Service"]
+    subgraph Storage["Shared Persistence & Media"]
+        Neon[("Neon PostgreSQL\n(43 Prisma Models)")]
+        ObjectStore[("S3 / Neon Object Storage\n(Product & Popup Media)")]
     end
 
-    subgraph Storage["Persistence Layer"]
-        PG[("PostgreSQL\n(ACID Relational Core)")]
-        Redis[("Redis\n(Timers, Locks & Magic Links)")]
-        CDN[("Cloudflare R2 / S3\n(Product Media)")]
+    subgraph Providers["External Integrations"]
+        Monnify["Monnify API\n(Dynamic NUBAN, Card & Split Settlements)"]
+        Shipbubble["Shipbubble Logistics\n(Live Courier Rates & Waybills)"]
+        Resend["Resend Email\n(Verification OTP, PIN Reset, Broadcasts)"]
     end
 
-    subgraph Providers["External Providers"]
-        Monnify["Monnify API\n(Dynamic NUBAN & Subaccounts)"]
-        KYC["Identity Verification APIs\n(Stage 2 BVN/NIN/NUBAN)"]
-    end
+    WA <--> Router
+    Dashboard <--> Router
+    Storefront <--> Router
 
-    WA <--> WebhookIngest
-    Monnify --> WebhookIngest
-    WebhookIngest --> Queue
-    Queue --> PaymentSvc
-    Queue --> CopilotSvc
-    Queue --> OrderSvc
+    Router --> AdminSync
+    Router --> Auth
+    Router --> Marketing
+    Router --> Pool
 
-    Dashboard --> APIGW
-    Storefront --> APIGW
-    APIGW --> Core
+    Pool --> Neon
+    Marketing --> Neon
+    Auth --> Neon
+    AdminSync --> Neon
+    Router --> ObjectStore
 
-    PaymentSvc <--> Monnify
-    Core --> PG
-    Core --> Redis
-    CatalogSvc --> CDN
+    Pool <--> Monnify
+    Pool <--> Shipbubble
+    Auth --> Resend
+    Marketing --> Resend
 ```
 
-### Non-Negotiable Architectural Principles
-1. **Strict Headless Separation:** Domain logic in `packages/commerce-core` has zero dependency on HTTP, WhatsApp message templates, or React components.
-2. **Server-Verified State Machine:** Orders never transition to `PAID` based on client redirects. Payment state changes require both a valid provider HMAC webhook signature and an independent server-to-server `GET /transactions/{ref}` verification call.
-3. **Kobo-Only Financial Math:** All currency fields (`basePriceKobo`, `shippingFeeKobo`, `discountAmountKobo`, `totalAmountKobo`, `amountPaidKobo`) are stored and calculated as integer kobo (`₦1.00 = 100 kobo`) to eliminate floating-point rounding bugs.
+### Non-Negotiable Engineering Principles
+1. **Kobo-Only Financial Math:** All monetary values (`basePriceKobo`, `shippingFeeKobo`, `discountAmountKobo`, `totalAmountKobo`, `supplierShareKobo`, `resellerShareKobo`, `platformFeeKobo`) use integer kobo (`₦1.00 = 100 kobo`).
+2. **Accurate Tier Revenue Calculation:** Shipping fees are never inflated into merchant revenue, and platform fees (`platformFeeBps`) are charged strictly on merchandise subtotal (`totalAmountKobo - shippingFeeKobo`). Reseller revenue reflects exact net margin after wholesale cost, shipping, and platform fees.
+3. **Serverless DB Synchronization:** `TenantEnginePool` continuously syncs fresh snapshots from Neon PostgreSQL (`syncFromDatabase()`) so product edits (including Super Admin price overrides), storefront orders, and mirrored stock updates never drift across warm Lambda instances.
+4. **Supplier-Owned Dropship Fulfillment:** Resellers never trigger shipping for mirrored products; suppliers receive wholesale cost + shipping fee, handle dispatch via Shipbubble or local rider, and automatically propagate `OUT_FOR_DELIVERY` / `FULFILLED` updates back to the reseller's order and buyer tracking page.
 
 ---
 
-## Platform Capabilities
+## 4. Zero-AI WhatsApp Co-Pilot & Multi-Channel Sync
 
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
+- **Dashboard as Single Source of Truth:** Product photos, prices, Color × Size variants, and stock always come directly from the Caterlog Dashboard (never scraped from WhatsApp Catalog).
+- **Natural Deterministic Intent Recognition:** Recognizes natural phrases (`"I want to checkout"`, `"how much is delivery"`, `"track my order"`, `"show my cart"`, token-scored color & size matching) with zero AI credit overhead.
+- **Voice Notes Policy:** Inbound customer audio/voice notes are **not** transcribed via AI—Caterlog immediately sends a clean alert to the store owner that a customer sent a voice/audio message requiring their attention.
+- **WhatsApp Health & Blocklist Telemetry:** Enforces global and per-vendor `BlockedWhatsappUser` filtering at the top of the webhook handler, updates `Vendor.lastWebhookAt`, and marks `Vendor.whatsappStatus = "TOKEN_EXPIRED"` on Meta HTTP 401 / error 190.
+- **Cross-Channel Cart Holds:** Storefront checkouts hold stock in PostgreSQL (`ActiveCartHold`) so simultaneous WhatsApp and Web shoppers cannot oversell the last unit.
 
 ---
 
-## 4. How the WhatsApp & Co-Pilot Engine Works
+## 5. Security, Authentication & Super Admin Controls
 
-Unlike Telegram, WhatsApp does not allow third-party inline bots inside personal chats, and Nigerian vendors refuse to give up their WhatsApp Business mobile app. Caterlog solves this using:
+### Bank-Grade 2-Tier Session Security
+- **Email Verification on Signup:** New accounts verify a 6-digit OTP code sent to their email before account creation.
+- **Tier 1 — Inactivity Standby Lock (`15m`):** After 15 minutes of inactivity (or manual **🔒 Lock Screen**), protected business endpoints return HTTP `423 SESSION_STANDBY_LOCKED` until unlocked with the 6-digit Security PIN.
+- **Tier 2 — Hard Standby & Session Expiry (`2h` Standby / `8h` Absolute):** Exceeding the 2-hour standby window or 8-hour absolute session lifetime revokes the session and requires a full password login.
 
-1. **Meta WhatsApp Business App Coexistence + Companion Bot:** Vendors keep using their WhatsApp Business mobile app while Caterlog receives real-time `messages` and `message_echoes` webhooks on the backend.
-2. **Smart Co-Pilot (Idle Detection & Autonomous Closing):**
-   - Tracks `lastVendorMessageAt` per conversation thread.
-   - In **`COPILOT` mode** (default `60s`, vendor-editable), if a buyer asks about a product and the vendor is busy/inactive for 60 seconds, Caterlog automatically steps in, checks stock, collects delivery zone via native WhatsApp Flows, generates a dynamic Monnify 10-digit account, and reconciles payment.
-   - Also supports **`FULL_AUTO` mode** (`<2s` instant response) and **`MANUAL` mode**.
-3. **WhatsApp Status Auto-Matching (`pHash`):**
-   - When a vendor uploads a product photo, Caterlog stores a 64-bit perceptual image hash (`imagePhash`).
-   - When a buyer swipes up on a vendor's WhatsApp Status photo and replies *"How much?"*, Caterlog matches the quoted image hash against the catalog in `<10ms` and replies with the exact price, remaining stock, and checkout button.
-4. **In-Chat Dynamic NUBAN Generation & Copyable Bubble:**
-   - Generates a time-bound Monnify invoice virtual account (default `15 mins`, vendor-editable) and locks the inventory in `StockReservation`.
-   - Sends the formatted invoice followed immediately by a message bubble containing **only** the 10-digit account number so the buyer can 1-tap copy and paste into OPay, Moniepoint, Kuda, or GTBank.
-   - Automatically handles **Exact Payments**, **Overpayments**, and **Partial Payments** (e.g., if a buyer forgets to include the shipping fee, Caterlog marks the order `PARTIALLY_PAID`, extends the stock lock, and prompts the buyer for the exact balance).
+### Complete 6-Digit Security PIN Lifecycle
+- **Create PIN:** Requires 6 non-weak digits (blocks `000000`, `123456`, etc.), confirmation, and account password (or verified reset token).
+- **Deactivate PIN:** Requires current 6-digit PIN (preserves hashed PIN so reactivation can verify it).
+- **Activate / Re-Enable PIN:** Requests existing 6-digit PIN, or routes through **Forgot your PIN?**.
+- **Change PIN:** Requires current PIN + new PIN confirmation (rejects reusing the same PIN).
+- **Forgot / Reset PIN (Secondary-Channel Verification):** Available in **Settings → Security** and on the **Standby Lock Overlay**. Users verify identity via **Email OTP** (10-min TTL) or **Google Authenticator (RFC 6238 TOTP)** to receive a single-use 5-minute `pinResetToken` and set a new PIN.
 
----
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
----
-
-## 5. Dual-Access Vendor Management (WhatsApp Keywords + Web Dashboard)
-
-Vendors can manage their entire store from **WhatsApp Keywords** when on the go, or hop into the **Web Dashboard** via a passwordless 1-tap magic link (`dashboard`). Both surfaces invoke the exact same `commerce-core` methods:
-
-| Feature | WhatsApp Keyword Command (Vendor Chat) | Web Dashboard Equivalent |
-| :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
---- | :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
---- | :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
---- |
-| **Passwordless Login** | `dashboard` or `login` *(returns 15m Magic Link)* | WhatsApp OTP / Magic Link Login |
-| **Revenue & Breakdown** | `sales`, `sales today`, `sales week`, `sales month` | Interactive Revenue Charts, Channel Split & Ledger Export |
-| **Add / Update Product** | Send Photo + Caption: `Zara Heel, 25000, stock 5` | Catalog Manager UI & Bulk Editor |
-| **Update Stock** | `stock SHOE-01 10` *(or reply `stock 10` to photo)* | Inline Inventory Counter |
-| **Shipping Zones** | `shipping`, `ship Ibadan #6000`, `shipping add Lekki 3500`, `shipping delete 2` | Shipping Matrix & Delivery Rate Builder |
-| **Discounts & Promos** | `discount`, `disc VIP #5000`, `discount add PAYDAY 10%`, `discount end PAYDAY` | Promotions & Flash Sale Manager |
-| **Pending & Paid Orders** | `pending`, `paid`, `remind ORD-882` | Live Order Kanban (`Pending` → `Paid` → `Dispatched`) |
-| **Mark Dispatched** | `dispatch ORD-882 08031112222` | `[Mark Dispatched]` Modal + Automated Buyer Alert |
-| **Co-Pilot Mode & Delay** | `mode copilot`, `mode copilot 90s`, `mode auto`, `mode off` | Top-Bar Co-Pilot Status Toggle & Timer Slider |
-| **Stock Hold Timer** | `hold 20` *(sets transfer reservation window to 20 mins)* | Store Settings -> Stock Reservation TTL |
-
----
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
+### Super Admin Control Panel Sync (Shared Neon DB)
+- **Global Kill-Switches (`PlatformSetting`):** `maintenanceMode`, `pauseNewSignups`, `pausePayouts`, `pauseWhatsappBot` (cached 45s).
+- **Permanent Ban & Anti-Re-Registration (`PlatformBlacklist`):** Blocks banned emails, phones, `kycIdentityHash`, `cacNumber`, and `bankAccountNum` on signup and KYC submission; blocks `BANNED` / `DELETED` / `lockedUntil` accounts on login.
+- **Store Pause & Conservatorship:** Respects `Vendor.storePaused` on public storefronts/checkouts/bookings and `Vendor.conservatorshipActive` on merchant logins.
+- **Dormancy Auto-Wake:** Updates `AccountUser.lastActivityAt` and automatically reactivates `DORMANT` merchants upon login.
+- **Dynamic Trust Levels (`Vendor.trustLevel`):** `0` = release on `DELIVERED`, `1` = release on `PICKED_UP`, `2` = instant Monnify split at checkout.
 
 ---
 
@@ -339,205 +152,95 @@ Vendors can manage their entire store from **WhatsApp Keywords** when on the go,
 ```text
 caterlog/
 ├── apps/
-│   ├── api/                 # Stage 1.4 HTTP API, WhatsApp/Monnify Webhooks, Co-Pilot Engine & OG Card Renderer
-│   ├── dashboard/           # Stage 1.5 Next.js + TypeScript Vendor Command Dashboard & Live Simulator
-│   └── storefront/          # (Stage 3 — Deferred) Multi-Tenant Vendor Website & Hosted Checkout Engine
+│   ├── api/                      # Multi-tenant HTTP API, Webhooks, Auth/PIN, Marketing CRM, Cron & OG Cards
+│   ├── dashboard/                # Next.js Vendor Command Dashboard (Overview, Orders, Products, Marketing & Funnels, Bookings, Network, Notifications, Settings)
+│   └── storefront/               # Next.js Multi-Tenant Storefront (/[slug], /[slug]/product/[sku], /[slug]/form/[formSlug], /track/[shortCode], /terms, /privacy)
 ├── packages/
-│   ├── database/            # Stage 1.1 Prisma PostgreSQL Schema, Migrations & Seed Data
-│   ├── commerce-core/       # Stage 1.2 Pure Hexagonal Domain (domain/, ports/, services/, commands/)
-│   ├── integrations/        # Stage 1.3 Monnify Virtual Account + WhatsApp Cloud API Adapters
-│   ├── shared/              # Framework-free money utilities shared by domain & persistence layers
-│   └── storefront-ui/       # (Stage 3/4 — Deferred) Internal Design System SDK
+│   ├── database/                 # Shared 43-model Prisma PostgreSQL Schema, Migrations & Seed Data
+│   ├── commerce-core/            # Pure Hexagonal Domain Services, State Machine & Keyword Parser
+│   ├── integrations/             # Monnify, WhatsApp Cloud API & Shipbubble Adapters
+│   ├── storefront-blocks/        # Shared Themeable Storefront UI, Quick-View, Booking Modal, Popups & Live Sync
+│   └── shared/                   # Framework-free kobo money math & shared utilities
 ├── docs/
-│   ├── PLATFORM_CONCEPT.md       # Full 6-Layer Platform Vision & Business Model Specification
-│   ├── STAGE_1_SPEC.md           # Stage 1 Technical Specification, ER Diagram & API/Keyword Contracts
-│   └── WHATSAPP_TESTING_GUIDE.md # Step-by-Step Guide to Testing with Simulator or Physical WhatsApp Phone
-└── README.md                     # Living Repository Architecture & Status Guide (Updated Continuously)
+│   ├── PLATFORM_CONCEPT.md       # Platform Vision, 4-Tier Model & 6-Layer Architecture
+│   ├── STAGE_1_SPEC.md           # Technical Specification, 43-Model Schema & REST/Keyword Contracts
+│   └── WHATSAPP_TESTING_GUIDE.md # Simulator & Live Meta WhatsApp Cloud API Testing Guide
+└── README.md                     # Living Repository Documentation
 ```
-
----
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
 
 ---
 
 ## 7. Database Schema & Monetary Integrity
 
-The PostgreSQL database (defined in `packages/database/prisma/schema.prisma`) comprises **14 core tables**:
-- **Identity & Compliance:** `Vendor`, `VendorConsent` (NDPR opt-in audit trail).
-- **Catalog & Inventory:** `Product` (with `imagePhash`, `stockTotal`, `stockReserved`), `ProductVariant`.
-- **Pricing Rules:** `ShippingZone`, `Discount`.
-- **Orders & Locks:** `Customer`, `Order`, `OrderItem`, `StockReservation` (configurable TTL, default `15 mins`).
-- **Payments & Reconciliation:** `PaymentInvoice` (Monnify 10-digit NUBAN), `PaymentTransaction` (idempotent + server-verified proof).
-- **Automation & Audit:** `ChatSession` (Co-Pilot idle tracking), `CommerceEvent` (append-only ledger for analytics and Stage 6 financing).
+The shared Neon PostgreSQL schema ([`packages/database/prisma/schema.prisma`](packages/database/prisma/schema.prisma)) defines **43 Prisma models**, including:
 
-For full field-by-field definitions and state machine rules, see [`docs/STAGE_1_SPEC.md`](docs/STAGE_1_SPEC.md).
+- **Auth & Security:** `AccountUser`, `VendorAuthSession`, `OtpVerification`, `PlatformBlacklist`, `BlockedWhatsappUser`.
+- **Store & Catalog:** `Vendor`, `VendorConsent`, `Product`, `ProductVariant`, `ActiveCartHold`, `ResellerCatalogMirror`, `ResellerProductListing`.
+- **Orders & Payments:** `Customer`, `Order`, `OrderItem`, `StockReservation`, `PaymentInvoice`, `PaymentTransaction`, `ShippingZone`, `Discount`, `PayoutWithdrawal`, `SubscriptionInvoice`.
+- **Operations & Admin Sync:** `VendorNotification`, `PlatformSetting`, `VendorKycSubmission`, `TeamMember`, `ChatSession`, `CommerceEvent`.
 
----
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
+> **Shared DB Rule:** Never run `prisma migrate reset` or `prisma db push --accept-data-loss` against the shared Neon database. Use `npx prisma db pull && npx prisma generate` when pulling Super Admin schema updates.
 
 ---
 
-## 8. Quick Start & Testing with Your WhatsApp
+## 8. Quick Start, Testing & Deployment
 
-### Run All Unit & End-to-End Synchronization Tests
+### 1. Install Dependencies & Generate Prisma Client
 ```bash
-npm test
-```
-
-### Typecheck the Workspace & Build the Dashboard
-```bash
-npm run typecheck
-npm run build
-```
-
-### Choose In-Memory Demo or PostgreSQL Persistence
-The API runs in `DATA_MODE=memory` by default, using seeded demo data with no database needed. To persist vendors, products, stock, orders and payments in PostgreSQL:
-
-```bash
-# 1. Point DATABASE_URL at Neon, Supabase or a local Postgres instance
-#    (see .env.example), then apply the schema and seed the demo vendor.
+npm install
 npm run db:generate
-npm run db:migrate     # local development (prisma migrate dev)
-npm run db:seed
-
-# 2. Start the API against PostgreSQL
-DATA_MODE=database npm run dev:api
 ```
 
-For a hosted/staging database use `npm run db:deploy` instead of `db:migrate`; it applies the committed migrations without the interactive dev prompts.
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env` and set:
+- `DATABASE_URL` (Neon PostgreSQL connection string) & `DATA_MODE="database"`
+- `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY`, `MONNIFY_CONTRACT_CODE` (or `MONNIFY_SANDBOX_MOCK="true"` for local testing)
+- `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (or `WHATSAPP_SANDBOX_MOCK="true"`)
+- `RESEND_API_KEY` & `EMAIL_FROM` (for Email Verification OTPs, 6-Digit PIN Reset OTPs, and Marketing Broadcasts)
+- `SENTRY_DSN` (optional error telemetry) & `CRON_SECRET` (for `/api/v1/cron/order-lifecycle`)
 
-`PERSISTENCE_VENDOR_SLUG` selects which seeded vendor to hydrate (default `amaka-shoes`). On startup the engine loads that vendor plus its products, zones, discounts and recent orders, then mirrors every subsequent mutation through Prisma. `GET /health` reports the active `dataMode`, and `/api/v1/integrations/status` stays unchanged.
-
-> **Persistence slice scope:** the write-through store covers vendor settings, catalog, stock, discounts, shipping zones, order creation, payment reconciliation (idempotent by `providerTransactionRef`), reservation expiry and dispatch. Auth/multi-tenancy, durable background workers and webhook replay protection are the next backend slice.
-
-### Start the API, Webhook Server & Vendor Command Dashboard
+### 3. Run Locally
 ```bash
+# Start API (:4000) + Dashboard (:3000)
 npm run dev
+
+# Or run individual workspaces
+npm run dev:api
+npm run dev:dashboard
+npm run dev --workspace=@caterlog/storefront
 ```
-This starts both processes together:
-- **API & webhooks:** [http://localhost:4000](http://localhost:4000) — the root redirects to the dashboard.
-- **Next.js Vendor Dashboard:** [http://localhost:3000](http://localhost:3000)
 
-Run them separately when needed with `npm run dev:api` and `npm run dev:dashboard`. The API loads the root `.env` automatically when present. The dashboard reads `NEXT_PUBLIC_API_BASE_URL` at build time (set it in `apps/dashboard/.env.local`; default `http://localhost:4000`).
+### 4. Typecheck & Build Verification
+```bash
+npm run typecheck --workspace=@caterlog/api
+npm run typecheck --workspace=@caterlog/storefront-blocks
+npm run typecheck --workspace=@caterlog/storefront
+npm run typecheck --workspace=@caterlog/dashboard
+```
 
-Open the dashboard to:
-- **Manage live orders:** test full or partial Monnify transfers, expire an unpaid reservation and release stock, or mark a paid order dispatched.
-- **Manage catalog:** add products, update stock inline, and preview the live Dynamic OpenGraph Product Card (`/og/product/SHOE-01`).
-- **Manage shipping & discounts:** add/remove delivery zones and promo codes.
-- **Configure automation:** Co-Pilot Mode, idle takeover timer (`default 60s`), and stock hold TTL (`default 15m`).
-- **Use the Live WhatsApp Dual-Thread Simulator:** send any Vendor Keyword (`sales`, `shipping add Ikoyi 4000`, `discount add FLASH 15%`, `stock SHOE-01 12`, `mode copilot 90s`, `hold 20`, `dashboard`) or Buyer WhatsApp Status reply and watch the dashboard synchronize in real time over Server-Sent Events (SSE).
-
-### Connect Your Physical WhatsApp Phone (5-Minute Setup)
-See **[`docs/WHATSAPP_TESTING_GUIDE.md`](docs/WHATSAPP_TESTING_GUIDE.md)** for the step-by-step instructions to expose `http://localhost:4000/webhooks/whatsapp` via `cloudflared` or `ngrok` and connect Meta's free WhatsApp Cloud API Test Number to your personal phone.
-
----
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
+### 5. Deploy Reminder
+Whenever backend routes are added in `apps/api/src/server.ts` (such as `/api/v1/public/storefront/:slug/newsletter` or `/api/v1/auth/pin/*`), ensure the **`apps/api`** deployment is redeployed alongside **`apps/dashboard`** and **`apps/storefront`** so live requests hit the updated routes.
 
 ---
 
 ## 9. Implementation Roadmap & Repository Status
 
-This table tracks the live engineering progress of the repository and is updated as each module is built and verified:
-
-| Stage / Module | Status | Description |
-| :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
---- | :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
----: | :---
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
-
---- |
-| **Architecture & Stage 1 Specification** | ✅ Completed | System architecture, ER schema, Co-Pilot rules, and Dual-Access spec (`docs/STAGE_1_SPEC.md`). |
-| **Stage 1.1 — Monorepo & Database (`packages/database`)** | ✅ Completed | Workspace config, `docker-compose.yml`, 14-table Prisma PostgreSQL schema, kobo utilities, and Nigerian vendor seed script. |
-| **Stage 1.2 — Commerce Core (`packages/commerce-core`)** | ✅ Completed | Hexagonal domain core (`domain/`, `ports/`, `services/`, `commands/`), atomic stock locks, partial/full payment reconciliation, and WhatsApp keyword parser. |
-| **Stage 1.3 — Integrations (`packages/integrations`)** | ✅ Completed | Monnify Dynamic 10-digit NUBAN & Server Verification adapter + WhatsApp Cloud API & 1-tap copyable NUBAN bubble sender. |
-| **Stage 1.4 — API & Co-Pilot Engine (`apps/api`)** | ✅ Completed | Webhook endpoints (`/webhooks/whatsapp`, `/webhooks/monnify`), HMAC verification, Co-Pilot idle timer, reservation-expiry sweep, Dynamic OG Card (`/og/product/:sku`), and SSE sync API. |
-| **Stage 1.5 — Vendor Command Dashboard (`apps/dashboard`)** | ✅ Completed | Next.js 16 + TypeScript + Tailwind dashboard with orders, catalog, shipping, discounts, OG card preview, and a dual WhatsApp live simulator over SSE. |
-| **Stage 2 — Verification & Trust Layer** | ⏳ Next Up | BVN/NIN/NUBAN verification adapter, encrypted identity hash, appeals flow, and tamper-evident Verified Seller badges. |
-| **Stage 3+ — Auto-Generated Storefront (`apps/storefront`)** | 📋 Deferred | Multi-tenant vendor websites & `@caterlog/storefront-ui` design system (deferred until Stage 1–2 are verified). |
-
-> **Stage 1 runtime note:** the API defaults to `DATA_MODE=memory`, an in-memory single-vendor runtime with seeded demo data. Set `DATA_MODE=database` to hydrate the same engine from PostgreSQL and write every mutation through Prisma (`apps/api/src/persistence/`). The schema/migration and seed are ready. Durable background workers, multi-tenant auth/magic-link sessions and the live WhatsApp media-download/pHash pipeline are the next implementation slice.
-
----
-
-## Platform Capabilities
-
-- **Chat‑First Commerce Core** – WhatsApp & Instagram chat‑driven order flow with automatic virtual account generation, stock locking, and AI Co‑Pilot for idle handling.
-- **Role‑Based UI** – Vendors (suppliers) and dropshippers see tailored dashboards; permissions control access to Market‑Boost, Analytics, Teams & Audit, Reseller Distribution, Shipping Settings, etc.
-- **Market Boost & Discount Engine** – Category‑wide or product‑specific discounts, vendor‑specific promotions, and mirroring of entire categories to drop‑shippers.
-- **Inventory Mirroring & Real‑Time Sync** – Network view mirrors products; changes propagate instantly to the dashboard via SSE/Redis, keeping inventory consistent.
-- **Split‑Payment & Escrow Logic** – Automated split‑payment calculations, payout accounts, and split‑rule management for multi‑vendor orders.
-- **Analytics & Reporting** – Ledger service tracks revenue, commissions, and financial metrics; UI provides charts and export.
-- **Multi‑Channel Sync (Layer 5)** – Unified catalog across WhatsApp, Instagram, and auto‑generated storefront.
-- **Financing & Intelligence (Layer 6)** – Aggregated demand data for lender insights and financing offers.
+| Module / Capability | Status | Summary |
+| :--- | :---: | :--- |
+| **Headless Commerce Core & Neon Persistence** | ✅ Live | 43-model shared Prisma schema, kobo math, `TenantEnginePool` DB sync, Vercel 5m order-lifecycle cron. |
+| **Zero-AI WhatsApp Co-Pilot & Webhooks** | ✅ Live | Deterministic natural intents, `pHash` status matching, dashboard-first images, buyer blocklist, audio owner alert. |
+| **Multi-Tenant Storefront & Single Product Pages** | ✅ Live | `/[slug]`, `/[slug]/product/[sku]`, `/[slug]/form/[formSlug]`, `/track/[shortCode]`, dynamic OG link cards, Color × Size matrix. |
+| **Marketing & Funnels CRM Studio** | ✅ Live | CartFlows-style Upsells, Product Combos, Auto Quantity Discounts, Image+Text Popups, Announcement Bar, Dynamic Lead Forms, Newsletter & Broadcasts, UTM Links, Abandoned Recovery, Smart Segments. |
+| **Dropship Network & Automated Split Settlements** | ✅ Live | Nationwide supplier directory, mirrored stock sync, merchandise-only platform fee, supplier-managed dispatch & auto status propagation, receipt privacy. |
+| **Payment-Validated Advance Bookings** | ✅ Live | B2B supplier bookings (Wallet/Card/Transfer) + Storefront advance bookings with MOQ, lead time, and upfront deposit validation. |
+| **Bank-Grade Security & 6-Digit PIN Lifecycle** | ✅ Live | 15m Standby Lock, 2h/8h hard expiry, Create/Activate/Deactivate/Change/Reset PIN via Email OTP or Google Authenticator TOTP. |
+| **Real-Time Notifications & Super Admin Sync** | ✅ Live | 8s live bell sync, 30-slot capacity meter, bulk delete, `ANNOUNCEMENT` banner, kill-switches, blacklist, dynamic pricing & trust levels. |
+| **Layer 6 — Aggregate Intelligence & Financing** | 🚧 Planned | Consent-based verified revenue history exports for licensed lending partners. |
 
 ---
 
 ## 10. Documentation Index
 
-- **[`docs/PLATFORM_CONCEPT.md`](docs/PLATFORM_CONCEPT.md):** Complete product vision, 6-layer strategy, architectural principles, and business model.
-- **[`docs/STAGE_1_SPEC.md`](docs/STAGE_1_SPEC.md):** Stage 1 technical specification, Prisma database schema, Redis/BullMQ queue design, and WhatsApp keyword-to-API mapping.
-- **[`docs/WHATSAPP_TESTING_GUIDE.md`](docs/WHATSAPP_TESTING_GUIDE.md):** Step-by-step guide to testing Caterlog using the built-in browser simulator or connecting your physical WhatsApp phone via Meta's free Test Number.
+- **[`docs/PLATFORM_CONCEPT.md`](docs/PLATFORM_CONCEPT.md):** Product vision, 4-tier subscription strategy, 6-layer architecture, and zero-AI affordability philosophy.
+- **[`docs/STAGE_1_SPEC.md`](docs/STAGE_1_SPEC.md):** Technical specification, 43-model database schema, split-settlement math, 6-digit PIN security spec, and REST/WhatsApp command contracts.
+- **[`docs/WHATSAPP_TESTING_GUIDE.md`](docs/WHATSAPP_TESTING_GUIDE.md):** Step-by-step guide for local sandbox testing and physical WhatsApp phone testing via Meta's Cloud API.

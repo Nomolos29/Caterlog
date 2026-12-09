@@ -1,42 +1,45 @@
-# Caterlog (Duka) — Platform Concept & Vision (v1.0)
+# Caterlog — Platform Concept & Vision (v2.0)
 
-> *"We don't want to build the next marketplace. We want to give every existing WhatsApp and Instagram vendor the commerce backend of a real marketplace — without asking them to change how they sell."*
+> *"We don't want to build the next marketplace. We want to give every WhatsApp, Instagram, and solo brand vendor the commerce, dropshipping, and conversion backend of a real marketplace — without forcing paid AI credit costs or asking them to change how they sell."*
 
 ## 1. Vision
-Most commerce in Nigeria (and much of Africa) does not happen on websites. It happens inside WhatsApp chats, Instagram DMs, and phone calls. A vendor posts a product photo, a buyer replies *"I want this,"* money changes hands by bank transfer, and the vendor manually tracks the order in their head or a notebook. There is no checkout, no verification, no receipt, no record.
+Most commerce in Nigeria (and much of Africa) happens inside WhatsApp chats, WhatsApp Status replies, and Instagram DMs. Vendors post product photos, buyers ask *"How much?"*, money moves by bank transfer, and orders live in chat threads or paper notebooks.
 
-**Caterlog (Duka)** is commerce infrastructure built for that reality instead of against it. Rather than asking vendors to abandon the channels where their customers already are and adopt a website or app, Caterlog drops a transaction layer directly into the conversations vendors are already having — turning a WhatsApp or Instagram exchange into a verified, trackable, reconciled sale. As a vendor grows, the same underlying data (catalog, orders, customers, sales history) can be extended, with no re-entry of information, into a fully working, auto-generated website — the natural next step vendors already seek out once they outgrow chat-only selling.
+**Caterlog** drops a complete transaction, inventory, storefront, dropship network, and conversion-funnel layer directly beneath those conversations:
+- **Zero-AI Affordability:** Rather than inflating subscription costs with paid LLM credit markups, Caterlog runs a fast, deterministic natural-intent Co-Pilot engine so every merchant tier stays affordable (`$5`–`$20/mo`).
+- **One Catalog, Every Channel:** Products, Color × Size variant matrices, photos, and stock live in the Caterlog Dashboard as the single source of truth—powering WhatsApp, Auto-Generated Storefronts, Dedicated Single Product Pages (`/[slug]/product/[sku]`), and Reseller Mirrors simultaneously.
+- **Built-In Growth & Conversion Funnels:** Every brand gets CartFlows-style Upsells, Product Combos ("Frequently Bought Together"), Automatic Quantity Discounts, Image + Text Popups, Dynamic Lead Forms, Newsletter Broadcasts, and Abandoned Checkout Recovery out of the box.
 
-## 2. The Problem, In Layers
-### 2.1 For the Small Vendor (Chat-First Commerce Today)
-- **No structured order record** — orders live in chat history and memory, easy to lose track of, easy to under- or over-promise.
-- **No payment verification** — vendors cannot confirm a transfer has actually cleared before releasing goods, leading to disputes and fraud on both sides.
-- **No buyer trust signal** — buyers have no way to know if an unfamiliar WhatsApp or Instagram seller is legitimate before paying a stranger.
-- **No reconciliation** — matching "who paid for what" against a bank statement is manual and error-prone as order volume grows.
+---
 
-### 2.2 For the Growing Vendor
-- Once volume grows, the vendor hits a wall chat alone cannot solve: no searchable catalog, no way for new customers to browse without messaging first, no professional presence to point new customers to.
-- Traditional website builds require developers, weeks of back-and-forth, and upfront capital most solo vendors will not spend speculatively.
+## 2. The 4-Tier Subscription Model
+Pricing is governed dynamically from `PlatformSetting` (live FX + buffer + `platformFeeBps`), with 1-week / 3-day / 1-day renewal reminders, optional Auto-Renew, and a 7-day grace period.
 
-### 2.3 For the Ecosystem
-- Payment providers (e.g., Monnify) want transaction volume from informal commerce, which remains untouched without an API-driven bridge inside chat.
-- Operational commerce data (catalogs, prices, order velocity, regional demand) remains trapped in unstructured chat logs and notebooks.
+| Tier | Role | Default Price | Target Merchant |
+| :--- | :--- | :--- | :--- |
+| **Reseller** | `reseller` | `$5 / mo` | Dropshippers who mirror verified supplier inventory, sell on their own storefront/WhatsApp, earn net margin splits, and let suppliers handle shipping. |
+| **Solo Brand (Starter)** | `starter` | `$10 / mo` | Independent brands selling their own products with full variant matrices, Single Product Pages, Payment-Validated Advance Bookings, and Marketing & Funnels CRM. |
+| **Growth** | `growth` | `$15 / mo` | Scaling brands that want Full Brand Website Studio, Supplier Network publishing (allowing resellers to mirror their inventory), Market Boost, Analytics, and up to 4 staff seats. |
+| **Concierge (Pro)** | `pro` | `$20 / mo` | High-volume wholesalers & flagship suppliers managing downstream reseller networks, wholesale bookings, priority trust levels, and unlimited team seats. |
+
+---
 
 ## 3. The 6-Layer Solution Overview
 
 | Layer | What It Gives the Vendor | What It Gives Caterlog |
 | :--- | :--- | :--- |
-| **Layer 1 — Chat Commerce** | Turns any product mentioned in chat into a real payment link / virtual account, with automatic order status updates in the same thread and Smart Co-Pilot idle takeover. | First-party transaction data: catalog, price, order, buyer. |
-| **Layer 2 — Verification & Trust** | A verified-seller badge buyers can check before paying a stranger; safer transactions for both sides. | A platform-wide trust signal that compounds with adoption. |
-| **Layer 3 — Auto-Generated Website** | A live, working website generated from data Caterlog already has — no design work, no developer, no content entry. | Core monetization layer: recurring subscription for a store that updates itself. |
-| **Layer 4 — Design Tiers** | Standard templates, Guided self-service customization, and rapid Custom bespoke design without touching commerce logic. | High-margin premium tier built on a shared internal Design System SDK. |
-| **Layer 5 — Multi-Channel Sync** | One catalog and one atomic inventory count powering WhatsApp, Instagram, and Web simultaneously + a unified order inbox. | Strong retention: switching away means rebuilding three channels, not one. |
+| **Layer 1 — Zero-AI Chat Commerce** | Instant virtual accounts (Monnify 10-digit NUBAN), natural-intent checkout, WhatsApp Status photo matching (`pHash`), atomic stock holds, and owner alerts on voice notes. | First-party transaction data: catalog, price, order, buyer. |
+| **Layer 2 — Verification, Security & Trust** | NDPR-compliant KYC, Verified Seller badges, 2-Tier Bank-Grade Session Security (15m Standby Lock + 6-Digit PIN Lifecycle with Email OTP / Google Authenticator recovery), and Super Admin protection controls. | Platform-wide trust signal and low fraud/dispute rates. |
+| **Layer 3 — Auto-Generated Storefront & Single Product Pages** | Instant multi-tenant website (`/[slug]`), dedicated Single Product Pages (`/[slug]/product/[sku]`) for product fliers, dynamic OpenGraph store preview cards, and public Advance Booking. | Core recurring SaaS subscription revenue. |
+| **Layer 4 — Marketing & Funnels CRM** | CartFlows-style Upsells, Product Combos, Auto Quantity Discounts, Image+Text Popups, Announcement Bar, Dynamic Lead Capture Forms, Newsletter Broadcasts, UTM Links, and Abandoned Recovery. | Higher merchant GMV, conversion lift, and retention. |
+| **Layer 5 — Multi-Channel Sync & Dropship Network** | Single atomic inventory across WhatsApp, Storefront, and sibling resellers; clean split settlements (supplier receives wholesale + shipping and handles dispatch; reseller receives exact net margin). | Network-effect lock-in connecting suppliers and resellers nationwide. |
 | **Layer 6 — Aggregate Intelligence & Financing** | Consistent, verified transaction history unlocks working capital from licensed lending partners. | B2B data licensing and lending referral revenue without taking on banking licenses. |
+
+---
 
 ## 4. Cross-Cutting Architectural Principles
 1. **Strict separation of commerce logic from presentation** (Headless core consumed identically by WhatsApp, Dashboard, and Storefront).
-2. **Webhook-driven, server-verified state changes** (Never trust client redirects; always verify webhooks + server-to-server confirmation).
-3. **API-first, channel-agnostic core** (Every channel uses the same internal domain services).
-4. **Design system as a first-class internal product** (Combinatorial variation across Hero, Navigation, Product Card, and Spacing rhythm).
-5. **Data minimization and NDPR compliance by default** (Encrypted KYC verification hashes, explicit consent tracking from Day 1).
-
+2. **Server-verified state changes & payment-validated bookings** (Orders and advance bookings never confirm without verified payment).
+3. **Accurate tier revenue math** (Shipping fees are never inflated into merchant revenue; platform fees apply only to product merchandise subtotal).
+4. **Supplier-owned dropship fulfillment** (Resellers never manage or trigger shipping on mirrored products; supplier dispatch auto-propagates back to reseller and buyer).
+5. **Data minimization, NDPR compliance & Bank-Grade Session Security** (Encrypted KYC hashes, `scrypt-v2` password/PIN hashes, inactivity standby locks, and global blacklist enforcement).
