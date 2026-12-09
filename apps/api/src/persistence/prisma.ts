@@ -757,6 +757,26 @@ export class PrismaPersistenceStore implements PersistenceStore {
   public async saveVendor(vendor: RuntimeVendor): Promise<void> {
     await this.withRetry("saveVendor", async () => {
       const vendorId = await this.requireVendorId();
+      const existingRow = await prisma.vendor.findUnique({
+        where: { id: vendorId },
+        select: { storefrontConfig: true },
+      });
+      const existingExt =
+        existingRow?.storefrontConfig &&
+        typeof existingRow.storefrontConfig === "object" &&
+        !Array.isArray(existingRow.storefrontConfig) &&
+        typeof (existingRow.storefrontConfig as Record<string, unknown>).__vendorExtendedState ===
+          "object" &&
+        (existingRow.storefrontConfig as Record<string, unknown>).__vendorExtendedState !== null &&
+        !Array.isArray(
+          (existingRow.storefrontConfig as Record<string, unknown>).__vendorExtendedState
+        )
+          ? {
+              ...((existingRow.storefrontConfig as Record<string, unknown>)
+                .__vendorExtendedState as Record<string, unknown>),
+            }
+          : {};
+
       const baseStorefront =
         vendor.storefrontConfig &&
         typeof vendor.storefrontConfig === "object" &&
@@ -768,6 +788,7 @@ export class PrismaPersistenceStore implements PersistenceStore {
       const combinedStorefrontAndMeta: Record<string, unknown> = {
         ...baseStorefront,
         __vendorExtendedState: {
+          ...existingExt,
           role: vendor.role ?? "growth",
           email: vendor.email,
           passwordHash: vendor.passwordHash,

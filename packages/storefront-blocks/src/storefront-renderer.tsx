@@ -111,6 +111,37 @@ export function StorefrontRenderer({
   const [cartOpen, setCartOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState<StorefrontProduct | null>(null);
 
+  // Non-reseller vendors (Solo Brand / Starter, Growth, Concierge / Pro) use the dedicated
+  // Single Product Page (/slug/product/sku) instead of the Quick-View popup modal.
+  const planOrRoleUpper = String(
+    vendor.subscriptionPlanId || vendor.role || "GROWTH"
+  ).toUpperCase();
+  const useSingleProductPage =
+    !isStudioMode && planOrRoleUpper !== "RESELLER" && planOrRoleUpper !== "FREE";
+
+  const handleOpenProduct = (product: StorefrontProduct) => {
+    if (useSingleProductPage && typeof window !== "undefined" && vendor.slug) {
+      window.location.assign(
+        `/${encodeURIComponent(vendor.slug)}/product/${encodeURIComponent(product.skuCode)}`
+      );
+      return;
+    }
+    setQuickViewProduct(product);
+  };
+
+  // Honor ?page=checkout when returning from Single Product Page "Buy It Now"
+  useEffect(() => {
+    if (isStudioMode || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const reqPage = params.get("page") as StorefrontActivePage | null;
+    if (
+      reqPage &&
+      ["home", "shop", "collections", "about", "checkout", "track"].includes(reqPage)
+    ) {
+      setActivePage(reqPage);
+    }
+  }, [isStudioMode]);
+
   // Marketing Welcome Discount Popup & UTM Campaign Hit Tracking
   const [showWelcomePopup, setShowWelcomePopup] = useState(false);
   const [popupEmail, setPopupEmail] = useState("");
@@ -123,17 +154,24 @@ export function StorefrontRenderer({
     const params = new URLSearchParams(window.location.search);
     const utmCamp = params.get("utm_campaign");
     if (utmCamp) {
+      window.sessionStorage.setItem(`caterlog_utm_active_${vendor.slug}`, utmCamp);
       const hitKey = `caterlog_utm_${vendor.slug}_${utmCamp}`;
       if (!window.sessionStorage.getItem(hitKey)) {
         window.sessionStorage.setItem(hitKey, "1");
-        fetch(
-          `${apiBaseUrl}/api/v1/public/storefront/${encodeURIComponent(vendor.slug)}/campaign-hit`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ utmCampaign: utmCamp }),
-          }
-        ).catch(() => {});
+        const hitPath = `/api/v1/public/storefront/${encodeURIComponent(vendor.slug)}/campaign-hit`;
+        fetch(`${apiBaseUrl}${hitPath}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ utmCampaign: utmCamp }),
+        })
+          .catch(() =>
+            fetch(hitPath, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ utmCampaign: utmCamp }),
+            })
+          )
+          .catch(() => {});
       }
     }
   }, [apiBaseUrl, isStudioMode, vendor.slug]);
@@ -156,14 +194,21 @@ export function StorefrontRenderer({
     phone?: string
   ) => {
     if (isStudioMode || !vendor.slug) return;
-    const res = await fetch(
-      `${apiBaseUrl}/api/v1/public/storefront/${encodeURIComponent(vendor.slug)}/newsletter`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, phone, source }),
+    const relPath = `/api/v1/public/storefront/${encodeURIComponent(vendor.slug)}/newsletter`;
+    const fetchOpts: RequestInit = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, phone, source }),
+    };
+    let res: Response;
+    try {
+      res = await fetch(`${apiBaseUrl}${relPath}`, fetchOpts);
+      if (res.status === 404 && apiBaseUrl) {
+        res = await fetch(relPath, fetchOpts);
       }
-    );
+    } catch {
+      res = await fetch(relPath, fetchOpts);
+    }
     if (!res.ok) {
       const errData = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(errData.error || "Could not subscribe.");
@@ -553,6 +598,9 @@ export function StorefrontRenderer({
             }
             shippingZones={shippingZones}
             discounts={discounts}
+            products={products}
+            marketing={marketing}
+            onAddToCart={handleAddItemToCart}
             theme={config.theme}
             vendorSlug={vendor.slug}
             businessName={vendor.businessName}
@@ -856,7 +904,7 @@ export function StorefrontRenderer({
                 onSearchChange={setSearchQuery}
                 onAddToCart={handleQuickAddProduct}
                 onBuyNow={handleBuyNowProduct}
-                onQuickView={setQuickViewProduct}
+                onQuickView={handleOpenProduct}
               />
             </StudioWrapper>
           </div>
@@ -876,7 +924,7 @@ export function StorefrontRenderer({
                 products={products}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
-                onSelectProduct={setQuickViewProduct}
+                onSelectProduct={handleOpenProduct}
                 onExploreCatalog={() => {
                   const el = document.getElementById("storefront-catalog-anchor");
                   el?.scrollIntoView({ behavior: "smooth" });
@@ -914,7 +962,7 @@ export function StorefrontRenderer({
                   showRecommendationsRow={config.visibility.showFeaturedCarousel}
                   onAddToCart={handleQuickAddProduct}
                   onBuyNow={handleBuyNowProduct}
-                  onQuickView={setQuickViewProduct}
+                  onQuickView={handleOpenProduct}
                 />
               </div>
             </StudioWrapper>
@@ -928,7 +976,7 @@ export function StorefrontRenderer({
                   businessName={vendor.businessName}
                   instagramHandle={vendor.instagramHandle}
                   products={products}
-                  onSelectProduct={setQuickViewProduct}
+                  onSelectProduct={handleOpenProduct}
                   onSubscribe={(email) => handleNewsletterSubscribe(email, "STOREFRONT")}
                 />
               </StudioWrapper>
@@ -952,7 +1000,7 @@ export function StorefrontRenderer({
                 totalProductsCount={products.length}
                 onPrimaryCta={() => setActivePage("shop")}
                 onSecondaryCta={() => setActivePage("collections")}
-                onSelectProduct={setQuickViewProduct}
+                onSelectProduct={handleOpenProduct}
               />
             </StudioWrapper>
 
@@ -1009,7 +1057,7 @@ export function StorefrontRenderer({
                         theme={config.theme}
                         onAddToCart={handleQuickAddProduct}
                         onBuyNow={handleBuyNowProduct}
-                        onQuickView={setQuickViewProduct}
+                        onQuickView={handleOpenProduct}
                       />
                     ))}
                   </div>
@@ -1046,7 +1094,7 @@ export function StorefrontRenderer({
                 onSearchChange={setSearchQuery}
                 onAddToCart={handleQuickAddProduct}
                 onBuyNow={handleBuyNowProduct}
-                onQuickView={setQuickViewProduct}
+                onQuickView={handleOpenProduct}
               />
             </StudioWrapper>
 
@@ -1084,7 +1132,7 @@ export function StorefrontRenderer({
                   businessName={vendor.businessName}
                   instagramHandle={vendor.instagramHandle}
                   products={products}
-                  onSelectProduct={setQuickViewProduct}
+                  onSelectProduct={handleOpenProduct}
                   onSubscribe={(email) => handleNewsletterSubscribe(email, "STOREFRONT")}
                 />
               </StudioWrapper>
@@ -1106,7 +1154,7 @@ export function StorefrontRenderer({
           policiesAndPixels={config.policiesAndPixels}
           products={products}
           onSelectPage={setActivePage}
-          onSelectProduct={setQuickViewProduct}
+          onSelectProduct={handleOpenProduct}
         />
       </StudioWrapper>
 

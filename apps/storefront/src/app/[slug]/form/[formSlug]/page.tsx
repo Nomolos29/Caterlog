@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import { resolveStorefrontApiBase } from "@caterlog/storefront-blocks";
 
 interface PublicLeadFormPayload {
   vendor: { slug: string; businessName: string; whatsappPhone: string | null };
@@ -39,14 +40,23 @@ export default function PublicLeadCaptureFormPage() {
   const [submitting, setSubmitting] = useState(false);
   const [autoReply, setAutoReply] = useState<string | null>(null);
 
-  const apiHost = (
-    process.env.NEXT_PUBLIC_API_URL || "https://caterlog-api.vercel.app"
-  ).replace(/\/+$/, "");
+  const fetchWithFallback = async (relPath: string, init?: RequestInit) => {
+    const apiHost = resolveStorefrontApiBase();
+    try {
+      const res = await fetch(`${apiHost}${relPath}`, init);
+      if (res.status === 404 && apiHost) {
+        return await fetch(relPath, init);
+      }
+      return res;
+    } catch {
+      return await fetch(relPath, init);
+    }
+  };
 
   useEffect(() => {
     if (!slug || !formSlug) return;
-    fetch(
-      `${apiHost}/api/v1/public/storefront/${encodeURIComponent(slug)}/forms/${encodeURIComponent(formSlug)}`,
+    fetchWithFallback(
+      `/api/v1/public/storefront/${encodeURIComponent(slug)}/forms/${encodeURIComponent(formSlug)}`,
       { cache: "no-store" }
     )
       .then(async (res) => {
@@ -56,15 +66,15 @@ export default function PublicLeadCaptureFormPage() {
       .then((data) => setPayload(data))
       .catch((err) => setError(err instanceof Error ? err.message : "Form not found."))
       .finally(() => setLoading(false));
-  }, [apiHost, slug, formSlug]);
+  }, [slug, formSlug]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      const res = await fetch(
-        `${apiHost}/api/v1/public/storefront/${encodeURIComponent(slug)}/forms/${encodeURIComponent(formSlug)}/submit`,
+      const res = await fetchWithFallback(
+        `/api/v1/public/storefront/${encodeURIComponent(slug)}/forms/${encodeURIComponent(formSlug)}/submit`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },

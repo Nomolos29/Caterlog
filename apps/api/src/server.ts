@@ -81,6 +81,8 @@ import {
   createCampaignLink,
   deleteCampaignLink,
   recordPublicCampaignHit,
+  recordCampaignOrderConversion,
+  computeMarketingCartDiscountKobo,
   saveUpsellOffer,
   deleteUpsellOffer,
   saveProductCombo,
@@ -4746,9 +4748,54 @@ export function createCaterlogApiServer(
         const body = JSON.parse((await readRawBody(req)) || "{}") as Parameters<
           typeof storefrontEngine.createPublicStorefrontOrder
         >[0];
+        if (isDatabaseMode && Array.isArray(body.items) && body.items.length > 0) {
+          const mState = await getVendorMarketingState(storefrontEngine.vendor.id).catch(
+            () => null,
+          );
+          if (mState) {
+            const cartLines = body.items
+              .map((raw) => {
+                const prod = storefrontEngine.products.find(
+                  (p) =>
+                    (raw.productId && p.id === raw.productId) ||
+                    (raw.productSku &&
+                      p.skuCode.toUpperCase() === raw.productSku.trim().toUpperCase()),
+                );
+                if (!prod) return null;
+                const matchedVar =
+                  raw.variantId || raw.variantSku
+                    ? prod.variants?.find(
+                        (v) =>
+                          (raw.variantId && v.id === raw.variantId) ||
+                          (raw.variantSku &&
+                            v.skuCode.toUpperCase() === raw.variantSku.trim().toUpperCase()),
+                      )
+                    : undefined;
+                return {
+                  skuCode: prod.skuCode,
+                  category: prod.category || "",
+                  quantity: Math.max(1, Math.round(Number(raw.quantity) || 1)),
+                  unitPriceKobo: matchedVar?.priceKobo ?? prod.basePriceKobo,
+                };
+              })
+              .filter((x): x is NonNullable<typeof x> => Boolean(x));
+            const funnelDisc = computeMarketingCartDiscountKobo(mState, cartLines);
+            if (funnelDisc.discountKobo > 0n) {
+              body.extraDiscountKobo = funnelDisc.discountKobo;
+            }
+          }
+        }
         const created =
           await storefrontEngine.createPublicStorefrontOrder(body);
         await storefrontEngine.flushPersistence();
+
+        if (isDatabaseMode && body.utmCampaign) {
+          await recordCampaignOrderConversion(
+            storefrontEngine.vendor.id,
+            body.utmCampaign,
+            Number(created.receipt?.totalAmountNaira || 0),
+          );
+        }
 
         // Release this shopper's temporary ActiveCartHold now that stock is permanently reserved on the Order
         if (isDatabaseMode) {

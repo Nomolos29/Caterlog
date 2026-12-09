@@ -707,6 +707,118 @@ export async function recordPublicCampaignHit(
   }).catch(() => {});
 }
 
+export async function recordCampaignOrderConversion(
+  vendorId: string,
+  utmCampaign: string,
+  orderTotalNaira: number
+): Promise<void> {
+  const cleanCamp = utmCampaign.trim().toLowerCase();
+  if (!cleanCamp) return;
+  await mutateVendorMarketingState(vendorId, (m) => {
+    const camp = m.campaigns.find(
+      (c) => c.utmCampaign.toLowerCase() === cleanCamp
+    );
+    if (camp) {
+      camp.orders += 1;
+      camp.revenueNaira += Math.max(0, Math.round(orderTotalNaira));
+    }
+  }).catch(() => {});
+}
+
+/**
+ * Computes automatic CartFlows-style funnel savings for a storefront cart:
+ * 1) Product Combo / Bundle discounts (when all SKUs in an active combo are in cart)
+ * 2) Automatic Quantity / Volume discounts (storewide or category-specific)
+ * 3) Upsell / Order Bump discounts (when an active upsell product is in cart alongside a trigger or any item)
+ */
+export function computeMarketingCartDiscountKobo(
+  marketing: VendorMarketingState,
+  cartLines: Array<{
+    skuCode: string;
+    category: string;
+    quantity: number;
+    unitPriceKobo: bigint;
+  }>
+): { discountKobo: bigint; appliedLabel: string | null } {
+  if (!cartLines.length) return { discountKobo: 0n, appliedLabel: null };
+
+  const totalUnits = cartLines.reduce((sum, l) => sum + l.quantity, 0);
+  const subtotalKobo = cartLines.reduce(
+    (sum, l) => sum + l.unitPriceKobo * BigInt(l.quantity),
+    0n
+  );
+  if (subtotalKobo <= 0n) return { discountKobo: 0n, appliedLabel: null };
+
+  let bestDiscountKobo = 0n;
+  let bestLabel: string | null = null;
+
+  // 1. Product Combos / Bundles
+  const cartSkuSet = new Set(cartLines.map((l) => l.skuCode.toUpperCase()));
+  for (const combo of marketing.combos) {
+    if (!combo.active || combo.productSkus.length < 2) continue;
+    const allPresent = combo.productSkus.every((s) =>
+      cartSkuSet.has(s.toUpperCase())
+    );
+    if (!allPresent) continue;
+    const comboSkusUpper = new Set(combo.productSkus.map((s) => s.toUpperCase()));
+    const bundleSubtotal = cartLines
+      .filter((l) => comboSkusUpper.has(l.skuCode.toUpperCase()))
+      .reduce((sum, l) => sum + l.unitPriceKobo, 0n);
+    const disc = (bundleSubtotal * BigInt(combo.discountPercent)) / 100n;
+    if (disc > bestDiscountKobo) {
+      bestDiscountKobo = disc;
+      bestLabel = `Bundle: ${combo.title} (${combo.discountPercent}% off)`;
+    }
+  }
+
+  // 2. Automatic Quantity / Volume Discounts
+  for (const rule of marketing.quantityDiscounts) {
+    if (!rule.active) continue;
+    const matchingLines = rule.category
+      ? cartLines.filter(
+          (l) => l.category.toLowerCase() === rule.category!.toLowerCase()
+        )
+      : cartLines;
+    const matchingUnits = matchingLines.reduce((sum, l) => sum + l.quantity, 0);
+    if (matchingUnits < rule.minQuantity) continue;
+    const matchingSub = matchingLines.reduce(
+      (sum, l) => sum + l.unitPriceKobo * BigInt(l.quantity),
+      0n
+    );
+    const disc = (matchingSub * BigInt(rule.discountPercent)) / 100n;
+    if (disc > bestDiscountKobo) {
+      bestDiscountKobo = disc;
+      bestLabel = `${rule.name} (${rule.discountPercent}% off ${totalUnits}+ items)`;
+    }
+  }
+
+  // 3. Upsell / Order Bump Add-On Discount
+  if (cartLines.length >= 2) {
+    for (const upsell of marketing.upsells) {
+      if (!upsell.active || upsell.offerDiscountPercent <= 0) continue;
+      const targetLine = cartLines.find(
+        (l) => l.skuCode.toUpperCase() === upsell.upsellProductSku.toUpperCase()
+      );
+      if (!targetLine) continue;
+      const triggerOk =
+        upsell.triggerProductSkus.length === 0 ||
+        upsell.triggerProductSkus.some((t) => cartSkuSet.has(t.toUpperCase()));
+      if (!triggerOk) continue;
+      const disc =
+        (targetLine.unitPriceKobo * BigInt(upsell.offerDiscountPercent)) / 100n;
+      if (disc > bestDiscountKobo) {
+        bestDiscountKobo = disc;
+        bestLabel = `Add-On: ${upsell.title} (${upsell.offerDiscountPercent}% off)`;
+      }
+    }
+  }
+
+  return {
+    discountKobo: bestDiscountKobo > subtotalKobo ? subtotalKobo : bestDiscountKobo,
+    appliedLabel: bestLabel,
+  };
+}
+
 export async function saveUpsellOffer(
   vendorId: string,
   input: {

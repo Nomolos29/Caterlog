@@ -115,7 +115,6 @@ export type {
   RuntimeVendorNotification,
 } from "./runtime-types.ts";
 
-
 /**
  * High-quality contextual fallback photos for products added via WhatsApp
  * without an image attachment, avoiding placeholder/broken image boxes.
@@ -128,7 +127,9 @@ export function getSmartFallbackImage(name: string, category?: string): string {
   if (/bag|tote|handbag|purse|backpack|clutch/i.test(combined)) {
     return "https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=600&q=80";
   }
-  if (/dress|shirt|gown|cloth|wear|hoodie|top|pants|suit|jacket/i.test(combined)) {
+  if (
+    /dress|shirt|gown|cloth|wear|hoodie|top|pants|suit|jacket/i.test(combined)
+  ) {
     return "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&q=80";
   }
   if (/flask|bottle|cup|tumbler|mug|drinkware/i.test(combined)) {
@@ -148,34 +149,107 @@ export function getSmartFallbackImage(name: string, category?: string): string {
  * from an uploaded image Data URL or URL string.
  */
 export function computeDeterministicImagePhash(imageSource: string): string {
-  return crypto.createHash("sha256").update(imageSource.trim()).digest("hex").slice(0, 16);
+  return crypto
+    .createHash("sha256")
+    .update(imageSource.trim())
+    .digest("hex")
+    .slice(0, 16);
 }
 
 /**
  * Resolves the structured 3-5 letter SKU prefix from a product's name and category.
  */
-export function resolveStructuredSkuPrefix(name: string, category?: string): string {
+export function resolveStructuredSkuPrefix(
+  name: string,
+  category?: string,
+): string {
   const n = (name || "").toUpperCase();
   const c = (category || "").toUpperCase();
   const combined = `${n} ${c}`;
 
-  if (/\b(BAG|TOTE|HANDBAG|PURSE|BACKPACK|CLUTCH|WALLET|POUCH)(?:S|ES)?\b/.test(n)) return "BAG";
-  if (/\b(HEEL|SHOE|BOOT|SNEAKER|SLIDE|SANDAL|LOAFER|MULE|SLIPPER|STILETTO|FOOTWEAR)(?:S|ES)?\b/.test(n)) return "SHOE";
+  if (
+    /\b(BAG|TOTE|HANDBAG|PURSE|BACKPACK|CLUTCH|WALLET|POUCH)(?:S|ES)?\b/.test(n)
+  )
+    return "BAG";
+  if (
+    /\b(HEEL|SHOE|BOOT|SNEAKER|SLIDE|SANDAL|LOAFER|MULE|SLIPPER|STILETTO|FOOTWEAR)(?:S|ES)?\b/.test(
+      n,
+    )
+  )
+    return "SHOE";
   if (/\b(FLASK|BOTTLE|TUMBLER|MUG|THERMOS)(?:S|ES)?\b/.test(n)) return "FLASK";
-  if (/\b(WIG|FRONTAL|CLOSURE|BRAID|BUNDLE|HAIR EXTENSION)(?:S|ES)?\b/.test(combined)) return "HAIR";
-  if (/\b(PERFUME|OUD|SCENT|FRAGRANCE|COLOGNE|DIFFUSER|BODY MIST)(?:S|ES)?\b/.test(combined)) return "SCNT";
-  if (/\b(WATCH|NECKLACE|BRACELET|EARRING|RING|JEWELRY|SUNGLASS|EYEGLASS|CHAIN)(?:S|ES)?\b/.test(combined)) return "JEWL";
-  if (/\b(PHONE|IPHONE|SAMSUNG|LAPTOP|MACBOOK|EARBUD|AIRPOD|POWERBANK|CHARGER|TABLET|GADGET)(?:S|ES)?\b/.test(combined)) return "TECH";
-  if (/\b(TV|FRIDGE|FREEZER|FAN|IRON|SPEAKER|INVERTER|GENERATOR|APPLIANCE|MICROWAVE)(?:S|ES)?\b/.test(combined)) return "ELEC";
-  if (/\b(POT|PAN|BLENDER|KETTLE|PLATE|CUTLERY|KITCHEN|COOKWARE|UTENSIL)(?:S|ES)?\b/.test(combined)) return "KITCH";
-  if (/\b(FOOD|LUNCH|CAKE|SNACK|RICE|MEAL|CHOPS|PASTRY|HONEY|SPICE|GROCER|CATERING)(?:S|ES)?\b/.test(combined)) return "FOOD";
-  if (/\b(COSMETIC|CREAM|LOTION|SERUM|SOAP|BUTTER|MAKEUP|BEAUTY|SKINCARE|GLOW|CLEANSER)(?:S|ES)?\b/.test(combined)) return "GLOW";
-  if (/\b(DRESS|SHIRT|GOWN|HOODIE|TOP|PANTS|TROUSER|SUIT|JACKET|WEAR|CLOTH|ABAYA|ANKARA|KAFTAN|SKIRT|JEAN|APPAREL)(?:S|ES)?\b/.test(combined)) return "WEAR";
-  if (/\b(BED|SHEET|DUVET|PILLOW|CURTAIN|RUG|LAMP|CHAIR|TABLE|DECOR|FURNITURE)(?:S|ES)?\b/.test(combined)) return "HOME";
-  if (/\b(VITAMIN|SUPPLEMENT|GYM|TEA|HERB|FITNESS|WELLNESS|HEALTH)(?:S|ES)?\b/.test(combined)) return "HLTH";
-  if (/\b(BABY|KID|TOY|DIAPER|STROLLER|INFANT)(?:S|ES)?\b/.test(combined)) return "KIDS";
-  if (/\b(BOOK|JOURNAL|PLANNER|PEN|STATIONERY|CRAFT)(?:S|ES)?\b/.test(combined)) return "BOOK";
-  if (/\b(CAR|AUTO|TIRE|BATTERY|TOOL|HELMET)(?:S|ES)?\b/.test(combined)) return "AUTO";
+  if (
+    /\b(WIG|FRONTAL|CLOSURE|BRAID|BUNDLE|HAIR EXTENSION)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "HAIR";
+  if (
+    /\b(PERFUME|OUD|SCENT|FRAGRANCE|COLOGNE|DIFFUSER|BODY MIST)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "SCNT";
+  if (
+    /\b(WATCH|NECKLACE|BRACELET|EARRING|RING|JEWELRY|SUNGLASS|EYEGLASS|CHAIN)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "JEWL";
+  if (
+    /\b(PHONE|IPHONE|SAMSUNG|LAPTOP|MACBOOK|EARBUD|AIRPOD|POWERBANK|CHARGER|TABLET|GADGET)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "TECH";
+  if (
+    /\b(TV|FRIDGE|FREEZER|FAN|IRON|SPEAKER|INVERTER|GENERATOR|APPLIANCE|MICROWAVE)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "ELEC";
+  if (
+    /\b(POT|PAN|BLENDER|KETTLE|PLATE|CUTLERY|KITCHEN|COOKWARE|UTENSIL)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "KITCH";
+  if (
+    /\b(FOOD|LUNCH|CAKE|SNACK|RICE|MEAL|CHOPS|PASTRY|HONEY|SPICE|GROCER|CATERING)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "FOOD";
+  if (
+    /\b(COSMETIC|CREAM|LOTION|SERUM|SOAP|BUTTER|MAKEUP|BEAUTY|SKINCARE|GLOW|CLEANSER)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "GLOW";
+  if (
+    /\b(DRESS|SHIRT|GOWN|HOODIE|TOP|PANTS|TROUSER|SUIT|JACKET|WEAR|CLOTH|ABAYA|ANKARA|KAFTAN|SKIRT|JEAN|APPAREL)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "WEAR";
+  if (
+    /\b(BED|SHEET|DUVET|PILLOW|CURTAIN|RUG|LAMP|CHAIR|TABLE|DECOR|FURNITURE)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "HOME";
+  if (
+    /\b(VITAMIN|SUPPLEMENT|GYM|TEA|HERB|FITNESS|WELLNESS|HEALTH)(?:S|ES)?\b/.test(
+      combined,
+    )
+  )
+    return "HLTH";
+  if (/\b(BABY|KID|TOY|DIAPER|STROLLER|INFANT)(?:S|ES)?\b/.test(combined))
+    return "KIDS";
+  if (/\b(BOOK|JOURNAL|PLANNER|PEN|STATIONERY|CRAFT)(?:S|ES)?\b/.test(combined))
+    return "BOOK";
+  if (/\b(CAR|AUTO|TIRE|BATTERY|TOOL|HELMET)(?:S|ES)?\b/.test(combined))
+    return "AUTO";
 
   if (/SHOES|BAGS|FOOTWEAR/.test(c)) return "SHOE";
   if (/FASHION|APPAREL/.test(c)) return "WEAR";
@@ -186,7 +260,11 @@ export function resolveStructuredSkuPrefix(name: string, category?: string): str
     return catToken;
   }
 
-  const firstWord = n.trim().split(/\s+/)[0]?.replace(/[^A-Z0-9]/g, "") ?? "";
+  const firstWord =
+    n
+      .trim()
+      .split(/\s+/)[0]
+      ?.replace(/[^A-Z0-9]/g, "") ?? "";
   if (firstWord.length >= 3) {
     return firstWord.slice(0, 4);
   }
@@ -201,10 +279,12 @@ export function resolveStructuredSkuPrefix(name: string, category?: string): str
 export function generateConsistentSku(
   name: string,
   category?: string,
-  existingProducts: Array<{ skuCode: string }> = []
+  existingProducts: Array<{ skuCode: string }> = [],
 ): string {
   const prefix = resolveStructuredSkuPrefix(name, category);
-  const existingUpper = new Set(existingProducts.map((p) => p.skuCode.trim().toUpperCase()));
+  const existingUpper = new Set(
+    existingProducts.map((p) => p.skuCode.trim().toUpperCase()),
+  );
 
   let index = 1;
   let candidate = `${prefix}-${String(index).padStart(2, "0")}`;
@@ -222,7 +302,7 @@ export function generateVariantSku(
   parentSku: string,
   variantName: string,
   index: number,
-  usedSkus: Set<string> = new Set()
+  usedSkus: Set<string> = new Set(),
 ): string {
   const cleanParent = parentSku.trim().toUpperCase();
   const raw = (variantName || "").toUpperCase();
@@ -245,7 +325,9 @@ export function generateVariantSku(
     [/\bNUDE\b/, "NUD"],
   ];
 
-  const sizeMatch = raw.match(/\b(\d{1,4}(?:ML|L|KG|G|IN|CM)?|XXXL|XXL|XL|XS|SM|MD|LG)\b/);
+  const sizeMatch = raw.match(
+    /\b(\d{1,4}(?:ML|L|KG|G|IN|CM)?|XXXL|XXL|XL|XS|SM|MD|LG)\b/,
+  );
   let colorCode = "";
   for (const [regex, abbr] of colorMap) {
     if (regex.test(raw)) {
@@ -296,7 +378,7 @@ export function generateVariantSku(
 export function generateUniqueOrderShortCode(
   existingOrders: Array<{ shortCode: string }> = [],
   allocatedCodes: Set<string> = new Set(),
-  minBaseSequence = 880
+  minBaseSequence = 880,
 ): { shortCode: string; sequenceNumber: number } {
   const existingUpper = new Set<string>();
   let maxSeq = minBaseSequence;
@@ -346,7 +428,8 @@ export class CaterlogStage1Engine {
     whatsappPhone: process.env.VENDOR_WHATSAPP_PHONE ?? "+2348031234567",
     whatsappPhoneId: process.env.WHATSAPP_PHONE_NUMBER_ID ?? "105992837465001",
     verificationStatus: "VERIFIED",
-    copilotMode: ((process.env.COPILOT_MODE as DomainCopilotMode) || "FULL_AUTO") as DomainCopilotMode,
+    copilotMode: ((process.env.COPILOT_MODE as DomainCopilotMode) ||
+      "FULL_AUTO") as DomainCopilotMode,
     copilotIdleSeconds: 60,
     reservationTtlMinutes: 15,
     bankCode: "50515",
@@ -375,7 +458,9 @@ export class CaterlogStage1Engine {
       billingCycle: "MONTHLY",
       status: "ACTIVE",
       currentPeriodStart: new Date().toISOString(),
-      currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      currentPeriodEnd: new Date(
+        Date.now() + 30 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
       cancelAtPeriodEnd: false,
       autoRenew: true,
       priceNaira: 22500,
@@ -444,7 +529,8 @@ export class CaterlogStage1Engine {
     shipbubbleConfig: {
       pickupAddress: "14 Admiralty Way, Lekki Phase 1, Lagos, Nigeria",
       pickupAddressCode: 871341691,
-      pickupFormattedAddress: "Road 14 Admiralty Wy, Lekki Phase I, Lagos 106104, Lagos, Nigeria",
+      pickupFormattedAddress:
+        "Road 14 Admiralty Wy, Lekki Phase I, Lagos 106104, Lagos, Nigeria",
       pickupCity: "Eti Osa",
       pickupState: "Lagos",
       pickupPostalCode: "106104",
@@ -465,7 +551,8 @@ export class CaterlogStage1Engine {
       description: "Imported gold strap block heel, sizes 38-41.",
       category: "fashion",
       basePriceKobo: nairaToKobo(25000),
-      primaryImageUrl: "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=600&q=80",
+      primaryImageUrl:
+        "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=600&q=80",
       imagePhash: "f8c39a71b2e409d1",
       stockTotal: 5,
       stockReserved: 1,
@@ -477,7 +564,8 @@ export class CaterlogStage1Engine {
       description: "Classic tan flat leather sandal for everyday luxury.",
       category: "fashion",
       basePriceKobo: nairaToKobo(18500),
-      primaryImageUrl: "https://images.unsplash.com/photo-1562273138-f46be4ebdf33?w=600&q=80",
+      primaryImageUrl:
+        "https://images.unsplash.com/photo-1562273138-f46be4ebdf33?w=600&q=80",
       imagePhash: "a1b2c3d4e5f60718",
       stockTotal: 8,
       stockReserved: 0,
@@ -489,7 +577,8 @@ export class CaterlogStage1Engine {
       description: "Structured mini top-handle bag with gold hardware.",
       category: "fashion",
       basePriceKobo: nairaToKobo(42000),
-      primaryImageUrl: "https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=600&q=80",
+      primaryImageUrl:
+        "https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=600&q=80",
       imagePhash: "9988776655443322",
       stockTotal: 3,
       stockReserved: 0,
@@ -501,7 +590,8 @@ export class CaterlogStage1Engine {
       description: "Double-walled stainless steel thermal vacuum flask.",
       category: "Kitchenware & Drinkware",
       basePriceKobo: nairaToKobo(10000),
-      primaryImageUrl: "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=500&auto=format&fit=crop&q=60",
+      primaryImageUrl:
+        "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=500&auto=format&fit=crop&q=60",
       imagePhash: "1122334455667788",
       stockTotal: 45,
       stockReserved: 0,
@@ -509,10 +599,34 @@ export class CaterlogStage1Engine {
   ];
 
   public shippingZones: RuntimeShippingZone[] = [
-    { id: "sz-1", code: 1, name: "Mainland", feeKobo: nairaToKobo(2500), isActive: true },
-    { id: "sz-2", code: 2, name: "Lekki", feeKobo: nairaToKobo(3500), isActive: true },
-    { id: "sz-3", code: 3, name: "Abuja / Interstate", feeKobo: nairaToKobo(5000), isActive: true },
-    { id: "sz-4", code: 4, name: "Pickup", feeKobo: nairaToKobo(0), isActive: true },
+    {
+      id: "sz-1",
+      code: 1,
+      name: "Mainland",
+      feeKobo: nairaToKobo(2500),
+      isActive: true,
+    },
+    {
+      id: "sz-2",
+      code: 2,
+      name: "Lekki",
+      feeKobo: nairaToKobo(3500),
+      isActive: true,
+    },
+    {
+      id: "sz-3",
+      code: 3,
+      name: "Abuja / Interstate",
+      feeKobo: nairaToKobo(5000),
+      isActive: true,
+    },
+    {
+      id: "sz-4",
+      code: 4,
+      name: "Pickup",
+      feeKobo: nairaToKobo(0),
+      isActive: true,
+    },
   ];
 
   public discounts: RuntimeDiscount[] = [
@@ -607,7 +721,8 @@ export class CaterlogStage1Engine {
       allowInterstate: false,
       coveredStates: ["Lagos"],
       coveredLgas: [],
-      warehouseAddress: "Warehouse 3B, International Trade Fair Complex, Badagry Expressway, Lagos",
+      warehouseAddress:
+        "Warehouse 3B, International Trade Fair Complex, Badagry Expressway, Lagos",
       phone: "+234 803 442 9910",
       whatsapp: "+2348034429910",
       rating: 4.9,
@@ -741,10 +856,14 @@ export class CaterlogStage1Engine {
     return this.buyerCarts.get(phone) ?? [];
   }
 
-  public addToBuyerCart(phone: string, item: RuntimeCartItem): RuntimeCartItem[] {
+  public addToBuyerCart(
+    phone: string,
+    item: RuntimeCartItem,
+  ): RuntimeCartItem[] {
     const cart = this.buyerCarts.get(phone) ?? [];
     const existing = cart.find(
-      (ci) => ci.productId === item.productId && ci.variantId === item.variantId
+      (ci) =>
+        ci.productId === item.productId && ci.variantId === item.variantId,
     );
     if (existing) {
       existing.quantity += item.quantity;
@@ -759,7 +878,10 @@ export class CaterlogStage1Engine {
     this.buyerCarts.delete(phone);
   }
   private readonly processedTxRefs = new Set<string>();
-  private readonly allocatedOrderCodes = new Set<string>(["ORD-881", "ORD-882"]);
+  private readonly allocatedOrderCodes = new Set<string>([
+    "ORD-881",
+    "ORD-882",
+  ]);
   private highestOrderSeq = 882;
   private readonly activeCopilotTimers = new Map<string, NodeJS.Timeout>();
   private lastVendorReplyInBuyerThreadAt: Date | null = null;
@@ -796,13 +918,15 @@ export class CaterlogStage1Engine {
           phone: phone ?? this.vendor.whatsappPhone,
           email: email ?? `${this.vendor.slug}@caterlog.store`,
           expiresAt,
-        })
+        }),
       );
     }
     return token;
   }
 
-  public verifyMagicLinkToken(token: string): { token: string; vendorSlug: string } | null {
+  public verifyMagicLinkToken(
+    token: string,
+  ): { token: string; vendorSlug: string } | null {
     const record = this.magicTokens.get(token);
     if (!record || record.used || record.expiresAt < new Date()) {
       return null;
@@ -878,13 +1002,17 @@ export class CaterlogStage1Engine {
       throw new Error("Staff email is required.");
     }
     const member = this.teamMembers.find(
-      (m) => m.email.toLowerCase() === cleanEmail || m.id.toLowerCase() === cleanEmail
+      (m) =>
+        m.email.toLowerCase() === cleanEmail ||
+        m.id.toLowerCase() === cleanEmail,
     );
     if (!member) {
       throw new Error(`No team member found for "${input.email}".`);
     }
     if (member.status === "Suspended") {
-      throw new Error(`Staff account "${member.email}" has been suspended by the store owner.`);
+      throw new Error(
+        `Staff account "${member.email}" has been suspended by the store owner.`,
+      );
     }
 
     if (member.status === "Invited") {
@@ -893,7 +1021,7 @@ export class CaterlogStage1Engine {
     member.lastActiveAt = new Date();
     if (this.persistence.saveTeamMember) {
       this.persistInBackground("saveTeamMember", () =>
-        this.persistence.saveTeamMember!(member)
+        this.persistence.saveTeamMember!(member),
       );
     }
 
@@ -926,7 +1054,7 @@ export class CaterlogStage1Engine {
         staffName: member.name,
         role: member.role,
         permissions: session.permissions,
-      }
+      },
     );
     void this.broadcastStateChange();
     return { token, session, member };
@@ -948,7 +1076,8 @@ export class CaterlogStage1Engine {
       const member = this.teamMembers.find(
         (m) =>
           (session.staffMemberId && m.id === session.staffMemberId) ||
-          (session.email && m.email.toLowerCase() === session.email.toLowerCase())
+          (session.email &&
+            m.email.toLowerCase() === session.email.toLowerCase()),
       );
       if (!member || member.status === "Suspended") {
         this.activeSessions.delete(tokenHash);
@@ -985,13 +1114,22 @@ export class CaterlogStage1Engine {
     // Mock mode is always allowed; sandbox/live fail fast on missing credentials.
     assertValidIntegrationConfig(this.integrationConfig);
 
-    this.monnify = MonnifyPaymentAdapter.fromConfig(this.integrationConfig.monnify);
-    this.whatsapp = WhatsAppCloudAdapter.fromConfig(this.integrationConfig.whatsapp);
-    this.catalog = WhatsAppCatalogAdapter.fromConfig(this.integrationConfig.catalog, {
-      brand: this.vendor.businessName,
-      productUrlBase: env.CATALOG_PRODUCT_URL_BASE,
-    });
-    this.shipbubble = ShipbubbleAdapter.fromConfig(this.integrationConfig.shipbubble);
+    this.monnify = MonnifyPaymentAdapter.fromConfig(
+      this.integrationConfig.monnify,
+    );
+    this.whatsapp = WhatsAppCloudAdapter.fromConfig(
+      this.integrationConfig.whatsapp,
+    );
+    this.catalog = WhatsAppCatalogAdapter.fromConfig(
+      this.integrationConfig.catalog,
+      {
+        brand: this.vendor.businessName,
+        productUrlBase: env.CATALOG_PRODUCT_URL_BASE,
+      },
+    );
+    this.shipbubble = ShipbubbleAdapter.fromConfig(
+      this.integrationConfig.shipbubble,
+    );
   }
 
   /**
@@ -1003,7 +1141,7 @@ export class CaterlogStage1Engine {
    */
   public async attachPersistence(
     store: PersistenceStore,
-    vendorSlug: string = this.vendor.slug
+    vendorSlug: string = this.vendor.slug,
   ): Promise<void> {
     this.persistence = store;
     const snapshot = await store.loadSnapshot(vendorSlug);
@@ -1013,10 +1151,13 @@ export class CaterlogStage1Engine {
     }
     if (store.mode === "database") {
       throw new Error(
-        `Vendor "${vendorSlug}" was not found in the database. Run "npm run db:seed" or set PERSISTENCE_VENDOR_SLUG to an existing vendor.`
+        `Vendor "${vendorSlug}" was not found in the database. Run "npm run db:seed" or set PERSISTENCE_VENDOR_SLUG to an existing vendor.`,
       );
     }
-    if ("initSnapshot" in store && typeof (store as any).initSnapshot === "function") {
+    if (
+      "initSnapshot" in store &&
+      typeof (store as any).initSnapshot === "function"
+    ) {
       (store as any).initSnapshot(this.takeSnapshot());
     }
   }
@@ -1091,8 +1232,12 @@ export class CaterlogStage1Engine {
       orders: this.orders.map((order) => ({ ...order })),
       processedTransactionRefs: Array.from(this.processedTxRefs),
       chatMessages: this.chatMessages.map((m) => ({ ...m })),
-      buyerSessions: Array.from(this.buyerSessions.values()).map((s) => ({ ...s })),
-      marketBoostListing: this.marketBoostListing ? { ...this.marketBoostListing } : null,
+      buyerSessions: Array.from(this.buyerSessions.values()).map((s) => ({
+        ...s,
+      })),
+      marketBoostListing: this.marketBoostListing
+        ? { ...this.marketBoostListing }
+        : null,
       suppliers: this.suppliers.map((s) => ({ ...s })),
       resellerMirrors: this.resellerMirrors.map((m) => ({ ...m })),
       paymentLinks: this.paymentLinks.map((l) => ({ ...l })),
@@ -1148,23 +1293,32 @@ export class CaterlogStage1Engine {
       subscription: snapshot.vendor.subscription ?? existingSubscription,
       trustTier: snapshot.vendor.trustTier ?? existingTrustTier,
       invoices: snapshot.vendor.invoices ?? existingInvoices,
-      storefrontConfig: snapshot.vendor.storefrontConfig ?? existingStorefrontConfig,
-      featureFlags: snapshot.vendor.featureFlags ?? existingFeatureFlags ?? this.getDefaultFeatureFlags(),
-      socialAccounts: snapshot.vendor.socialAccounts ?? existingSocialAccounts ?? this.getDefaultSocialAccounts(snapshot.vendor),
-      shipbubbleConfig: snapshot.vendor.shipbubbleConfig ?? existingShipbubbleConfig ?? {
-        pickupAddress: "14 Admiralty Way, Lekki Phase 1, Lagos, Nigeria",
-        pickupAddressCode: 871341691,
-        pickupFormattedAddress: "Road 14 Admiralty Wy, Lekki Phase I, Lagos 106104, Lagos, Nigeria",
-        pickupCity: "Eti Osa",
-        pickupState: "Lagos",
-        pickupPostalCode: "106104",
-        defaultCategoryId: 74794423,
-        defaultWeightPreset: "SHOEBOX",
-        customWeightKg: 1.5,
-        selectedCarriers: ["test_1_courier"],
-        autoBookOnPaid: false,
-        liveCheckoutRatesEnabled: true,
-      },
+      storefrontConfig:
+        snapshot.vendor.storefrontConfig ?? existingStorefrontConfig,
+      featureFlags:
+        snapshot.vendor.featureFlags ??
+        existingFeatureFlags ??
+        this.getDefaultFeatureFlags(),
+      socialAccounts:
+        snapshot.vendor.socialAccounts ??
+        existingSocialAccounts ??
+        this.getDefaultSocialAccounts(snapshot.vendor),
+      shipbubbleConfig: snapshot.vendor.shipbubbleConfig ??
+        existingShipbubbleConfig ?? {
+          pickupAddress: "14 Admiralty Way, Lekki Phase 1, Lagos, Nigeria",
+          pickupAddressCode: 871341691,
+          pickupFormattedAddress:
+            "Road 14 Admiralty Wy, Lekki Phase I, Lagos 106104, Lagos, Nigeria",
+          pickupCity: "Eti Osa",
+          pickupState: "Lagos",
+          pickupPostalCode: "106104",
+          defaultCategoryId: 74794423,
+          defaultWeightPreset: "SHOEBOX",
+          customWeightKg: 1.5,
+          selectedCarriers: ["test_1_courier"],
+          autoBookOnPaid: false,
+          liveCheckoutRatesEnabled: true,
+        },
     };
     const envPhoneId =
       this.integrationConfig.whatsapp.defaultPhoneNumberId?.trim() ||
@@ -1172,39 +1326,54 @@ export class CaterlogStage1Engine {
     if (
       envPhoneId &&
       envPhoneId !== "105992837465001" &&
-      (!this.vendor.whatsappPhoneId || this.vendor.whatsappPhoneId === "105992837465001")
+      (!this.vendor.whatsappPhoneId ||
+        this.vendor.whatsappPhoneId === "105992837465001")
     ) {
       this.vendor.whatsappPhoneId = envPhoneId;
       this.persistInBackground("sync-vendor-whatsapp-phone-id", () =>
-        this.persistence.saveVendor(this.vendor)
+        this.persistence.saveVendor(this.vendor),
       );
     }
     const envVendorPhone = process.env.VENDOR_WHATSAPP_PHONE?.trim();
     if (
       envVendorPhone &&
-      (!this.vendor.whatsappPhone || this.vendor.whatsappPhone === "+2348031234567")
+      (!this.vendor.whatsappPhone ||
+        this.vendor.whatsappPhone === "+2348031234567")
     ) {
       this.vendor.whatsappPhone = envVendorPhone;
     }
     if (process.env.COPILOT_MODE) {
       this.vendor.copilotMode = process.env.COPILOT_MODE as DomainCopilotMode;
-    } else if (!snapshot.vendor.copilotMode || snapshot.vendor.copilotMode === "COPILOT") {
+    } else if (
+      !snapshot.vendor.copilotMode ||
+      snapshot.vendor.copilotMode === "COPILOT"
+    ) {
       this.vendor.copilotMode = "FULL_AUTO";
     }
     if (this.persistence.mode === "database") {
       this.products = (snapshot.products ?? []).map((product) => ({
         ...product,
-        variants: product.variants ? product.variants.map((v) => ({ ...v })) : undefined,
+        variants: product.variants
+          ? product.variants.map((v) => ({ ...v }))
+          : undefined,
       }));
-      this.shippingZones = (snapshot.shippingZones ?? []).map((zone) => ({ ...zone }));
-      this.discounts = (snapshot.discounts ?? []).map((discount) => ({ ...discount }));
+      this.shippingZones = (snapshot.shippingZones ?? []).map((zone) => ({
+        ...zone,
+      }));
+      this.discounts = (snapshot.discounts ?? []).map((discount) => ({
+        ...discount,
+      }));
     } else {
       if (snapshot.products && snapshot.products.length > 0) {
-        const seedMap = new Map(this.products.map((p) => [p.skuCode.toUpperCase(), p]));
+        const seedMap = new Map(
+          this.products.map((p) => [p.skuCode.toUpperCase(), p]),
+        );
         this.products = snapshot.products.map((product) => {
           const seed = seedMap.get(product.skuCode.toUpperCase());
           const variants =
-            product.variants && product.variants.length > 0 ? product.variants : seed?.variants;
+            product.variants && product.variants.length > 0
+              ? product.variants
+              : seed?.variants;
           return {
             ...product,
             variants,
@@ -1212,10 +1381,14 @@ export class CaterlogStage1Engine {
         });
       }
       if (snapshot.shippingZones && snapshot.shippingZones.length > 0) {
-        this.shippingZones = snapshot.shippingZones.map((zone) => ({ ...zone }));
+        this.shippingZones = snapshot.shippingZones.map((zone) => ({
+          ...zone,
+        }));
       }
       if (snapshot.discounts && snapshot.discounts.length > 0) {
-        this.discounts = snapshot.discounts.map((discount) => ({ ...discount }));
+        this.discounts = snapshot.discounts.map((discount) => ({
+          ...discount,
+        }));
       }
     }
     this.orders = snapshot.orders.map((order) => ({ ...order }));
@@ -1258,10 +1431,14 @@ export class CaterlogStage1Engine {
       this.paymentLinks = snapshot.paymentLinks.map((l) => ({ ...l }));
     }
     if (snapshot.payoutWithdrawals) {
-      this.payoutWithdrawals = snapshot.payoutWithdrawals.map((w) => ({ ...w }));
+      this.payoutWithdrawals = snapshot.payoutWithdrawals.map((w) => ({
+        ...w,
+      }));
     }
     if (snapshot.settlementSplitRules) {
-      this.settlementSplitRules = snapshot.settlementSplitRules.map((r) => ({ ...r }));
+      this.settlementSplitRules = snapshot.settlementSplitRules.map((r) => ({
+        ...r,
+      }));
     }
     if (snapshot.kycSubmissions) {
       this.kycSubmissions = snapshot.kycSubmissions.map((k) => ({ ...k }));
@@ -1281,9 +1458,18 @@ export class CaterlogStage1Engine {
       // Re-hydrate persisted Shipbubble config, order buyer snapshots, and courier receipts from durable CommerceEvents
       for (let i = this.commerceEvents.length - 1; i >= 0; i--) {
         const ev = this.commerceEvents[i]!;
-        if (ev.eventType === "WEB_STOREFRONT_ORDER_CREATED" && ev.payload?.customerName) {
-          orderBuyerNameMap.set(ev.entityId.toUpperCase(), String(ev.payload.customerName));
-        } else if (ev.eventType === "SHIPBUBBLE_CONFIG_UPDATED" && ev.payload?.config) {
+        if (
+          ev.eventType === "WEB_STOREFRONT_ORDER_CREATED" &&
+          ev.payload?.customerName
+        ) {
+          orderBuyerNameMap.set(
+            ev.entityId.toUpperCase(),
+            String(ev.payload.customerName),
+          );
+        } else if (
+          ev.eventType === "SHIPBUBBLE_CONFIG_UPDATED" &&
+          ev.payload?.config
+        ) {
           this.vendor.shipbubbleConfig = {
             ...this.vendor.shipbubbleConfig!,
             ...(ev.payload.config as Partial<RuntimeShipbubbleConfig>),
@@ -1295,18 +1481,22 @@ export class CaterlogStage1Engine {
         ) {
           existingCourierMap.set(
             ev.entityId.toUpperCase(),
-            ev.payload.receipt as RuntimeCourierShipmentReceipt
+            ev.payload.receipt as RuntimeCourierShipmentReceipt,
           );
         }
       }
     }
     for (const order of this.orders) {
-      const snappedBuyerName = orderBuyerNameMap.get(order.shortCode.toUpperCase());
+      const snappedBuyerName = orderBuyerNameMap.get(
+        order.shortCode.toUpperCase(),
+      );
       if (snappedBuyerName) {
         order.customerName = snappedBuyerName;
       }
       if (!order.courierShipment) {
-        const cachedReceipt = existingCourierMap.get(order.shortCode.toUpperCase());
+        const cachedReceipt = existingCourierMap.get(
+          order.shortCode.toUpperCase(),
+        );
         if (cachedReceipt) {
           order.courierShipment = cachedReceipt;
         }
@@ -1330,7 +1520,10 @@ export class CaterlogStage1Engine {
    * Awaited variant for async flows (orders, payments, expiry, dispatch) where
    * the caller must know the durable write happened before replying.
    */
-  private async persistNow(label: string, work: () => Promise<void>): Promise<void> {
+  private async persistNow(
+    label: string,
+    work: () => Promise<void>,
+  ): Promise<void> {
     if (this.persistence.mode === "memory") return;
     const run = this.persistenceQueue.then(work);
     // Keep the queue usable even if this operation rejects.
@@ -1413,7 +1606,8 @@ export class CaterlogStage1Engine {
     }
 
     const resolvedVendorPhoneId =
-      this.vendor.whatsappPhoneId && this.vendor.whatsappPhoneId !== "105992837465001"
+      this.vendor.whatsappPhoneId &&
+      this.vendor.whatsappPhoneId !== "105992837465001"
         ? this.vendor.whatsappPhoneId
         : this.integrationConfig.whatsapp.defaultPhoneNumberId ||
           process.env.WHATSAPP_PHONE_NUMBER_ID ||
@@ -1433,7 +1627,11 @@ export class CaterlogStage1Engine {
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (/\b401\b|\bcode["']?\s*[:=]\s*190\b|OAuthException|token.*expired/i.test(msg)) {
+      if (
+        /\b401\b|\bcode["']?\s*[:=]\s*190\b|OAuthException|token.*expired/i.test(
+          msg,
+        )
+      ) {
         void markVendorWhatsappTokenExpiredDb(this.vendor.id);
       }
       console.warn("[whatsapp:dispatch] Outbound send warning:", msg);
@@ -1442,7 +1640,8 @@ export class CaterlogStage1Engine {
     this.appendChat({
       channel: params.channel,
       sender: params.sender ?? "CATERLOG_BOT",
-      fromPhone: params.sender === "VENDOR" ? this.vendor.whatsappPhone : "CATERLOG",
+      fromPhone:
+        params.sender === "VENDOR" ? this.vendor.whatsappPhone : "CATERLOG",
       text: params.text,
       imageUrl: params.imageUrl,
       quickReplies: params.quickReplies,
@@ -1455,7 +1654,7 @@ export class CaterlogStage1Engine {
   public async handleVendorWhatsAppKeyword(
     rawText: string,
     attachedImageUrl?: string,
-    attachedImagePhash?: string
+    attachedImagePhash?: string,
   ): Promise<{
     replyText: string;
     commandType: string;
@@ -1475,7 +1674,8 @@ export class CaterlogStage1Engine {
     switch (cmd.type) {
       case "OPEN_DASHBOARD": {
         const token = this.createMagicLinkToken();
-        const dashboardUrl = process.env.DASHBOARD_URL ?? "http://localhost:3000";
+        const dashboardUrl =
+          process.env.DASHBOARD_URL ?? "http://localhost:3000";
         replyText = `🔐 *Your 1-Tap Dashboard Login Link:*\n${dashboardUrl}?token=${token}&magic_vendor=${this.vendor.slug}\n\n⏳ _Valid for 15 minutes._`;
         break;
       }
@@ -1672,27 +1872,34 @@ export class CaterlogStage1Engine {
             generateConsistentSku(cmd.name, undefined, this.products)
           ).toUpperCase();
 
-          const mappedVariants: RuntimeProductVariant[] | undefined = cmd.variants?.map((v, i) => {
-            const cleanName = v.name.trim();
-            const suffix = (
-              v.skuSuffix ||
-              cleanName.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6) ||
-              String(i + 1)
-            ).toUpperCase();
-            return {
-              id: `var-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
-              name: cleanName,
-              skuCode: `${skuCode}-${suffix}`,
-              priceKobo: v.priceKobo,
-              stockTotal: v.stockTotal,
-              stockReserved: 0,
-            };
-          });
+          const mappedVariants: RuntimeProductVariant[] | undefined =
+            cmd.variants?.map((v, i) => {
+              const cleanName = v.name.trim();
+              const suffix = (
+                v.skuSuffix ||
+                cleanName.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6) ||
+                String(i + 1)
+              ).toUpperCase();
+              return {
+                id: `var-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+                name: cleanName,
+                skuCode: `${skuCode}-${suffix}`,
+                priceKobo: v.priceKobo,
+                stockTotal: v.stockTotal,
+                stockReserved: 0,
+              };
+            });
 
           // Derive effective base price if not explicitly provided or 0n
           let effectiveBasePrice = cmd.priceKobo;
-          if ((!effectiveBasePrice || effectiveBasePrice <= 0n) && mappedVariants && mappedVariants.length > 0) {
-            const variantWithPrice = mappedVariants.find((v) => v.priceKobo && v.priceKobo > 0n);
+          if (
+            (!effectiveBasePrice || effectiveBasePrice <= 0n) &&
+            mappedVariants &&
+            mappedVariants.length > 0
+          ) {
+            const variantWithPrice = mappedVariants.find(
+              (v) => v.priceKobo && v.priceKobo > 0n,
+            );
             effectiveBasePrice = variantWithPrice?.priceKobo ?? 0n;
           }
 
@@ -1713,7 +1920,7 @@ export class CaterlogStage1Engine {
                   `🎛️ *Variants (${prod.variants.length}):*`,
                   ...prod.variants.map(
                     (v) =>
-                      `  • *${v.name}*: ${v.stockTotal} in stock (${formatNaira(v.priceKobo ?? prod.basePriceKobo)})`
+                      `  • *${v.name}*: ${v.stockTotal} in stock (${formatNaira(v.priceKobo ?? prod.basePriceKobo)})`,
                   ),
                 ]
               : [];
@@ -1752,7 +1959,7 @@ export class CaterlogStage1Engine {
         const list = this.orders.filter((o) =>
           cmd.status === "PENDING_PAYMENT"
             ? o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID"
-            : o.status === "PAID"
+            : o.status === "PAID",
         );
         if (list.length === 0) {
           replyText =
@@ -1763,7 +1970,7 @@ export class CaterlogStage1Engine {
           replyText = list
             .map(
               (o) =>
-                `• *${o.shortCode}* (${o.status}) — ${o.customerName} — ${o.productName} x${o.quantity} (${o.shippingZoneName}) — *${formatNaira(o.totalAmountKobo)}* (NUBAN: ${o.accountNumber})`
+                `• *${o.shortCode}* (${o.status}) — ${o.customerName} — ${o.productName} x${o.quantity} (${o.shippingZoneName}) — *${formatNaira(o.totalAmountKobo)}* (NUBAN: ${o.accountNumber})`,
             )
             .join("\n");
         }
@@ -1821,7 +2028,7 @@ export class CaterlogStage1Engine {
       case "VENDOR_ASSIST_REPLY": {
         const assistRes = await this.recordVendorManualReplyInBuyerThread(
           cmd.message,
-          cmd.targetPhoneOrQuery
+          cmd.targetPhoneOrQuery,
         );
         replyText = `💬 Delivered reply to *${assistRes.targetBuyerName}* (${assistRes.targetBuyerPhone}):\n"${cmd.message}"\n\n_Co-Pilot is paused for this customer so you can chat freely. Reply *resume* when done._`;
         quickReplies = [
@@ -1898,7 +2105,7 @@ export class CaterlogStage1Engine {
    */
   public async recordVendorManualReplyInBuyerThread(
     text: string,
-    buyerPhoneOrQuery?: string
+    buyerPhoneOrQuery?: string,
   ): Promise<{
     targetBuyerPhone: string;
     targetBuyerName: string;
@@ -2011,7 +2218,9 @@ export class CaterlogStage1Engine {
 
     if (!targetSession) {
       const sessions = Array.from(this.buyerSessions.values());
-      const assisting = sessions.find((s) => s.state === "ASSISTING" || s.copilotPaused);
+      const assisting = sessions.find(
+        (s) => s.state === "ASSISTING" || s.copilotPaused,
+      );
       targetSession = assisting ?? sessions[0];
       if (targetSession) {
         targetPhone = targetSession.buyerPhone;
@@ -2074,7 +2283,8 @@ export class CaterlogStage1Engine {
    *   or if they explicitly named a valid shipping zone in their initial message—
    *   Caterlog locks stock and issues the Monnify 10-digit NUBAN invoice.
    */
-  private activeSourceChannel: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK" = "WHATSAPP";
+  private activeSourceChannel: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK" =
+    "WHATSAPP";
 
   public async handleBuyerWhatsAppInquiry(params: {
     buyerPhone: string;
@@ -2086,7 +2296,13 @@ export class CaterlogStage1Engine {
     sourceChannel?: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK";
   }): Promise<{
     copilotDecision: ReturnType<typeof evaluateCopilotAction>;
-    step?: "PROMPTED_FOR_QUANTITY" | "PROMPTED_FOR_SHIPPING_ZONE" | "INVOICE_CREATED" | "OUT_OF_STOCK" | "ORDER_TRACKED" | "UNMATCHED";
+    step?:
+      | "PROMPTED_FOR_QUANTITY"
+      | "PROMPTED_FOR_SHIPPING_ZONE"
+      | "INVOICE_CREATED"
+      | "OUT_OF_STOCK"
+      | "ORDER_TRACKED"
+      | "UNMATCHED";
     createdOrder?: RuntimeOrder;
   }> {
     const existingSession = this.buyerSessions.get(params.buyerPhone);
@@ -2100,11 +2316,16 @@ export class CaterlogStage1Engine {
     const buyerMessageTime = new Date();
     const matchedStatusProduct = params.quotedStatusImagePhash
       ? this.products.find(
-          (p) => computePhashHammingDistance(p.imagePhash, params.quotedStatusImagePhash!) <= 8
+          (p) =>
+            computePhashHammingDistance(
+              p.imagePhash,
+              params.quotedStatusImagePhash!,
+            ) <= 8,
         )
       : undefined;
 
-    const chatImageUrl = params.attachedImageUrl || matchedStatusProduct?.primaryImageUrl;
+    const chatImageUrl =
+      params.attachedImageUrl || matchedStatusProduct?.primaryImageUrl;
 
     this.appendChat({
       channel: "BUYER_SHOP_WA",
@@ -2121,7 +2342,11 @@ export class CaterlogStage1Engine {
 
     // If Co-Pilot is paused for this buyer (vendor is actively assisting them):
     if (existingSession?.copilotPaused) {
-      if (/^(?:resume|copilot(?:\s+on)?|back\s+to\s+shopping|shop|menu|catalog)$/i.test(trimmed)) {
+      if (
+        /^(?:resume|copilot(?:\s+on)?|back\s+to\s+shopping|shop|menu|catalog)$/i.test(
+          trimmed,
+        )
+      ) {
         await this.handleResumeCopilot(params.buyerPhone);
         return {
           copilotDecision: {
@@ -2138,7 +2363,10 @@ export class CaterlogStage1Engine {
         toPhone: this.vendor.whatsappPhone,
         text: `💬 *[${params.buyerName ?? "Customer"} (${params.buyerPhone})]:*\n"${params.text}"\n\n_To reply, send: \`reply ${params.text}\` or reply from Dashboard._`,
         quickReplies: [
-          { label: `💬 Reply to ${params.buyerName?.split(" ")[0] ?? "Customer"}`, replyText: `reply ${params.buyerPhone} ` },
+          {
+            label: `💬 Reply to ${params.buyerName?.split(" ")[0] ?? "Customer"}`,
+            replyText: `reply ${params.buyerPhone} `,
+          },
           { label: "🤖 Resume Co-Pilot", replyText: "resume" },
         ],
       });
@@ -2165,7 +2393,9 @@ export class CaterlogStage1Engine {
       return { copilotDecision: decision };
     }
 
-    const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    const isServerless = Boolean(
+      process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME,
+    );
     if (
       decision.action === "RESPOND_IMMEDIATELY" ||
       params.simulateFastForwardIdleTimer ||
@@ -2239,7 +2469,13 @@ export class CaterlogStage1Engine {
     quotedStatusImagePhash?: string;
     attachedImageUrl?: string;
   }): Promise<{
-    step: "PROMPTED_FOR_QUANTITY" | "PROMPTED_FOR_SHIPPING_ZONE" | "INVOICE_CREATED" | "OUT_OF_STOCK" | "ORDER_TRACKED" | "UNMATCHED";
+    step:
+      | "PROMPTED_FOR_QUANTITY"
+      | "PROMPTED_FOR_SHIPPING_ZONE"
+      | "INVOICE_CREATED"
+      | "OUT_OF_STOCK"
+      | "ORDER_TRACKED"
+      | "UNMATCHED";
     createdOrder?: RuntimeOrder;
   }> {
     const activeZones = this.shippingZones.filter((z) => z.isActive);
@@ -2249,10 +2485,10 @@ export class CaterlogStage1Engine {
     // 0. Customer Assistance / Human Vendor Request
     const isAssistanceRequest =
       /\b(?:(?:talk|speak|chat)\s+(?:to|with)\s+(?:the\s+)?(?:store\s+)?(?:vendor|human|owner|seller|agent|person|support)|contact\s+(?:the\s+)?(?:store\s+)?(?:vendor|owner|support)|human\s+agent|talk\s+to\s+someone|customer\s+care|customer\s+support|need\s+(?:help|assistance)|help\s+me|assistance\s+please)\b/i.test(
-        trimmed
+        trimmed,
       ) ||
       /^(?:help|support|agent|human|owner|vendor|assistance)$/i.test(
-        trimmed.replace(/[?.!]/g, "").trim()
+        trimmed.replace(/[?.!]/g, "").trim(),
       );
 
     if (isAssistanceRequest) {
@@ -2314,24 +2550,32 @@ export class CaterlogStage1Engine {
     // 0b. Self-Service Order Status & Tracking (e.g. "track", "status", "track ORD-882", "where is my order")
     const isTrackingQuery =
       /^(?:track(?:_|\s+)?([A-Za-z0-9_-]+)?|status(?:\s+([A-Za-z0-9_-]+))?|order\s+status(?:\s+([A-Za-z0-9_-]+))?|where\s+is\s+my\s+order|my\s+orders?|check\s+order)$/i.test(
-        trimmed
+        trimmed,
       );
 
     if (isTrackingQuery) {
       const codeMatch = trimmed.match(
-        /^(?:track(?:_|\s+)?|status\s+|order\s+status\s+)([A-Za-z0-9_-]+)$/i
+        /^(?:track(?:_|\s+)?|status\s+|order\s+status\s+)([A-Za-z0-9_-]+)$/i,
       );
       const rawCode = codeMatch ? codeMatch[1].trim() : "";
       const cleanCode = rawCode.toUpperCase().replace(/^#/, "");
-      const searchCode = cleanCode ? (cleanCode.startsWith("ORD-") ? cleanCode : `ORD-${cleanCode}`) : "";
+      const searchCode = cleanCode
+        ? cleanCode.startsWith("ORD-")
+          ? cleanCode
+          : `ORD-${cleanCode}`
+        : "";
 
       const buyerOrders = this.orders
         .filter((o) => o.customerPhone === params.buyerPhone)
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
       const matchingOrder =
-        (searchCode ? this.orders.find((o) => o.shortCode.toUpperCase() === searchCode || o.id === rawCode) : undefined) ||
-        buyerOrders[0];
+        (searchCode
+          ? this.orders.find(
+              (o) =>
+                o.shortCode.toUpperCase() === searchCode || o.id === rawCode,
+            )
+          : undefined) || buyerOrders[0];
 
       if (!matchingOrder) {
         const notFoundText = [
@@ -2363,7 +2607,8 @@ export class CaterlogStage1Engine {
 
       switch (matchingOrder.status) {
         case "PENDING_PAYMENT": {
-          const balance = matchingOrder.totalAmountKobo - matchingOrder.amountPaidKobo;
+          const balance =
+            matchingOrder.totalAmountKobo - matchingOrder.amountPaidKobo;
           statusHeadline = "🟡 *AWAITING BANK TRANSFER*";
           statusExplanation = [
             `Your items are reserved! Please complete your transfer to finalize:`,
@@ -2375,7 +2620,8 @@ export class CaterlogStage1Engine {
           break;
         }
         case "PARTIALLY_PAID": {
-          const balance = matchingOrder.totalAmountKobo - matchingOrder.amountPaidKobo;
+          const balance =
+            matchingOrder.totalAmountKobo - matchingOrder.amountPaidKobo;
           statusHeadline = "🟠 *PARTIALLY PAID*";
           statusExplanation = [
             `We received *${formatNaira(matchingOrder.amountPaidKobo)}*.`,
@@ -2395,7 +2641,9 @@ export class CaterlogStage1Engine {
                 ? `🚚 Shipping Zone: *${matchingOrder.shippingZoneName}*`
                 : "",
             `_You will receive another message as soon as your dispatch rider is on the way!_`,
-          ].filter(Boolean).join("\n");
+          ]
+            .filter(Boolean)
+            .join("\n");
           break;
         }
         case "OUT_FOR_DELIVERY": {
@@ -2436,7 +2684,9 @@ export class CaterlogStage1Engine {
 
       const itemSummary =
         matchingOrder.items && matchingOrder.items.length > 0
-          ? matchingOrder.items.map((i) => `• ${i.productName} ×${i.quantity}`).join("\n")
+          ? matchingOrder.items
+              .map((i) => `• ${i.productName} ×${i.quantity}`)
+              .join("\n")
           : `• ${matchingOrder.productName} ×${matchingOrder.quantity || 1}`;
 
       const trackingText = [
@@ -2452,19 +2702,28 @@ export class CaterlogStage1Engine {
       ].join("\n");
 
       const quickReplies: QuickReplyOption[] = [];
-      if (matchingOrder.status === "PENDING_PAYMENT" || matchingOrder.status === "PARTIALLY_PAID") {
+      if (
+        matchingOrder.status === "PENDING_PAYMENT" ||
+        matchingOrder.status === "PARTIALLY_PAID"
+      ) {
         quickReplies.push({
           label: "💳 View Bank Account",
           replyText: matchingOrder.accountNumber,
         });
-      } else if (matchingOrder.status === "PAID" && !matchingOrder.deliveryAddress) {
+      } else if (
+        matchingOrder.status === "PAID" &&
+        !matchingOrder.deliveryAddress
+      ) {
         quickReplies.push({
           label: "📍 Send Address",
           replyText: "send address",
         });
       }
       quickReplies.push({ label: "🛍️ View Catalog", replyText: "catalog" });
-      quickReplies.push({ label: "💬 Talk to Support", replyText: "talk to vendor" });
+      quickReplies.push({
+        label: "💬 Talk to Support",
+        replyText: "talk to vendor",
+      });
 
       await this.dispatchWhatsAppAndRecordChat({
         channel: "BUYER_SHOP_WA",
@@ -2478,13 +2737,15 @@ export class CaterlogStage1Engine {
     }
 
     // 1. Category Browse Commands (e.g. "category fashion", "more in fashion", "browse kitchen")
-    const catMatch = trimmed.match(/^(?:category|cat|browse|more\s+in)\s+(.+)$/i);
+    const catMatch = trimmed.match(
+      /^(?:category|cat|browse|more\s+in)\s+(.+)$/i,
+    );
     if (catMatch) {
       const targetCat = catMatch[1].trim().toLowerCase();
       const matchedProducts = this.products.filter(
         (p) =>
           p.category?.toLowerCase().includes(targetCat) ||
-          targetCat.includes(p.category?.toLowerCase() || "")
+          targetCat.includes(p.category?.toLowerCase() || ""),
       );
       if (matchedProducts.length === 0) {
         const noCatMsg = `📂 No items found in category "*${catMatch[1]}*". Reply *catalog* to view all items!`;
@@ -2499,7 +2760,10 @@ export class CaterlogStage1Engine {
 
       const catLines = matchedProducts.map((p) => {
         const avail = Math.max(0, p.stockTotal - p.stockReserved);
-        const varNote = p.variants && p.variants.length > 0 ? ` (${p.variants.length} options)` : "";
+        const varNote =
+          p.variants && p.variants.length > 0
+            ? ` (${p.variants.length} options)`
+            : "";
         return `• *${p.skuCode}* — ${p.name}${varNote}: *${formatNaira(p.basePriceKobo)}* (${avail > 0 ? `🟢 ${avail} in stock` : "🔴 Sold Out"})`;
       });
 
@@ -2534,25 +2798,26 @@ export class CaterlogStage1Engine {
     // 1. Cart Management, Tracking, Delivery Info & Reset Commands (ALWAYS prioritized so buyer is never trapped!)
     const isCartView =
       /\b(?:view\s+(?:my\s+)?(?:cart|bag)|show\s+(?:my\s+)?(?:cart|bag)|what(?:'s|\s+is)\s+in\s+my\s+(?:cart|bag)|my\s+(?:cart|bag))\b/i.test(
-        trimmed
+        trimmed,
       ) || /^(?:cart|bag)$/i.test(trimmed);
     const isCartClear =
       /\b(?:clear\s+(?:my\s+)?(?:cart|bag)|empty\s+(?:my\s+)?(?:cart|bag)|reset\s+(?:my\s+)?(?:cart|bag)|start\s+over|cancel\s+(?:my\s+)?order)\b/i.test(
-        trimmed
+        trimmed,
       ) || /^(?:cancel|reset|never\s*mind)$/i.test(trimmed);
     const isOrderTrackIntent =
       /\b(?:track(?:\s+my)?\s+order|where\s+is\s+my\s+order|order\s+status|check\s+(?:my\s+)?order|my\s+orders?)\b/i.test(
-        trimmed
+        trimmed,
       ) || /\bCAT-[A-Z0-9]{3,}\b/i.test(trimmed);
     const isStoreLinkIntent =
       /\b(?:website|store\s*link|shop\s*link|storefront\s*link|send\s+(?:your\s+)?link)\b/i.test(
-        trimmed
+        trimmed,
       );
 
     if (isCartClear) {
       this.clearBuyerCart(params.buyerPhone);
       this.buyerSessions.delete(params.buyerPhone);
-      const clearMsg = "🗑️ Your shopping cart and active session have been cleared.\nReply with a product name, SKU, or *catalog* whenever you're ready to shop!";
+      const clearMsg =
+        "🗑️ Your shopping cart and active session have been cleared.\nReply with a product name, SKU, or *catalog* whenever you're ready to shop!";
       await this.dispatchWhatsAppAndRecordChat({
         channel: "BUYER_SHOP_WA",
         toPhone: params.buyerPhone,
@@ -2564,12 +2829,14 @@ export class CaterlogStage1Engine {
     }
 
     if (isOrderTrackIntent) {
-      const explicitCode = trimmed.match(/\b(CAT-[A-Z0-9]{3,})\b/i)?.[1]?.toUpperCase();
+      const explicitCode = trimmed
+        .match(/\b(CAT-[A-Z0-9]{3,})\b/i)?.[1]
+        ?.toUpperCase();
       const buyerOrders = this.orders
         .filter(
           (o) =>
             (explicitCode && o.shortCode.toUpperCase() === explicitCode) ||
-            (!explicitCode && o.customerPhone === params.buyerPhone)
+            (!explicitCode && o.customerPhone === params.buyerPhone),
         )
         .slice()
         .reverse();
@@ -2609,14 +2876,22 @@ export class CaterlogStage1Engine {
         `🛍️ Item: *${latestOrder.productName}${latestOrder.variantName ? ` (${latestOrder.variantName})` : ""}* ×${latestOrder.quantity}`,
         `📌 Status: *${statusLabels[latestOrder.status] ?? latestOrder.status}*`,
         `💰 Total: *${formatNaira(latestOrder.totalAmountKobo)}*${
-          remainingKobo > 0n && (latestOrder.status === "PENDING_PAYMENT" || latestOrder.status === "PARTIALLY_PAID")
+          remainingKobo > 0n &&
+          (latestOrder.status === "PENDING_PAYMENT" ||
+            latestOrder.status === "PARTIALLY_PAID")
             ? ` (Balance Due: *${formatNaira(remainingKobo)}*)`
             : ""
         }`,
         `📍 Zone: *${latestOrder.shippingZoneName}*`,
-        ...(latestOrder.deliveryAddress ? [`🏠 Address: ${latestOrder.deliveryAddress}`] : []),
-        ...(latestOrder.status === "PENDING_PAYMENT" || latestOrder.status === "PARTIALLY_PAID"
-          ? [``, `🏦 *Pay to:* ${latestOrder.bankName} — \`${latestOrder.accountNumber}\``]
+        ...(latestOrder.deliveryAddress
+          ? [`🏠 Address: ${latestOrder.deliveryAddress}`]
+          : []),
+        ...(latestOrder.status === "PENDING_PAYMENT" ||
+        latestOrder.status === "PARTIALLY_PAID"
+          ? [
+              ``,
+              `🏦 *Pay to:* ${latestOrder.bankName} — \`${latestOrder.accountNumber}\``,
+            ]
           : []),
       ].join("\n");
 
@@ -2654,7 +2929,8 @@ export class CaterlogStage1Engine {
 
     if (isCartView) {
       if (currentCart.length === 0) {
-        const emptyMsg = "🛒 Your cart is currently empty.\nReply with an item name or SKU (e.g. *SHOE-01*) to start shopping!";
+        const emptyMsg =
+          "🛒 Your cart is currently empty.\nReply with an item name or SKU (e.g. *SHOE-01*) to start shopping!";
         await this.dispatchWhatsAppAndRecordChat({
           channel: "BUYER_SHOP_WA",
           toPhone: params.buyerPhone,
@@ -2664,14 +2940,21 @@ export class CaterlogStage1Engine {
         return { step: "UNMATCHED" };
       }
 
-      const cartTotalKobo = currentCart.reduce((sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity), 0n);
-      const lines = currentCart.map((it, idx) => {
-        const itemLineTotal = it.unitPriceKobo * BigInt(it.quantity);
-        const vDisplay = it.variantName ? ` (${it.variantName})` : "";
-        return `*${idx + 1}.* ${it.productName}${vDisplay} ×${it.quantity} — *${formatNaira(itemLineTotal)}*`;
-      }).join("\n");
+      const cartTotalKobo = currentCart.reduce(
+        (sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity),
+        0n,
+      );
+      const lines = currentCart
+        .map((it, idx) => {
+          const itemLineTotal = it.unitPriceKobo * BigInt(it.quantity);
+          const vDisplay = it.variantName ? ` (${it.variantName})` : "";
+          return `*${idx + 1}.* ${it.productName}${vDisplay} ×${it.quantity} — *${formatNaira(itemLineTotal)}*`;
+        })
+        .join("\n");
 
-      const zoneOptions = activeZones.map((z) => `*${z.code}.* ${z.name} — *${formatNaira(z.feeKobo)}*`).join("\n");
+      const zoneOptions = activeZones
+        .map((z) => `*${z.code}.* ${z.name} — *${formatNaira(z.feeKobo)}*`)
+        .join("\n");
       const cartMsg = [
         `🛒 *Your Shopping Cart (${currentCart.length} item${currentCart.length > 1 ? "s" : ""}):*`,
         ``,
@@ -2713,29 +2996,36 @@ export class CaterlogStage1Engine {
     }
 
     // Check if the buyer explicitly mentioned a product or variant in this message
-    const { product: explicitlyMentionedProduct, variant: explicitlyMentionedVariant } =
-      this.findProductAndVariantInBuyerMessage(params.text, params.quotedStatusImagePhash);
+    const {
+      product: explicitlyMentionedProduct,
+      variant: explicitlyMentionedVariant,
+    } = this.findProductAndVariantInBuyerMessage(
+      params.text,
+      params.quotedStatusImagePhash,
+    );
 
     // Natural Direct Checkout / Payment Intent (recognized BEFORE session traps!)
     const isDirectCheckout =
       /\b(?:i\s+(?:want|would\s+like|'d\s+like|am\s+ready|'m\s+ready)\s+to\s+(?:check\s*out|pay|order|complete)|(?:want|ready)\s+to\s+(?:check\s*out|pay)|proceed\s+to\s+(?:check\s*out|payment|pay)|complete\s+(?:my\s+)?order|finish\s+(?:my\s+)?order|make\s+payment|pay\s+now|check\s*out|send\s+(?:me\s+)?(?:the\s+)?account(?:\s+(?:details|number))?|how\s+do\s+i\s+pay|let\s+me\s+pay|can\s+i\s+pay|that'?s\s+all|i'?m\s+done(?:\s+shopping)?|order\s+now|buy\s+now)\b/i.test(
-        trimmed
+        trimmed,
       ) || /^(?:pay|transfer)$/i.test(trimmed);
 
     const isDeliveryInfoIntent =
       !explicitlyMentionedProduct &&
       /\b(?:delivery\s+(?:fee|cost|price|charge|zones?|areas?)|shipping\s+(?:fee|cost|price|rates?)|how\s+much\s+is\s+(?:delivery|shipping)|do\s+you\s+deliver|where\s+are\s+you\s+located|your\s+location|store\s+address)\b/i.test(
-        trimmed
+        trimmed,
       );
 
     // Check if the buyer's message selects a shipping zone
     const allowZoneNumeric = Boolean(
-      existingSession && existingSession.state === "AWAITING_SHIPPING_ZONE" && !explicitlyMentionedProduct
+      existingSession &&
+      existingSession.state === "AWAITING_SHIPPING_ZONE" &&
+      !explicitlyMentionedProduct,
     );
     const matchedZone = this.findShippingZoneInBuyerMessage(
       params.text,
       activeZones,
-      allowZoneNumeric
+      allowZoneNumeric,
     );
 
     // Check if a discount code is mentioned in this turn
@@ -2746,7 +3036,11 @@ export class CaterlogStage1Engine {
     if (isDeliveryInfoIntent) {
       const zoneLines =
         activeZones.length > 0
-          ? activeZones.map((z) => `• *${z.code}. ${z.name}* — *${formatNaira(z.feeKobo)}*`).join("\n")
+          ? activeZones
+              .map(
+                (z) => `• *${z.code}. ${z.name}* — *${formatNaira(z.feeKobo)}*`,
+              )
+              .join("\n")
           : "• Contact vendor for delivery rates.";
       await this.dispatchWhatsAppAndRecordChat({
         channel: "BUYER_SHOP_WA",
@@ -2777,9 +3071,13 @@ export class CaterlogStage1Engine {
     if (isDirectCheckout && !explicitlyMentionedProduct) {
       let cartToCheckout = this.getBuyerCart(params.buyerPhone);
       if (cartToCheckout.length === 0 && existingSession?.activeProductId) {
-        const prod = this.products.find((p) => p.id === existingSession.activeProductId);
+        const prod = this.products.find(
+          (p) => p.id === existingSession.activeProductId,
+        );
         if (prod) {
-          const vr = prod.variants?.find((v) => v.id === existingSession.activeVariantId);
+          const vr = prod.variants?.find(
+            (v) => v.id === existingSession.activeVariantId,
+          );
           cartToCheckout = [
             {
               productId: prod.id,
@@ -2798,11 +3096,13 @@ export class CaterlogStage1Engine {
       if (cartToCheckout.length > 0) {
         // If buyer specified a zone OR vendor only has 1 zone -> finalize immediately!
         const effectiveZone =
-          matchedZone ?? (activeZones.length === 1 ? activeZones[0] : undefined);
+          matchedZone ??
+          (activeZones.length === 1 ? activeZones[0] : undefined);
 
         if (effectiveZone) {
           this.buyerSessions.delete(params.buyerPhone);
-          const discountCode = mentionedDiscount?.code ?? existingSession?.discountCode;
+          const discountCode =
+            mentionedDiscount?.code ?? existingSession?.discountCode;
           const order = await this.finalizeOrderAndSendVirtualAccount({
             buyerPhone: params.buyerPhone,
             buyerName: params.buyerName,
@@ -2825,14 +3125,15 @@ export class CaterlogStage1Engine {
             activeProductId: cartToCheckout[0]!.productId,
             activeVariantId: cartToCheckout[0]!.variantId,
             quantity: cartToCheckout[0]!.quantity,
-            discountCode: mentionedDiscount?.code ?? existingSession?.discountCode,
+            discountCode:
+              mentionedDiscount?.code ?? existingSession?.discountCode,
             state: "AWAITING_SHIPPING_ZONE",
             updatedAt: new Date(),
           });
 
           const cartTotalKobo = cartToCheckout.reduce(
             (sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity),
-            0n
+            0n,
           );
           const summaryLines = cartToCheckout
             .map((it, idx) => {
@@ -2891,7 +3192,9 @@ export class CaterlogStage1Engine {
 
     // CASE A0: Buyer is in `AWAITING_DELIVERY_ADDRESS` and sending their delivery address!
     const isLikelyNonAddressCommand =
-      /^(?:hi|hello|hey|catalog|menu|shop|help|cart|checkout|track|cancel)$/i.test(trimmed);
+      /^(?:hi|hello|hey|catalog|menu|shop|help|cart|checkout|track|cancel)$/i.test(
+        trimmed,
+      );
     if (
       existingSession &&
       existingSession.state === "AWAITING_DELIVERY_ADDRESS" &&
@@ -2899,12 +3202,21 @@ export class CaterlogStage1Engine {
       !isLikelyNonAddressCommand
     ) {
       const order =
-        (existingSession.activeOrderId ? this.orders.find((o) => o.id === existingSession.activeOrderId) : undefined) ||
-        this.orders.slice().reverse().find((o) => o.customerPhone === params.buyerPhone && o.status === "PAID");
+        (existingSession.activeOrderId
+          ? this.orders.find((o) => o.id === existingSession.activeOrderId)
+          : undefined) ||
+        this.orders
+          .slice()
+          .reverse()
+          .find(
+            (o) => o.customerPhone === params.buyerPhone && o.status === "PAID",
+          );
 
       if (order) {
         order.deliveryAddress = params.text.trim();
-        await this.persistNow("saveDeliveryAddress", () => this.persistence.saveOrder(order));
+        await this.persistNow("saveDeliveryAddress", () =>
+          this.persistence.saveOrder(order),
+        );
 
         existingSession.state = "CART_ACTIVE";
         existingSession.updatedAt = new Date();
@@ -2943,7 +3255,11 @@ export class CaterlogStage1Engine {
           text: `📍 *Delivery Address Provided for ${order.shortCode}:*\n👤 ${order.customerName} (${order.customerPhone})\n🏠 *${order.deliveryAddress}* (${order.shippingZoneName})\n\n_Reply \`dispatch ${order.shortCode} <riderPhone>\` when handed to rider._`,
         });
 
-        if (this.isHighestSubscriptionVendor() && this.getShipbubbleConfig().autoBookOnPaid && !order.courierShipment) {
+        if (
+          this.isHighestSubscriptionVendor() &&
+          this.getShipbubbleConfig().autoBookOnPaid &&
+          !order.courierShipment
+        ) {
           await this.bookOrderShipbubbleCourier(order.shortCode, {
             deliveryAddress: order.deliveryAddress,
             autoBooked: true,
@@ -2956,10 +3272,20 @@ export class CaterlogStage1Engine {
     }
 
     // CASE A1: Buyer is in `AWAITING_VARIANT` and just replied to choose a variant!
-    if (existingSession && existingSession.state === "AWAITING_VARIANT" && !explicitlyMentionedProduct) {
-      const activeProd = this.products.find((p) => p.id === existingSession.activeProductId);
+    if (
+      existingSession &&
+      existingSession.state === "AWAITING_VARIANT" &&
+      !explicitlyMentionedProduct
+    ) {
+      const activeProd = this.products.find(
+        (p) => p.id === existingSession.activeProductId,
+      );
       if (activeProd && activeProd.variants && activeProd.variants.length > 0) {
-        const { variant } = this.findProductAndVariantInBuyerMessage(params.text, undefined, activeProd);
+        const { variant } = this.findProductAndVariantInBuyerMessage(
+          params.text,
+          undefined,
+          activeProd,
+        );
         if (variant) {
           const vAvail = variant.stockTotal - variant.stockReserved;
           if (vAvail <= 0) {
@@ -2975,12 +3301,19 @@ export class CaterlogStage1Engine {
 
           const parsedQty = this.extractQuantityFromText(params.text, false);
           // If buyer did NOT specify an explicit quantity in this reply nor earlier in session:
-          if (parsedQty === undefined && existingSession.quantity === undefined) {
+          if (
+            parsedQty === undefined &&
+            existingSession.quantity === undefined
+          ) {
             existingSession.activeVariantId = variant.id;
             existingSession.state = "AWAITING_QUANTITY";
             existingSession.updatedAt = new Date();
 
-            const { text: promptText, quickReplies } = this.buildQuantityPrompt(activeProd, variant, vAvail);
+            const { text: promptText, quickReplies } = this.buildQuantityPrompt(
+              activeProd,
+              variant,
+              vAvail,
+            );
             await this.dispatchWhatsAppAndRecordChat({
               channel: "BUYER_SHOP_WA",
               toPhone: params.buyerPhone,
@@ -3018,7 +3351,10 @@ export class CaterlogStage1Engine {
           });
 
           const updatedCart = this.getBuyerCart(params.buyerPhone);
-          const cartTotalKobo = updatedCart.reduce((sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity), 0n);
+          const cartTotalKobo = updatedCart.reduce(
+            (sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity),
+            0n,
+          );
 
           existingSession.activeVariantId = variant.id;
           existingSession.quantity = reqQty;
@@ -3027,7 +3363,8 @@ export class CaterlogStage1Engine {
 
           if (matchedZone) {
             this.buyerSessions.delete(params.buyerPhone);
-            const discountCode = mentionedDiscount?.code ?? existingSession.discountCode;
+            const discountCode =
+              mentionedDiscount?.code ?? existingSession.discountCode;
             const order = await this.finalizeOrderAndSendVirtualAccount({
               buyerPhone: params.buyerPhone,
               buyerName: params.buyerName,
@@ -3036,14 +3373,19 @@ export class CaterlogStage1Engine {
               discountCode,
             });
             this.clearBuyerCart(params.buyerPhone);
-            return { step: order ? "INVOICE_CREATED" : "OUT_OF_STOCK", createdOrder: order };
+            return {
+              step: order ? "INVOICE_CREATED" : "OUT_OF_STOCK",
+              createdOrder: order,
+            };
           }
 
-          const cartSummaryLines = updatedCart.map((it) => {
-            const lineTotal = it.unitPriceKobo * BigInt(it.quantity);
-            const vLabel = it.variantName ? ` (${it.variantName})` : "";
-            return `• *${it.productName}${vLabel}* ×${it.quantity} — *${formatNaira(lineTotal)}*`;
-          }).join("\n");
+          const cartSummaryLines = updatedCart
+            .map((it) => {
+              const lineTotal = it.unitPriceKobo * BigInt(it.quantity);
+              const vLabel = it.variantName ? ` (${it.variantName})` : "";
+              return `• *${it.productName}${vLabel}* ×${it.quantity} — *${formatNaira(lineTotal)}*`;
+            })
+            .join("\n");
 
           const zoneOptionsText = activeZones
             .map((z) => `*${z.code}.* ${z.name} — *${formatNaira(z.feeKobo)}*`)
@@ -3086,20 +3428,34 @@ export class CaterlogStage1Engine {
     }
 
     // CASE A1.5: Buyer is in `AWAITING_QUANTITY` and just replied with unit quantity!
-    if (existingSession && existingSession.state === "AWAITING_QUANTITY" && !explicitlyMentionedProduct) {
-      const activeProd = this.products.find((p) => p.id === existingSession.activeProductId);
+    if (
+      existingSession &&
+      existingSession.state === "AWAITING_QUANTITY" &&
+      !explicitlyMentionedProduct
+    ) {
+      const activeProd = this.products.find(
+        (p) => p.id === existingSession.activeProductId,
+      );
       if (activeProd) {
-        const activeVariant = activeProd.variants?.find((v) => v.id === existingSession.activeVariantId);
+        const activeVariant = activeProd.variants?.find(
+          (v) => v.id === existingSession.activeVariantId,
+        );
         const available = activeVariant
           ? activeVariant.stockTotal - activeVariant.stockReserved
           : activeProd.stockTotal - activeProd.stockReserved;
-        const itemLabel = activeVariant ? `${activeProd.name} — ${activeVariant.name}` : activeProd.name;
+        const itemLabel = activeVariant
+          ? `${activeProd.name} — ${activeVariant.name}`
+          : activeProd.name;
 
         const parsedQty = this.extractQuantityFromText(params.text, true);
         if (parsedQty !== undefined) {
           if (available < parsedQty) {
             const outMsg = `⚠️ Sorry, *${itemLabel}* only has ${Math.max(0, available)} unit(s) available (you requested ${parsedQty}). Please select a lower quantity:`;
-            const { quickReplies } = this.buildQuantityPrompt(activeProd, activeVariant, Math.max(0, available));
+            const { quickReplies } = this.buildQuantityPrompt(
+              activeProd,
+              activeVariant,
+              Math.max(0, available),
+            );
             await this.dispatchWhatsAppAndRecordChat({
               channel: "BUYER_SHOP_WA",
               toPhone: params.buyerPhone,
@@ -3123,7 +3479,10 @@ export class CaterlogStage1Engine {
           });
 
           const updatedCart = this.getBuyerCart(params.buyerPhone);
-          const cartTotalKobo = updatedCart.reduce((sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity), 0n);
+          const cartTotalKobo = updatedCart.reduce(
+            (sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity),
+            0n,
+          );
 
           existingSession.quantity = parsedQty;
           existingSession.state = "AWAITING_SHIPPING_ZONE";
@@ -3131,7 +3490,8 @@ export class CaterlogStage1Engine {
 
           if (matchedZone) {
             this.buyerSessions.delete(params.buyerPhone);
-            const discountCode = mentionedDiscount?.code ?? existingSession.discountCode;
+            const discountCode =
+              mentionedDiscount?.code ?? existingSession.discountCode;
             const order = await this.finalizeOrderAndSendVirtualAccount({
               buyerPhone: params.buyerPhone,
               buyerName: params.buyerName,
@@ -3140,14 +3500,19 @@ export class CaterlogStage1Engine {
               discountCode,
             });
             this.clearBuyerCart(params.buyerPhone);
-            return { step: order ? "INVOICE_CREATED" : "OUT_OF_STOCK", createdOrder: order };
+            return {
+              step: order ? "INVOICE_CREATED" : "OUT_OF_STOCK",
+              createdOrder: order,
+            };
           }
 
-          const cartSummaryLines = updatedCart.map((it) => {
-            const lineTotal = it.unitPriceKobo * BigInt(it.quantity);
-            const vLabel = it.variantName ? ` (${it.variantName})` : "";
-            return `• *${it.productName}${vLabel}* ×${it.quantity} — *${formatNaira(lineTotal)}*`;
-          }).join("\n");
+          const cartSummaryLines = updatedCart
+            .map((it) => {
+              const lineTotal = it.unitPriceKobo * BigInt(it.quantity);
+              const vLabel = it.variantName ? ` (${it.variantName})` : "";
+              return `• *${it.productName}${vLabel}* ×${it.quantity} — *${formatNaira(lineTotal)}*`;
+            })
+            .join("\n");
 
           const zoneOptionsText = activeZones
             .map((z) => `*${z.code}.* ${z.name} — *${formatNaira(z.feeKobo)}*`)
@@ -3173,7 +3538,12 @@ export class CaterlogStage1Engine {
               replyText: z.name,
             })),
             ...(activeProd.category
-              ? [{ label: `📂 More in ${activeProd.category}`, replyText: `category ${activeProd.category}` }]
+              ? [
+                  {
+                    label: `📂 More in ${activeProd.category}`,
+                    replyText: `category ${activeProd.category}`,
+                  },
+                ]
               : []),
             { label: "🛒 View Cart", replyText: "cart" },
           ];
@@ -3191,7 +3561,11 @@ export class CaterlogStage1Engine {
         } else {
           // Buyer sent unrecognized input while awaiting quantity
           const rePrompt = `🔢 Please enter how many units of *${itemLabel}* you'd like (e.g. 1, 2, 3), or tap an option below:`;
-          const { quickReplies } = this.buildQuantityPrompt(activeProd, activeVariant, Math.max(0, available));
+          const { quickReplies } = this.buildQuantityPrompt(
+            activeProd,
+            activeVariant,
+            Math.max(0, available),
+          );
           await this.dispatchWhatsAppAndRecordChat({
             channel: "BUYER_SHOP_WA",
             toPhone: params.buyerPhone,
@@ -3209,25 +3583,32 @@ export class CaterlogStage1Engine {
     if (matchedZone && !explicitlyMentionedProduct) {
       let cartToCheckout = this.getBuyerCart(params.buyerPhone);
       if (cartToCheckout.length === 0 && existingSession?.activeProductId) {
-        const prod = this.products.find((p) => p.id === existingSession.activeProductId);
+        const prod = this.products.find(
+          (p) => p.id === existingSession.activeProductId,
+        );
         if (prod) {
-          const vr = prod.variants?.find((v) => v.id === existingSession.activeVariantId);
-          cartToCheckout = [{
-            productId: prod.id,
-            productSku: prod.skuCode,
-            productName: prod.name,
-            variantId: vr?.id,
-            variantSku: vr?.skuCode,
-            variantName: vr?.name,
-            quantity: existingSession.quantity ?? 1,
-            unitPriceKobo: vr?.priceKobo ?? prod.basePriceKobo,
-          }];
+          const vr = prod.variants?.find(
+            (v) => v.id === existingSession.activeVariantId,
+          );
+          cartToCheckout = [
+            {
+              productId: prod.id,
+              productSku: prod.skuCode,
+              productName: prod.name,
+              variantId: vr?.id,
+              variantSku: vr?.skuCode,
+              variantName: vr?.name,
+              quantity: existingSession.quantity ?? 1,
+              unitPriceKobo: vr?.priceKobo ?? prod.basePriceKobo,
+            },
+          ];
         }
       }
 
       if (cartToCheckout.length > 0) {
         this.buyerSessions.delete(params.buyerPhone);
-        const discountCode = mentionedDiscount?.code ?? existingSession?.discountCode;
+        const discountCode =
+          mentionedDiscount?.code ?? existingSession?.discountCode;
         const order = await this.finalizeOrderAndSendVirtualAccount({
           buyerPhone: params.buyerPhone,
           buyerName: params.buyerName,
@@ -3253,7 +3634,10 @@ export class CaterlogStage1Engine {
       // Buyer did not name a recognizable product: show friendly catalog options
       const catalogLines = this.products.map((p) => {
         const avail = Math.max(0, p.stockTotal - p.stockReserved);
-        const varNote = p.variants && p.variants.length > 0 ? ` (${p.variants.length} options)` : "";
+        const varNote =
+          p.variants && p.variants.length > 0
+            ? ` (${p.variants.length} options)`
+            : "";
         return `• *${p.skuCode}* — ${p.name}${varNote}: *${formatNaira(p.basePriceKobo)}* (${avail > 0 ? `🟢 ${avail} in stock` : "🔴 Sold Out"})`;
       });
       const menuMsg = [
@@ -3294,7 +3678,9 @@ export class CaterlogStage1Engine {
     const isDirectPurchaseIntent =
       Boolean(matchedZone) ||
       (explicitQty !== undefined && explicitQty > 1) ||
-      /^(?:add(?:\s+to\s+cart)?|buy|order|purchase|i\s+(?:want|need)|checkout|send\s+me|i'll\s+take)\b/i.test(trimmed);
+      /^(?:add(?:\s+to\s+cart)?|buy|order|purchase|i\s+(?:want|need)|checkout|send\s+me|i'll\s+take)\b/i.test(
+        trimmed,
+      );
 
     // USER'S STRICT BUSINESS REQUIREMENT:
     // "lastly when a product is requested, it should display the image of the product with the details and there are variations it should show the different variations with their prices and stock info.
@@ -3306,8 +3692,14 @@ export class CaterlogStage1Engine {
           .map((v) => v.priceKobo)
           .filter((pr): pr is bigint => pr !== undefined && pr > 0n);
         if (variantPrices.length > 0) {
-          const minPr = variantPrices.reduce((m, p) => (p < m ? p : m), variantPrices[0]);
-          const maxPr = variantPrices.reduce((m, p) => (p > m ? p : m), variantPrices[0]);
+          const minPr = variantPrices.reduce(
+            (m, p) => (p < m ? p : m),
+            variantPrices[0],
+          );
+          const maxPr = variantPrices.reduce(
+            (m, p) => (p > m ? p : m),
+            variantPrices[0],
+          );
           if (minPr !== maxPr) {
             priceDisplay = `${formatNaira(minPr)} - ${formatNaira(maxPr)}`;
           } else {
@@ -3349,7 +3741,7 @@ export class CaterlogStage1Engine {
                   !INTERNAL_CUSTOM_KEYS.has(k.toLowerCase()) &&
                   typeof v === "string" &&
                   !v.startsWith("data:image") &&
-                  v.length <= 120
+                  v.length <= 120,
               )
               .map(([k, v]) => `• ${k}: *${v}*`)
           : [];
@@ -3360,7 +3752,9 @@ export class CaterlogStage1Engine {
         `📂 Category: *${product.category || "General"}*`,
         `💰 Price: *${priceDisplay}*`,
         `🔢 Available Stock: *${Math.max(0, product.stockTotal - product.stockReserved)} unit(s)*`,
-        ...(customFieldLines.length > 0 ? [``, `✨ *Specifications:*`, ...customFieldLines] : []),
+        ...(customFieldLines.length > 0
+          ? [``, `✨ *Specifications:*`, ...customFieldLines]
+          : []),
         ...(variantLines.length > 0
           ? [``, `🎛️ *Available Options & Live Stock:*`, ...variantLines]
           : []),
@@ -3374,7 +3768,9 @@ export class CaterlogStage1Engine {
 
       const quickReplies: QuickReplyOption[] = [];
       if (product.variants && product.variants.length > 0) {
-        for (const v of product.variants.filter((v) => v.stockTotal - v.stockReserved > 0)) {
+        for (const v of product.variants.filter(
+          (v) => v.stockTotal - v.stockReserved > 0,
+        )) {
           const vPrice =
             v.priceKobo !== undefined
               ? formatNaira(v.priceKobo)
@@ -3449,11 +3845,16 @@ export class CaterlogStage1Engine {
         updatedAt: new Date(),
       });
 
-      const variantLines = product.variants.map((v, i) => {
-        const vPrice = v.priceKobo !== undefined ? formatNaira(v.priceKobo) : formatNaira(product.basePriceKobo);
-        const vAvail = Math.max(0, v.stockTotal - v.stockReserved);
-        return `*${i + 1}.* *${v.name}* (\`${v.skuCode}\`) — *${vPrice}* (${vAvail > 0 ? `🟢 ${vAvail} in stock` : "🔴 Sold Out"})`;
-      }).join("\n");
+      const variantLines = product.variants
+        .map((v, i) => {
+          const vPrice =
+            v.priceKobo !== undefined
+              ? formatNaira(v.priceKobo)
+              : formatNaira(product.basePriceKobo);
+          const vAvail = Math.max(0, v.stockTotal - v.stockReserved);
+          return `*${i + 1}.* *${v.name}* (\`${v.skuCode}\`) — *${vPrice}* (${vAvail > 0 ? `🟢 ${vAvail} in stock` : "🔴 Sold Out"})`;
+        })
+        .join("\n");
 
       const promptText = [
         `📦 *${product.name}* is available in the following options:`,
@@ -3488,7 +3889,9 @@ export class CaterlogStage1Engine {
       ? variant.stockTotal - variant.stockReserved
       : product.stockTotal - product.stockReserved;
 
-    const itemLabel = variant ? `${product.name} (${variant.name})` : product.name;
+    const itemLabel = variant
+      ? `${product.name} (${variant.name})`
+      : product.name;
 
     if (available <= 0) {
       const soldOutMsg = `😔 Sorry, *${itemLabel}* is currently *Sold Out* (0 available).`;
@@ -3501,7 +3904,8 @@ export class CaterlogStage1Engine {
       return { step: "OUT_OF_STOCK" };
     }
 
-    const hasKnownQty = explicitQty !== undefined || existingSession?.quantity !== undefined;
+    const hasKnownQty =
+      explicitQty !== undefined || existingSession?.quantity !== undefined;
 
     // Prompt for quantity if buyer has not specified units and hasn't given an instant delivery zone checkout
     if (!hasKnownQty && !matchedZone) {
@@ -3515,7 +3919,11 @@ export class CaterlogStage1Engine {
         updatedAt: new Date(),
       });
 
-      const { text: promptText, quickReplies } = this.buildQuantityPrompt(product, variant, available);
+      const { text: promptText, quickReplies } = this.buildQuantityPrompt(
+        product,
+        variant,
+        available,
+      );
       await this.dispatchWhatsAppAndRecordChat({
         channel: "BUYER_SHOP_WA",
         toPhone: params.buyerPhone,
@@ -3554,7 +3962,10 @@ export class CaterlogStage1Engine {
     });
 
     const updatedCart = this.getBuyerCart(params.buyerPhone);
-    const cartTotalKobo = updatedCart.reduce((sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity), 0n);
+    const cartTotalKobo = updatedCart.reduce(
+      (sum, item) => sum + item.unitPriceKobo * BigInt(item.quantity),
+      0n,
+    );
 
     // If shipping zone was also specified in this message, finalize immediately!
     if (matchedZone) {
@@ -3586,11 +3997,13 @@ export class CaterlogStage1Engine {
       updatedAt: new Date(),
     });
 
-    const cartSummaryLines = updatedCart.map((it) => {
-      const lineTotal = it.unitPriceKobo * BigInt(it.quantity);
-      const vLabel = it.variantName ? ` (${it.variantName})` : "";
-      return `• *${it.productName}${vLabel}* ×${it.quantity} — *${formatNaira(lineTotal)}*`;
-    }).join("\n");
+    const cartSummaryLines = updatedCart
+      .map((it) => {
+        const lineTotal = it.unitPriceKobo * BigInt(it.quantity);
+        const vLabel = it.variantName ? ` (${it.variantName})` : "";
+        return `• *${it.productName}${vLabel}* ×${it.quantity} — *${formatNaira(lineTotal)}*`;
+      })
+      .join("\n");
 
     const zoneOptionsText = activeZones
       .map((z) => `*${z.code}.* ${z.name} — *${formatNaira(z.feeKobo)}*`)
@@ -3616,7 +4029,12 @@ export class CaterlogStage1Engine {
         replyText: z.name,
       })),
       ...(product.category
-        ? [{ label: `📂 More in ${product.category}`, replyText: `category ${product.category}` }]
+        ? [
+            {
+              label: `📂 More in ${product.category}`,
+              replyText: `category ${product.category}`,
+            },
+          ]
         : []),
       { label: "🛒 View Cart", replyText: "cart" },
     ];
@@ -3643,6 +4061,7 @@ export class CaterlogStage1Engine {
     cartItems?: RuntimeCartItem[];
     shippingZone: RuntimeShippingZone;
     discountCode?: string;
+    extraDiscountKobo?: bigint;
     deliveryAddress?: string;
     deliveryLandmark?: string;
     alternatePhone?: string;
@@ -3652,19 +4071,20 @@ export class CaterlogStage1Engine {
       params.cartItems && params.cartItems.length > 0
         ? params.cartItems
         : params.product
-        ? [
-            {
-              productId: params.product.id,
-              productSku: params.product.skuCode,
-              productName: params.product.name,
-              variantId: params.variant?.id,
-              variantSku: params.variant?.skuCode,
-              variantName: params.variant?.name,
-              quantity: params.quantity ?? 1,
-              unitPriceKobo: params.variant?.priceKobo ?? params.product.basePriceKobo,
-            },
-          ]
-        : [];
+          ? [
+              {
+                productId: params.product.id,
+                productSku: params.product.skuCode,
+                productName: params.product.name,
+                variantId: params.variant?.id,
+                variantSku: params.variant?.skuCode,
+                variantName: params.variant?.name,
+                quantity: params.quantity ?? 1,
+                unitPriceKobo:
+                  params.variant?.priceKobo ?? params.product.basePriceKobo,
+              },
+            ]
+          : [];
 
     if (rawCart.length === 0) return undefined;
 
@@ -3672,8 +4092,12 @@ export class CaterlogStage1Engine {
     for (const item of rawCart) {
       const prod = this.products.find((p) => p.id === item.productId);
       if (!prod) return undefined;
-      const v = item.variantId ? prod.variants?.find((vr) => vr.id === item.variantId) : undefined;
-      const avail = v ? v.stockTotal - v.stockReserved : prod.stockTotal - prod.stockReserved;
+      const v = item.variantId
+        ? prod.variants?.find((vr) => vr.id === item.variantId)
+        : undefined;
+      const avail = v
+        ? v.stockTotal - v.stockReserved
+        : prod.stockTotal - prod.stockReserved;
       if (avail < item.quantity) {
         const itemLabel = v ? `${prod.name} (${v.name})` : prod.name;
         const outMsg = `⚠️ Sorry, *${itemLabel}* only has ${Math.max(0, avail)} unit(s) left in stock (you requested ${item.quantity}). Please adjust your cart.`;
@@ -3689,16 +4113,18 @@ export class CaterlogStage1Engine {
 
     const activeDiscount = params.discountCode
       ? this.discounts.find(
-          (d) => this.isDiscountUsable(d) && d.code.toUpperCase() === params.discountCode!.toUpperCase()
+          (d) =>
+            this.isDiscountUsable(d) &&
+            d.code.toUpperCase() === params.discountCode!.toUpperCase(),
         )
       : undefined;
 
     const subtotalKobo = rawCart.reduce(
       (sum, it) => sum + it.unitPriceKobo * BigInt(it.quantity),
-      0n
+      0n,
     );
 
-    const discountAmountKobo = activeDiscount
+    const codeDiscountKobo = activeDiscount
       ? computeDiscountKobo({
           subtotalKobo,
           discountType: activeDiscount.type,
@@ -3707,9 +4133,14 @@ export class CaterlogStage1Engine {
         })
       : 0n;
 
-    if (activeDiscount && discountAmountKobo > 0n) {
+    if (activeDiscount && codeDiscountKobo > 0n) {
       activeDiscount.usedCount += 1;
     }
+
+    const extraDisc = params.extraDiscountKobo ?? 0n;
+    const rawCombinedDiscount = codeDiscountKobo + extraDisc;
+    const discountAmountKobo =
+      rawCombinedDiscount > subtotalKobo ? subtotalKobo : rawCombinedDiscount;
 
     const pricing = computeOrderTotalKobo({
       subtotalKobo,
@@ -3733,12 +4164,14 @@ export class CaterlogStage1Engine {
 
     const shortCode = this.nextOrderShortCode();
     const orderId = crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + this.vendor.reservationTtlMinutes * 60 * 1000);
+    const expiresAt = new Date(
+      Date.now() + this.vendor.reservationTtlMinutes * 60 * 1000,
+    );
 
     const splitResolution = this.computeOrderSplitConfig(
       rawCart.map((it) => ({ productId: it.productId, quantity: it.quantity })),
       pricing.totalAmountKobo,
-      pricing.shippingFeeKobo
+      pricing.shippingFeeKobo,
     );
 
     const virtualAccount = await this.monnify.createDynamicVirtualAccount({
@@ -3789,7 +4222,10 @@ export class CaterlogStage1Engine {
       shippingZoneName: params.shippingZone.name,
       subtotalKobo: pricing.subtotalKobo,
       shippingFeeKobo: pricing.shippingFeeKobo,
-      discountCode: activeDiscount && discountAmountKobo > 0n ? activeDiscount.code : undefined,
+      discountCode:
+        activeDiscount && discountAmountKobo > 0n
+          ? activeDiscount.code
+          : undefined,
       discountAmountKobo: pricing.discountAmountKobo,
       totalAmountKobo: pricing.totalAmountKobo,
       amountPaidKobo: 0n,
@@ -3802,9 +4238,12 @@ export class CaterlogStage1Engine {
       supplierSubAccountCode: splitResolution?.supplierSubAccountCode,
       resellerSubAccountCode: splitResolution?.resellerSubAccountCode,
       supplierShareKobo: splitResolution?.supplierShareKobo ?? 0n,
-      resellerShareKobo: splitResolution?.resellerShareKobo ?? pricing.totalAmountKobo,
+      resellerShareKobo:
+        splitResolution?.resellerShareKobo ?? pricing.totalAmountKobo,
       platformFeeKobo: splitResolution?.platformFeeKobo ?? 0n,
-      splitSettlementStatus: splitResolution?.isDropship ? "PENDING" : "NOT_APPLICABLE",
+      splitSettlementStatus: splitResolution?.isDropship
+        ? "PENDING"
+        : "NOT_APPLICABLE",
       deliveryAddress: params.deliveryAddress,
       deliveryLandmark: params.deliveryLandmark,
       alternatePhone: params.alternatePhone,
@@ -3827,17 +4266,21 @@ export class CaterlogStage1Engine {
           await this.persistence.saveDiscount(activeDiscount);
         }
         const primaryProd =
-          this.products.find((p) => p.id === primaryItem.productId) ?? this.products[0]!;
+          this.products.find((p) => p.id === primaryItem.productId) ??
+          this.products[0]!;
         await this.persistence.createOrder(newOrder, primaryProd);
       });
     } catch (err) {
-      this.orders = this.orders.filter((o) => o.shortCode !== newOrder.shortCode);
+      this.orders = this.orders.filter(
+        (o) => o.shortCode !== newOrder.shortCode,
+      );
       for (const item of rawCart) {
         const prod = this.products.find((p) => p.id === item.productId);
         if (prod) {
           if (item.variantId && prod.variants) {
             const v = prod.variants.find((vr) => vr.id === item.variantId);
-            if (v) v.stockReserved = Math.max(0, v.stockReserved - item.quantity);
+            if (v)
+              v.stockReserved = Math.max(0, v.stockReserved - item.quantity);
           }
           prod.stockReserved = Math.max(0, prod.stockReserved - item.quantity);
         }
@@ -3857,7 +4300,10 @@ export class CaterlogStage1Engine {
     });
 
     const summaryText = rawCart
-      .map((it) => `${it.productName}${it.variantName ? ` (${it.variantName})` : ""} x${it.quantity}`)
+      .map(
+        (it) =>
+          `${it.productName}${it.variantName ? ` (${it.variantName})` : ""} x${it.quantity}`,
+      )
       .join(", ");
 
     // Channel-aware WhatsApp invoice dispatch:
@@ -3897,7 +4343,9 @@ export class CaterlogStage1Engine {
         `💰 *Items Subtotal:* ${formatNaira(pricing.subtotalKobo)}`,
         `🚚 *Delivery (${params.shippingZone.name}):* ${formatNaira(params.shippingZone.feeKobo)}`,
         ...(newOrder.discountCode
-          ? [`🏷️ *Discount (${newOrder.discountCode}):* -${formatNaira(newOrder.discountAmountKobo)}`]
+          ? [
+              `🏷️ *Discount (${newOrder.discountCode}):* -${formatNaira(newOrder.discountAmountKobo)}`,
+            ]
           : []),
         `💳 *Total Due:* *${formatNaira(newOrder.totalAmountKobo)}*`,
         `🏦 *Bank:* ${newOrder.bankName}`,
@@ -3914,28 +4362,46 @@ export class CaterlogStage1Engine {
     });
 
     if (this.jobScheduler) {
-      const delayMs = Math.max(0, newOrder.paymentExpiresAt.getTime() - Date.now());
+      const delayMs = Math.max(
+        0,
+        newOrder.paymentExpiresAt.getTime() - Date.now(),
+      );
       void this.jobScheduler
         .schedule(
-          { name: "order-expiry", payload: { orderShortCode: newOrder.shortCode } },
-          { jobId: `expiry-${newOrder.shortCode}`, delayMs }
+          {
+            name: "order-expiry",
+            payload: { orderShortCode: newOrder.shortCode },
+          },
+          { jobId: `expiry-${newOrder.shortCode}`, delayMs },
         )
         .catch((err) =>
-          console.error(`[caterlog:jobs] Failed to schedule expiry for ${newOrder.shortCode}:`, err)
+          console.error(
+            `[caterlog:jobs] Failed to schedule expiry for ${newOrder.shortCode}:`,
+            err,
+          ),
         );
 
       if (this.vendor.reservationTtlMinutes >= 10) {
         const reminderDelayMs = Math.max(0, delayMs - 5 * 60_000);
         void this.jobScheduler
           .schedule(
-            { name: "payment-reminder", payload: { orderShortCode: newOrder.shortCode, minutesRemaining: 5 } },
-            { jobId: `reminder-${newOrder.shortCode}`, delayMs: reminderDelayMs }
+            {
+              name: "payment-reminder",
+              payload: {
+                orderShortCode: newOrder.shortCode,
+                minutesRemaining: 5,
+              },
+            },
+            {
+              jobId: `reminder-${newOrder.shortCode}`,
+              delayMs: reminderDelayMs,
+            },
           )
           .catch((err) =>
             console.error(
               `[caterlog:jobs] Failed to schedule payment reminder for ${newOrder.shortCode}:`,
-              err
-            )
+              err,
+            ),
           );
       }
 
@@ -3944,14 +4410,20 @@ export class CaterlogStage1Engine {
         const reminder2MinDelayMs = Math.max(0, delayMs - 2 * 60_000);
         void this.jobScheduler
           .schedule(
-            { name: "payment-reminder-2min", payload: { orderShortCode: newOrder.shortCode } },
-            { jobId: `reminder-2min-${newOrder.shortCode}`, delayMs: reminder2MinDelayMs }
+            {
+              name: "payment-reminder-2min",
+              payload: { orderShortCode: newOrder.shortCode },
+            },
+            {
+              jobId: `reminder-2min-${newOrder.shortCode}`,
+              delayMs: reminder2MinDelayMs,
+            },
           )
           .catch((err) =>
             console.error(
               `[caterlog:jobs] Failed to schedule 2-minute payment reminder for ${newOrder.shortCode}:`,
-              err
-            )
+              err,
+            ),
           );
       }
     }
@@ -3968,15 +4440,21 @@ export class CaterlogStage1Engine {
     const { shortCode, sequenceNumber } = generateUniqueOrderShortCode(
       this.orders,
       this.allocatedOrderCodes,
-      this.highestOrderSeq
+      this.highestOrderSeq,
     );
-    if (Number.isFinite(sequenceNumber) && sequenceNumber > this.highestOrderSeq) {
+    if (
+      Number.isFinite(sequenceNumber) &&
+      sequenceNumber > this.highestOrderSeq
+    ) {
       this.highestOrderSeq = sequenceNumber;
     }
     return shortCode;
   }
 
-  private isDiscountUsable(discount: RuntimeDiscount, now = new Date()): boolean {
+  private isDiscountUsable(
+    discount: RuntimeDiscount,
+    now = new Date(),
+  ): boolean {
     return (
       discount.isActive &&
       (discount.maxUses === null || discount.usedCount < discount.maxUses) &&
@@ -3987,7 +4465,7 @@ export class CaterlogStage1Engine {
   public findProductAndVariantInBuyerMessage(
     text: string,
     quotedStatusImagePhash?: string,
-    activeProduct?: RuntimeProduct
+    activeProduct?: RuntimeProduct,
   ): { product?: RuntimeProduct; variant?: RuntimeProductVariant } {
     const trimmed = text.trim();
     const upper = trimmed.toUpperCase();
@@ -3995,19 +4473,29 @@ export class CaterlogStage1Engine {
     const cleanAlpha = lower.replace(/[^a-z0-9]/g, "");
 
     // 0. If in an active product session, check if reply selects a variant
-    if (activeProduct && activeProduct.variants && activeProduct.variants.length > 0) {
+    if (
+      activeProduct &&
+      activeProduct.variants &&
+      activeProduct.variants.length > 0
+    ) {
       // Check 1-based index (e.g. "1", "2", "#1")
       const numMatch = trimmed.match(/^#?(\d+)$/);
       if (numMatch) {
         const idx = Number.parseInt(numMatch[1], 10) - 1;
         if (idx >= 0 && idx < activeProduct.variants.length) {
-          return { product: activeProduct, variant: activeProduct.variants[idx] };
+          return {
+            product: activeProduct,
+            variant: activeProduct.variants[idx],
+          };
         }
       }
       // Check variant SKU
       const bySku = activeProduct.variants.find((v) => {
         const vSkuClean = v.skuCode.toLowerCase().replace(/[^a-z0-9]/g, "");
-        return upper.includes(v.skuCode.toUpperCase()) || (vSkuClean.length >= 4 && cleanAlpha.includes(vSkuClean));
+        return (
+          upper.includes(v.skuCode.toUpperCase()) ||
+          (vSkuClean.length >= 4 && cleanAlpha.includes(vSkuClean))
+        );
       });
       if (bySku) return { product: activeProduct, variant: bySku };
 
@@ -4017,13 +4505,13 @@ export class CaterlogStage1Engine {
           .toLowerCase()
           .replace(/[^a-z0-9\s]/g, " ")
           .split(/\s+/)
-          .filter((w) => w.length >= 2)
+          .filter((w) => w.length >= 2),
       );
       const buyerTokens = new Set(
         lower
           .replace(/[^a-z0-9\s]/g, " ")
           .split(/\s+/)
-          .filter(Boolean)
+          .filter(Boolean),
       );
 
       let bestVariant: RuntimeProductVariant | undefined;
@@ -4057,7 +4545,10 @@ export class CaterlogStage1Engine {
       if (p.variants && p.variants.length > 0) {
         for (const v of p.variants) {
           const vSkuClean = v.skuCode.toLowerCase().replace(/[^a-z0-9]/g, "");
-          if (upper.includes(v.skuCode.toUpperCase()) || (vSkuClean.length >= 4 && cleanAlpha.includes(vSkuClean))) {
+          if (
+            upper.includes(v.skuCode.toUpperCase()) ||
+            (vSkuClean.length >= 4 && cleanAlpha.includes(vSkuClean))
+          ) {
             return { product: p, variant: v };
           }
         }
@@ -4068,13 +4559,18 @@ export class CaterlogStage1Engine {
     let product: RuntimeProduct | undefined;
     if (quotedStatusImagePhash) {
       product = this.products.find(
-        (p) => computePhashHammingDistance(p.imagePhash, quotedStatusImagePhash) <= 8
+        (p) =>
+          computePhashHammingDistance(p.imagePhash, quotedStatusImagePhash) <=
+          8,
       );
     }
     if (!product) {
       product = this.products.find((p) => {
         const pSkuClean = p.skuCode.toLowerCase().replace(/[^a-z0-9]/g, "");
-        return upper.includes(p.skuCode.toUpperCase()) || (pSkuClean.length >= 3 && cleanAlpha.includes(pSkuClean));
+        return (
+          upper.includes(p.skuCode.toUpperCase()) ||
+          (pSkuClean.length >= 3 && cleanAlpha.includes(pSkuClean))
+        );
       });
     }
     if (!product) {
@@ -4087,7 +4583,11 @@ export class CaterlogStage1Engine {
         if (significantWords.some((word) => lower.includes(word))) return true;
 
         const pLower = p.name.toLowerCase();
-        if ((lower.includes("shoe") || lower.includes("heel")) && (pLower.includes("shoe") || pLower.includes("heel"))) return true;
+        if (
+          (lower.includes("shoe") || lower.includes("heel")) &&
+          (pLower.includes("shoe") || pLower.includes("heel"))
+        )
+          return true;
         if (lower.includes("flask") && pLower.includes("flask")) return true;
         if (lower.includes("bag") && pLower.includes("bag")) return true;
         if (lower.includes("slide") && pLower.includes("slide")) return true;
@@ -4105,13 +4605,13 @@ export class CaterlogStage1Engine {
           .toLowerCase()
           .replace(/[^a-z0-9\s]/g, " ")
           .split(/\s+/)
-          .filter((w) => w.length >= 2)
+          .filter((w) => w.length >= 2),
       );
       const buyerTokens = new Set(
         lower
           .replace(/[^a-z0-9\s]/g, " ")
           .split(/\s+/)
-          .filter(Boolean)
+          .filter(Boolean),
       );
 
       let bestScore = 0;
@@ -4150,15 +4650,18 @@ export class CaterlogStage1Engine {
 
   private findProductInBuyerMessage(
     text: string,
-    quotedStatusImagePhash?: string
+    quotedStatusImagePhash?: string,
   ): RuntimeProduct | undefined {
-    return this.findProductAndVariantInBuyerMessage(text, quotedStatusImagePhash).product;
+    return this.findProductAndVariantInBuyerMessage(
+      text,
+      quotedStatusImagePhash,
+    ).product;
   }
 
   private findShippingZoneInBuyerMessage(
     text: string,
     activeZones: RuntimeShippingZone[],
-    allowNumericCode: boolean
+    allowNumericCode: boolean,
   ): RuntimeShippingZone | undefined {
     const trimmed = text.trim();
     const lower = trimmed.toLowerCase();
@@ -4169,13 +4672,17 @@ export class CaterlogStage1Engine {
         .toLowerCase()
         .split(/[\s/]+/)
         .filter((w) => w.length >= 3);
-      return lower.includes(z.name.toLowerCase()) || zoneWords.some((w) => lower.includes(w));
+      return (
+        lower.includes(z.name.toLowerCase()) ||
+        zoneWords.some((w) => lower.includes(w))
+      );
     });
     if (byName) return byName;
 
     // 2. If buyer is replying to the numbered shipping menu (e.g. "1", "2", or "2 PAYDAY"), match zone.code
     if (allowNumericCode) {
-      const firstToken = trimmed.split(/\s+/)[0]?.replace(/^[#.]|[.]$/g, "") ?? "";
+      const firstToken =
+        trimmed.split(/\s+/)[0]?.replace(/^[#.]|[.]$/g, "") ?? "";
       if (/^\d+$/.test(firstToken)) {
         const code = Number.parseInt(firstToken, 10);
         return activeZones.find((z) => z.code === code);
@@ -4188,11 +4695,16 @@ export class CaterlogStage1Engine {
   private buildQuantityPrompt(
     product: RuntimeProduct,
     variant: RuntimeProductVariant | undefined,
-    availableStock: number
+    availableStock: number,
   ): { text: string; quickReplies: QuickReplyOption[] } {
-    const itemLabel = variant ? `${product.name} — ${variant.name}` : product.name;
+    const itemLabel = variant
+      ? `${product.name} — ${variant.name}`
+      : product.name;
     const itemSku = variant ? variant.skuCode : product.skuCode;
-    const unitPrice = variant?.priceKobo !== undefined ? variant.priceKobo : product.basePriceKobo;
+    const unitPrice =
+      variant?.priceKobo !== undefined
+        ? variant.priceKobo
+        : product.basePriceKobo;
 
     const promptText = [
       `🔢 *How many units of ${itemLabel} would you like?*`,
@@ -4216,12 +4728,17 @@ export class CaterlogStage1Engine {
     return { text: promptText, quickReplies };
   }
 
-  private extractQuantityFromText(text: string, allowBareNumber = false): number | undefined {
+  private extractQuantityFromText(
+    text: string,
+    allowBareNumber = false,
+  ): number | undefined {
     const trimmed = text.trim();
 
     // 0. Bare number or number + unit when allowBareNumber is true (e.g. in AWAITING_QUANTITY: "2", "3", "2 units")
     if (allowBareNumber) {
-      const bareMatch = trimmed.match(/^(\d+)(?:\s*(?:units?|pcs?|pieces?|items?|pairs?|x|please|pls)?)?$/i);
+      const bareMatch = trimmed.match(
+        /^(\d+)(?:\s*(?:units?|pcs?|pieces?|items?|pairs?|x|please|pls)?)?$/i,
+      );
       if (bareMatch?.[1]) {
         const parsed = Number.parseInt(bareMatch[1], 10);
         if (parsed >= 1 && parsed <= 999) return parsed;
@@ -4229,7 +4746,9 @@ export class CaterlogStage1Engine {
     }
 
     // 1. Direct unit matches: "2 units", "3 pcs", "1 piece", "4 items", "2 pairs"
-    let match = trimmed.match(/(?<![\w-])(\d+)\s*(?:units?|pcs?|pieces?|items?|pairs?|x)\b/i);
+    let match = trimmed.match(
+      /(?<![\w-])(\d+)\s*(?:units?|pcs?|pieces?|items?|pairs?|x)\b/i,
+    );
 
     // 2. Matches like "x 2", "qty 3", "quantity: 4", "qty: 2"
     if (!match) {
@@ -4237,19 +4756,27 @@ export class CaterlogStage1Engine {
     }
     // 3. Matches like "2 pcs", "3 pairs", "4 units", "2 of ...", "3 shoes", "2 items"
     if (!match) {
-      match = trimmed.match(/(?<![\w-])(\d+)\s*(?:pcs|pieces|pairs|units|items|bags|shoes|of\b)/i);
+      match = trimmed.match(
+        /(?<![\w-])(\d+)\s*(?:pcs|pieces|pairs|units|items|bags|shoes|of\b)/i,
+      );
     }
     // 4. Matches like "I want 3", "need 2", "order 3", "buy 2", "send 4", "add 2"
     if (!match) {
-      match = trimmed.match(/\b(?:want|need|order|buy|send|add|take|gimme)\s+(\d+)\b/i);
+      match = trimmed.match(
+        /\b(?:want|need|order|buy|send|add|take|gimme)\s+(\d+)\b/i,
+      );
     }
     // 5. Matches like "2 size 39", "3 size 40"
     if (!match) {
-      match = trimmed.match(/(?<![\w-])(\d+)\s+(?:size|variant|color|colour)\b/i);
+      match = trimmed.match(
+        /(?<![\w-])(\d+)\s+(?:size|variant|color|colour)\b/i,
+      );
     }
     // 6. Matches like "size 39 (2)", "size 39 x2", "size 39 - 2 units"
     if (!match) {
-      match = trimmed.match(/(?:size|variant)\s+[a-zA-Z0-9_-]+\s*[\(\-x]\s*(\d+)/i);
+      match = trimmed.match(
+        /(?:size|variant)\s+[a-zA-Z0-9_-]+\s*[\(\-x]\s*(\d+)/i,
+      );
     }
     // 7. Direct prefix like "3x" or "2*"
     if (!match) {
@@ -4275,12 +4802,17 @@ export class CaterlogStage1Engine {
     signatureHeader?: string;
     providerTransactionRef: string;
   }): Promise<PaymentReconciliationResult> {
-    if (!this.monnify.verifyWebhookSignature(params.rawBody, params.signatureHeader)) {
+    if (
+      !this.monnify.verifyWebhookSignature(
+        params.rawBody,
+        params.signatureHeader,
+      )
+    ) {
       throw new Error("Invalid Monnify HMAC-SHA512 webhook signature.");
     }
 
     const verified = await this.monnify.verifyTransactionServerToServer(
-      params.providerTransactionRef
+      params.providerTransactionRef,
     );
 
     return this.applyVerifiedPayment(verified);
@@ -4292,15 +4824,15 @@ export class CaterlogStage1Engine {
    * and a `PENDING` result when no completed transfer exists yet.
    */
   public async verifyOrderPayment(
-    shortCode: string
+    shortCode: string,
   ): Promise<PaymentReconciliationResult | undefined> {
     const order = this.orders.find(
-      (o) => o.shortCode.toUpperCase() === shortCode.trim().toUpperCase()
+      (o) => o.shortCode.toUpperCase() === shortCode.trim().toUpperCase(),
     );
     if (!order) return undefined;
 
     const verified = await this.monnify.verifyPaymentByInvoiceReference(
-      order.invoiceReference
+      order.invoiceReference,
     );
     if (!verified) {
       return {
@@ -4326,16 +4858,16 @@ export class CaterlogStage1Engine {
    * path and the manual/polling verification path.
    */
   public async applyVerifiedPayment(
-    verified: ServerVerifiedPaymentRecord
+    verified: ServerVerifiedPaymentRecord,
   ): Promise<PaymentReconciliationResult> {
     const order = this.orders.find(
       (o) =>
         o.invoiceReference === verified.invoiceReference ||
-        o.invoiceReference === verified.paymentReference
+        o.invoiceReference === verified.paymentReference,
     );
     if (!order) {
       throw new Error(
-        `Order not found for invoiceReference: ${verified.invoiceReference || verified.paymentReference}`
+        `Order not found for invoiceReference: ${verified.invoiceReference || verified.paymentReference}`,
       );
     }
 
@@ -4375,7 +4907,8 @@ export class CaterlogStage1Engine {
       verifiedIncomingKobo: verified.amountPaidKobo,
     });
 
-    const wasExpired = order.status === "EXPIRED" || Boolean(order.reservationReleased);
+    const wasExpired =
+      order.status === "EXPIRED" || Boolean(order.reservationReleased);
 
     assertValidOrderTransition(order.status, decision.nextStatus);
 
@@ -4392,9 +4925,11 @@ export class CaterlogStage1Engine {
         for (const item of order.items) {
           const prod = this.products.find((p) => p.id === item.productId);
           if (prod) {
-            const avail = item.variantId && prod.variants
-              ? (prod.variants.find((v) => v.id === item.variantId)?.stockTotal ?? 0)
-              : prod.stockTotal;
+            const avail =
+              item.variantId && prod.variants
+                ? (prod.variants.find((v) => v.id === item.variantId)
+                    ?.stockTotal ?? 0)
+                : prod.stockTotal;
             if (avail < item.quantity) {
               isOversoldOnLatePayment = true;
               break;
@@ -4407,9 +4942,13 @@ export class CaterlogStage1Engine {
       } else {
         const prod = this.products.find((p) => p.id === order.productId);
         if (prod) {
-          const avail = (order.variantId || order.variantSku) && prod.variants
-            ? (prod.variants.find((v) => v.id === order.variantId || v.skuCode === order.variantSku)?.stockTotal ?? 0)
-            : prod.stockTotal;
+          const avail =
+            (order.variantId || order.variantSku) && prod.variants
+              ? (prod.variants.find(
+                  (v) =>
+                    v.id === order.variantId || v.skuCode === order.variantSku,
+                )?.stockTotal ?? 0)
+              : prod.stockTotal;
           if (avail < order.quantity) {
             isOversoldOnLatePayment = true;
           }
@@ -4475,44 +5014,82 @@ export class CaterlogStage1Engine {
             if (prod) {
               const reservedQty = order.reservationReleased ? 0 : item.quantity;
               prod.stockTotal = Math.max(0, prod.stockTotal - item.quantity);
-              prod.stockReserved = Math.max(0, prod.stockReserved - reservedQty);
+              prod.stockReserved = Math.max(
+                0,
+                prod.stockReserved - reservedQty,
+              );
 
               if (item.variantId && prod.variants) {
-                const variant = prod.variants.find((v) => v.id === item.variantId);
+                const variant = prod.variants.find(
+                  (v) => v.id === item.variantId,
+                );
                 if (variant) {
-                  variant.stockTotal = Math.max(0, variant.stockTotal - item.quantity);
-                  variant.stockReserved = Math.max(0, variant.stockReserved - reservedQty);
+                  variant.stockTotal = Math.max(
+                    0,
+                    variant.stockTotal - item.quantity,
+                  );
+                  variant.stockReserved = Math.max(
+                    0,
+                    variant.stockReserved - reservedQty,
+                  );
                 }
               }
 
               if (prod.variants && prod.variants.length > 0) {
-                prod.stockTotal = prod.variants.reduce((sum, v) => sum + v.stockTotal, 0);
-                prod.stockReserved = prod.variants.reduce((sum, v) => sum + v.stockReserved, 0);
+                prod.stockTotal = prod.variants.reduce(
+                  (sum, v) => sum + v.stockTotal,
+                  0,
+                );
+                prod.stockReserved = prod.variants.reduce(
+                  (sum, v) => sum + v.stockReserved,
+                  0,
+                );
               }
-              this.persistInBackground("updateStockOnPayment", () => this.persistence.saveProduct(prod));
+              this.persistInBackground("updateStockOnPayment", () =>
+                this.persistence.saveProduct(prod),
+              );
               this.syncSupplierInventoryOnSale(prod, item.quantity);
             }
           }
         } else if (product) {
           product.stockTotal = Math.max(0, product.stockTotal - order.quantity);
-          const reservedQuantity = order.reservationReleased ? 0 : order.quantity;
-          product.stockReserved = Math.max(0, product.stockReserved - reservedQuantity);
+          const reservedQuantity = order.reservationReleased
+            ? 0
+            : order.quantity;
+          product.stockReserved = Math.max(
+            0,
+            product.stockReserved - reservedQuantity,
+          );
 
           if (order.variantId || order.variantSku) {
             const variant = product.variants?.find(
-              (v) => v.id === order.variantId || v.skuCode === order.variantSku
+              (v) => v.id === order.variantId || v.skuCode === order.variantSku,
             );
             if (variant) {
-              variant.stockTotal = Math.max(0, variant.stockTotal - order.quantity);
-              variant.stockReserved = Math.max(0, variant.stockReserved - reservedQuantity);
+              variant.stockTotal = Math.max(
+                0,
+                variant.stockTotal - order.quantity,
+              );
+              variant.stockReserved = Math.max(
+                0,
+                variant.stockReserved - reservedQuantity,
+              );
             }
           }
 
           if (product.variants && product.variants.length > 0) {
-            product.stockTotal = product.variants.reduce((sum, v) => sum + v.stockTotal, 0);
-            product.stockReserved = product.variants.reduce((sum, v) => sum + v.stockReserved, 0);
+            product.stockTotal = product.variants.reduce(
+              (sum, v) => sum + v.stockTotal,
+              0,
+            );
+            product.stockReserved = product.variants.reduce(
+              (sum, v) => sum + v.stockReserved,
+              0,
+            );
           }
-          this.persistInBackground("updateStockOnPayment", () => this.persistence.saveProduct(product));
+          this.persistInBackground("updateStockOnPayment", () =>
+            this.persistence.saveProduct(product),
+          );
           this.syncSupplierInventoryOnSale(product, order.quantity);
         }
 
@@ -4527,7 +5104,9 @@ export class CaterlogStage1Engine {
           ? `${order.productName} (${order.variantName})`
           : order.productName;
 
-        const dashboardBase = (process.env.DASHBOARD_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+        const dashboardBase = (
+          process.env.DASHBOARD_URL ?? "http://localhost:3000"
+        ).replace(/\/+$/, "");
         const trackUrl = `${dashboardBase}/track/${encodeURIComponent(order.shortCode)}`;
 
         const buyerReceipt = [
@@ -4537,26 +5116,34 @@ export class CaterlogStage1Engine {
           `🚚 Delivery Zone: *${order.shippingZoneName}*`,
           `🏪 Vendor: *${this.vendor.businessName}*`,
           overpayNote,
-          wasExpired ? "\n💚 *Late Payment Accepted:* Your transfer was received after expiry, but we had stock available and have secured your order!" : "",
+          wasExpired
+            ? "\n💚 *Late Payment Accepted:* Your transfer was received after expiry, but we had stock available and have secured your order!"
+            : "",
           ``,
           `📍 *Where should the rider deliver your package?*`,
           `Please reply with your full street address, nearest landmark, and contact phone number (e.g. *14 Admiralty Way, Lekki Phase 1*):`,
           ``,
           `🔗 *Web Receipt & Live Tracking:* ${trackUrl}`,
-        ].filter(Boolean).join("\n");
+        ]
+          .filter(Boolean)
+          .join("\n");
 
         const vendorAlert = [
           `🔔 *PAID ORDER ${order.shortCode}!*`,
           `💰 Verified Transfer: *${formatNaira(decision.newAmountPaidKobo)}* from ${verified.payerName ?? order.customerName}`,
           `📦 Item: *${itemDisplay}* ×${order.quantity} (Remaining available stock: ${product ? product.stockTotal - product.stockReserved : 0})`,
-          wasExpired ? "💚 *Late Payment Revived:* Stock was available and order was restored!" : "",
+          wasExpired
+            ? "💚 *Late Payment Revived:* Stock was available and order was restored!"
+            : "",
           overpayNote,
           order.isDropship && order.supplierShareKobo && order.resellerShareKobo
             ? `⚡ *Monnify Auto-Split Settled:* Supplier (${formatNaira(order.supplierShareKobo)}) · Reseller Margin (${formatNaira(order.resellerShareKobo)}) · Platform Fee (${formatNaira(order.platformFeeKobo ?? 0n)})`
             : "",
           ``,
           `_Reply \`dispatch ${order.shortCode} <riderPhone>\` when handed to rider._`,
-        ].filter(Boolean).join("\n");
+        ]
+          .filter(Boolean)
+          .join("\n");
 
         await this.dispatchWhatsAppAndRecordChat({
           channel: "BUYER_SHOP_WA",
@@ -4582,7 +5169,11 @@ export class CaterlogStage1Engine {
         });
 
         // For highest-tier / premium vendors with Auto-Booking enabled, auto-book courier immediately on PAID
-        if (this.isHighestSubscriptionVendor() && this.getShipbubbleConfig().autoBookOnPaid && !order.courierShipment) {
+        if (
+          this.isHighestSubscriptionVendor() &&
+          this.getShipbubbleConfig().autoBookOnPaid &&
+          !order.courierShipment
+        ) {
           void this.bookOrderShipbubbleCourier(order.shortCode, {
             deliveryAddress: order.deliveryAddress,
             autoBooked: true,
@@ -4591,9 +5182,15 @@ export class CaterlogStage1Engine {
       }
 
       if (this.jobScheduler) {
-        void this.jobScheduler.cancel(`expiry-${order.shortCode}`).catch(console.error);
-        void this.jobScheduler.cancel(`reminder-${order.shortCode}`).catch(console.error);
-        void this.jobScheduler.cancel(`reminder-2min-${order.shortCode}`).catch(console.error);
+        void this.jobScheduler
+          .cancel(`expiry-${order.shortCode}`)
+          .catch(console.error);
+        void this.jobScheduler
+          .cancel(`reminder-${order.shortCode}`)
+          .catch(console.error);
+        void this.jobScheduler
+          .cancel(`reminder-2min-${order.shortCode}`)
+          .catch(console.error);
       }
     } else {
       order.paymentExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
@@ -4614,21 +5211,42 @@ export class CaterlogStage1Engine {
 
       if (this.jobScheduler) {
         const extDelayMs = 30 * 60 * 1000;
-        void this.jobScheduler.cancel(`expiry-${order.shortCode}`).catch(console.error);
-        void this.jobScheduler.cancel(`reminder-${order.shortCode}`).catch(console.error);
-        void this.jobScheduler.cancel(`reminder-2min-${order.shortCode}`).catch(console.error);
+        void this.jobScheduler
+          .cancel(`expiry-${order.shortCode}`)
+          .catch(console.error);
+        void this.jobScheduler
+          .cancel(`reminder-${order.shortCode}`)
+          .catch(console.error);
+        void this.jobScheduler
+          .cancel(`reminder-2min-${order.shortCode}`)
+          .catch(console.error);
 
         void this.jobScheduler.schedule(
-          { name: "order-expiry", payload: { orderShortCode: order.shortCode } },
-          { jobId: `expiry-${order.shortCode}`, delayMs: extDelayMs }
+          {
+            name: "order-expiry",
+            payload: { orderShortCode: order.shortCode },
+          },
+          { jobId: `expiry-${order.shortCode}`, delayMs: extDelayMs },
         );
         void this.jobScheduler.schedule(
-          { name: "payment-reminder", payload: { orderShortCode: order.shortCode, minutesRemaining: 5 } },
-          { jobId: `reminder-${order.shortCode}`, delayMs: extDelayMs - 5 * 60_000 }
+          {
+            name: "payment-reminder",
+            payload: { orderShortCode: order.shortCode, minutesRemaining: 5 },
+          },
+          {
+            jobId: `reminder-${order.shortCode}`,
+            delayMs: extDelayMs - 5 * 60_000,
+          },
         );
         void this.jobScheduler.schedule(
-          { name: "payment-reminder-2min", payload: { orderShortCode: order.shortCode } },
-          { jobId: `reminder-2min-${order.shortCode}`, delayMs: extDelayMs - 2 * 60_000 }
+          {
+            name: "payment-reminder-2min",
+            payload: { orderShortCode: order.shortCode },
+          },
+          {
+            jobId: `reminder-2min-${order.shortCode}`,
+            delayMs: extDelayMs - 2 * 60_000,
+          },
         );
       }
     }
@@ -4650,7 +5268,11 @@ export class CaterlogStage1Engine {
           targetRef: order.shortCode,
           createdAt: new Date(),
         };
-        if (!this.notifications.some((n) => n.notificationKey === paidNotif.notificationKey)) {
+        if (
+          !this.notifications.some(
+            (n) => n.notificationKey === paidNotif.notificationKey,
+          )
+        ) {
           this.notifications.unshift(paidNotif);
         }
         await this.persistence.saveNotification(paidNotif);
@@ -4680,8 +5302,14 @@ export class CaterlogStage1Engine {
     }
     this.catalogSyncDebounceTimer = setTimeout(() => {
       this.catalogSyncDebounceTimer = null;
-      void this.syncWhatsAppCatalog({ deleteMissing: true, silent: true }).catch((err) => {
-        console.warn("[caterlog:catalog] Real-time background WhatsApp catalog sync failed:", err);
+      void this.syncWhatsAppCatalog({
+        deleteMissing: true,
+        silent: true,
+      }).catch((err) => {
+        console.warn(
+          "[caterlog:catalog] Real-time background WhatsApp catalog sync failed:",
+          err,
+        );
       });
     }, 250);
   }
@@ -4690,11 +5318,15 @@ export class CaterlogStage1Engine {
    * Pushes the current inventory to the WhatsApp Business catalog.
    * Mock mode publishes to an in-memory catalog; live mode calls the Meta Graph API.
    */
-  public async syncWhatsAppCatalog(options: {
-    deleteMissing?: boolean;
-    silent?: boolean;
-  } = {}): Promise<CatalogSyncResult> {
-    const apiBase = (process.env.API_BASE_URL || "http://localhost:4000").replace(/\/+$/, "");
+  public async syncWhatsAppCatalog(
+    options: {
+      deleteMissing?: boolean;
+      silent?: boolean;
+    } = {},
+  ): Promise<CatalogSyncResult> {
+    const apiBase = (
+      process.env.API_BASE_URL || "http://localhost:4000"
+    ).replace(/\/+$/, "");
     const isLocalApi = /localhost|127\.0\.0\.1/i.test(apiBase);
 
     const catalogInputs: CatalogProductInput[] = [];
@@ -4707,7 +5339,9 @@ export class CaterlogStage1Engine {
       const mediaMatch = resolvedImageUrl.match(/\/api\/v1\/media\/([^/?#]+)/);
       if (mediaMatch?.[1]) {
         try {
-          const publicMediaUrl = await mediaStore.getPublicUrl(decodeURIComponent(mediaMatch[1]));
+          const publicMediaUrl = await mediaStore.getPublicUrl(
+            decodeURIComponent(mediaMatch[1]),
+          );
           if (publicMediaUrl) {
             resolvedImageUrl = publicMediaUrl;
           }
@@ -4727,7 +5361,10 @@ export class CaterlogStage1Engine {
         !/^https?:\/\//i.test(resolvedImageUrl) ||
         (isLocalApi && /localhost|127\.0\.0\.1/i.test(resolvedImageUrl))
       ) {
-        resolvedImageUrl = getSmartFallbackImage(product.name, product.category);
+        resolvedImageUrl = getSmartFallbackImage(
+          product.name,
+          product.category,
+        );
       }
 
       catalogInputs.push({
@@ -4750,7 +5387,10 @@ export class CaterlogStage1Engine {
             name: `${product.name} - ${variant.name}`,
             description: `${product.name} (${variant.name}) — ${product.description}`,
             basePriceKobo: variant.priceKobo ?? product.basePriceKobo,
-            stockAvailable: Math.max(0, variant.stockTotal - variant.stockReserved),
+            stockAvailable: Math.max(
+              0,
+              variant.stockTotal - variant.stockReserved,
+            ),
             primaryImageUrl: resolvedImageUrl,
             category: product.category,
             brand: this.vendor.businessName,
@@ -4785,15 +5425,19 @@ export class CaterlogStage1Engine {
     return result;
   }
 
-
   /**
    * Expires an unpaid order reservation and releases its locked inventory back to available stock.
    */
-  public async expireOrderReservation(shortCode: string): Promise<RuntimeOrder | undefined> {
+  public async expireOrderReservation(
+    shortCode: string,
+  ): Promise<RuntimeOrder | undefined> {
     const ord = this.orders.find(
-      (o) => o.shortCode.toUpperCase() === shortCode.trim().toUpperCase()
+      (o) => o.shortCode.toUpperCase() === shortCode.trim().toUpperCase(),
     );
-    if (!ord || (ord.status !== "PENDING_PAYMENT" && ord.status !== "PARTIALLY_PAID")) {
+    if (
+      !ord ||
+      (ord.status !== "PENDING_PAYMENT" && ord.status !== "PARTIALLY_PAID")
+    ) {
       return undefined;
     }
 
@@ -4814,9 +5458,14 @@ export class CaterlogStage1Engine {
             }
           }
           if (prod.variants && prod.variants.length > 0) {
-            prod.stockReserved = prod.variants.reduce((sum, v) => sum + v.stockReserved, 0);
+            prod.stockReserved = prod.variants.reduce(
+              (sum, v) => sum + v.stockReserved,
+              0,
+            );
           }
-          this.persistInBackground("releaseExpiredReservation", () => this.persistence.saveProduct(prod));
+          this.persistInBackground("releaseExpiredReservation", () =>
+            this.persistence.saveProduct(prod),
+          );
         }
       }
     } else {
@@ -4825,16 +5474,24 @@ export class CaterlogStage1Engine {
         prod.stockReserved = Math.max(0, prod.stockReserved - ord.quantity);
         if (ord.variantId || ord.variantSku) {
           const variant = prod.variants?.find(
-            (v) => v.id === ord.variantId || v.skuCode === ord.variantSku
+            (v) => v.id === ord.variantId || v.skuCode === ord.variantSku,
           );
           if (variant) {
-            variant.stockReserved = Math.max(0, variant.stockReserved - ord.quantity);
+            variant.stockReserved = Math.max(
+              0,
+              variant.stockReserved - ord.quantity,
+            );
           }
         }
         if (prod.variants && prod.variants.length > 0) {
-          prod.stockReserved = prod.variants.reduce((sum, v) => sum + v.stockReserved, 0);
+          prod.stockReserved = prod.variants.reduce(
+            (sum, v) => sum + v.stockReserved,
+            0,
+          );
         }
-        this.persistInBackground("releaseExpiredReservation", () => this.persistence.saveProduct(prod));
+        this.persistInBackground("releaseExpiredReservation", () =>
+          this.persistence.saveProduct(prod),
+        );
       }
     }
 
@@ -4857,7 +5514,10 @@ export class CaterlogStage1Engine {
     ].join("\n");
 
     const quickReplies: QuickReplyOption[] = [
-      { label: `🛍️ Re-order ${ord.productSku}`, replyText: `I want ${ord.productSku}` },
+      {
+        label: `🛍️ Re-order ${ord.productSku}`,
+        replyText: `I want ${ord.productSku}`,
+      },
       { label: "🛒 View Catalog", replyText: "catalog" },
       { label: "💬 Chat with Vendor", replyText: "talk to vendor" },
     ];
@@ -4878,9 +5538,15 @@ export class CaterlogStage1Engine {
     });
 
     if (this.jobScheduler) {
-      void this.jobScheduler.cancel(`expiry-${ord.shortCode}`).catch(console.error);
-      void this.jobScheduler.cancel(`reminder-${ord.shortCode}`).catch(console.error);
-      void this.jobScheduler.cancel(`reminder-2min-${ord.shortCode}`).catch(console.error);
+      void this.jobScheduler
+        .cancel(`expiry-${ord.shortCode}`)
+        .catch(console.error);
+      void this.jobScheduler
+        .cancel(`reminder-${ord.shortCode}`)
+        .catch(console.error);
+      void this.jobScheduler
+        .cancel(`reminder-2min-${ord.shortCode}`)
+        .catch(console.error);
     }
 
     await this.persistNow("expireOrder", () => this.persistence.saveOrder(ord));
@@ -4902,7 +5568,7 @@ export class CaterlogStage1Engine {
     const activePending = this.orders.filter(
       (o) =>
         (o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID") &&
-        o.paymentExpiresAt > now
+        o.paymentExpiresAt > now,
     );
     for (const order of activePending) {
       const remainingMs = order.paymentExpiresAt.getTime() - now.getTime();
@@ -4914,7 +5580,11 @@ export class CaterlogStage1Engine {
         this.sentPaymentReminderKeys.add(key2);
         this.sentPaymentReminderKeys.add(key5);
         await this.sendPaymentReminder(order.shortCode, 2).catch(() => {});
-      } else if (remainingMin <= 5 && remainingMin > 2 && !this.sentPaymentReminderKeys.has(key5)) {
+      } else if (
+        remainingMin <= 5 &&
+        remainingMin > 2 &&
+        !this.sentPaymentReminderKeys.has(key5)
+      ) {
         this.sentPaymentReminderKeys.add(key5);
         await this.sendPaymentReminder(order.shortCode, 5).catch(() => {});
       }
@@ -4924,7 +5594,7 @@ export class CaterlogStage1Engine {
     const overdue = this.orders.filter(
       (o) =>
         (o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID") &&
-        o.paymentExpiresAt <= now
+        o.paymentExpiresAt <= now,
     );
     const expired: RuntimeOrder[] = [];
     for (const order of overdue) {
@@ -4941,7 +5611,9 @@ export class CaterlogStage1Engine {
    * Evaluates subscription renewal reminders (1 week, 3 days, 1 day before expiry),
    * handles auto-renewal when enabled, and enforces the 7-day grace period after expiry.
    */
-  public async checkSubscriptionRemindersAndGrace(now = new Date()): Promise<void> {
+  public async checkSubscriptionRemindersAndGrace(
+    now = new Date(),
+  ): Promise<void> {
     const sub = this.vendor.subscription;
     if (!sub || !sub.currentPeriodEnd) return;
 
@@ -4959,7 +5631,10 @@ export class CaterlogStage1Engine {
     const daysUntilEnd = msUntilEnd / (24 * 60 * 60 * 1000);
 
     // 1. Pre-expiry Reminders (1 week, 3 days, 1 day)
-    const sendSubReminder = async (key: "week1" | "day3" | "day1", label: string) => {
+    const sendSubReminder = async (
+      key: "week1" | "day3" | "day1",
+      label: string,
+    ) => {
       if (sub.remindersSent?.[key]) return;
       sub.remindersSent = { ...(sub.remindersSent ?? {}), [key]: true };
       const title = `Subscription Renewal Reminder (${label})`;
@@ -4982,7 +5657,7 @@ export class CaterlogStage1Engine {
       this.notifications.unshift(notif);
       if (this.persistence.saveNotification) {
         await this.persistNow("saveSubReminderNotif", () =>
-          this.persistence.saveNotification!(notif)
+          this.persistence.saveNotification!(notif),
         );
       }
       if (this.vendor.whatsappPhone) {
@@ -5016,13 +5691,15 @@ export class CaterlogStage1Engine {
           : 30 * 24 * 60 * 60 * 1000;
       sub.currentPeriodStart = now.toISOString();
       sub.currentPeriodEnd = new Date(now.getTime() + cycleMs).toISOString();
-      sub.gracePeriodEndsAt = new Date(now.getTime() + cycleMs + GRACE_MS).toISOString();
+      sub.gracePeriodEndsAt = new Date(
+        now.getTime() + cycleMs + GRACE_MS,
+      ).toISOString();
       sub.status = "ACTIVE";
       sub.inGracePeriod = false;
       sub.gracePeriodExhausted = false;
       sub.remindersSent = {};
       await this.persistNow("autoRenewSubscription", () =>
-        this.persistence.saveVendor(this.vendor)
+        this.persistence.saveVendor(this.vendor),
       );
       return;
     }
@@ -5035,7 +5712,7 @@ export class CaterlogStage1Engine {
       sub.gracePeriodExhausted = false;
       sub.graceDaysRemaining = Math.max(
         0,
-        Math.ceil((graceEnd.getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
+        Math.ceil((graceEnd.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)),
       );
     } else {
       sub.status = "CANCELLED";
@@ -5047,19 +5724,21 @@ export class CaterlogStage1Engine {
         this.marketBoostListing.updatedAt = now;
         if (this.persistence.saveMarketBoostListing) {
           await this.persistNow("pauseMarketBoostOnGraceExhausted", () =>
-            this.persistence.saveMarketBoostListing!(this.marketBoostListing!)
+            this.persistence.saveMarketBoostListing!(this.marketBoostListing!),
           );
         }
       }
       if (!wasGraceExhausted) {
         await this.persistNow("persistGraceExhaustedSub", () =>
-          this.persistence.saveVendor(this.vendor)
+          this.persistence.saveVendor(this.vendor),
         );
       }
     }
   }
 
-  public async setSubscriptionAutoRenew(autoRenew: boolean): Promise<RuntimeSubscriptionInfo> {
+  public async setSubscriptionAutoRenew(
+    autoRenew: boolean,
+  ): Promise<RuntimeSubscriptionInfo> {
     if (!this.vendor.subscription) {
       this.vendor.subscription = {
         planId: "GROWTH",
@@ -5067,7 +5746,9 @@ export class CaterlogStage1Engine {
         billingCycle: "MONTHLY",
         status: "ACTIVE",
         currentPeriodStart: new Date().toISOString(),
-        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        currentPeriodEnd: new Date(
+          Date.now() + 30 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
         cancelAtPeriodEnd: !autoRenew,
         autoRenew,
         priceNaira: 22500,
@@ -5086,7 +5767,7 @@ export class CaterlogStage1Engine {
       this.vendor.subscription.cancelAtPeriodEnd = !autoRenew;
     }
     await this.persistNow("setSubscriptionAutoRenew", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
     await this.broadcastStateChange();
     return this.vendor.subscription;
@@ -5098,17 +5779,22 @@ export class CaterlogStage1Engine {
    */
   public async sendPaymentReminder(
     shortCode: string,
-    minutesRemaining = 5
+    minutesRemaining = 5,
   ): Promise<RuntimeOrder | undefined> {
     const ord = this.orders.find(
-      (o) => o.shortCode.toUpperCase() === shortCode.trim().toUpperCase()
+      (o) => o.shortCode.toUpperCase() === shortCode.trim().toUpperCase(),
     );
-    if (!ord || (ord.status !== "PENDING_PAYMENT" && ord.status !== "PARTIALLY_PAID")) {
+    if (
+      !ord ||
+      (ord.status !== "PENDING_PAYMENT" && ord.status !== "PARTIALLY_PAID")
+    ) {
       return undefined;
     }
 
     const remainingKobo =
-      ord.totalAmountKobo > ord.amountPaidKobo ? ord.totalAmountKobo - ord.amountPaidKobo : 0n;
+      ord.totalAmountKobo > ord.amountPaidKobo
+        ? ord.totalAmountKobo - ord.amountPaidKobo
+        : 0n;
     if (remainingKobo <= 0n) return undefined;
 
     const isUrgent2Min = minutesRemaining <= 2;
@@ -5179,9 +5865,15 @@ export class CaterlogStage1Engine {
       this.vendor.copilotIdleSeconds = clamp(input.copilotIdleSeconds, 5, 600);
     }
     if (input.reservationTtlMinutes !== undefined) {
-      this.vendor.reservationTtlMinutes = clamp(input.reservationTtlMinutes, 5, 180);
+      this.vendor.reservationTtlMinutes = clamp(
+        input.reservationTtlMinutes,
+        5,
+        180,
+      );
     }
-    this.persistInBackground("saveVendor", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("saveVendor", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
     return this.vendor;
   }
@@ -5206,11 +5898,20 @@ export class CaterlogStage1Engine {
       input.role === "supplier"
     ) {
       this.vendor.role =
-        input.role === "supplier" ? "growth" : input.role === "vendor" ? "growth" : input.role;
+        input.role === "supplier"
+          ? "growth"
+          : input.role === "vendor"
+            ? "growth"
+            : input.role;
     }
     if (typeof input.whatsappPhone === "string" && input.whatsappPhone.trim()) {
-      const cleanPhone = input.whatsappPhone.trim().replace(/^0/, "+234").replace(/[^\d+]/g, "");
-      this.vendor.whatsappPhone = cleanPhone.startsWith("+") ? cleanPhone : `+${cleanPhone}`;
+      const cleanPhone = input.whatsappPhone
+        .trim()
+        .replace(/^0/, "+234")
+        .replace(/[^\d+]/g, "");
+      this.vendor.whatsappPhone = cleanPhone.startsWith("+")
+        ? cleanPhone
+        : `+${cleanPhone}`;
     }
     if (typeof input.instagramHandle === "string") {
       const cleanIg = input.instagramHandle.trim().replace(/^@/, "");
@@ -5222,7 +5923,9 @@ export class CaterlogStage1Engine {
     if (typeof input.baseCity === "string" && input.baseCity.trim()) {
       this.vendor.baseCity = input.baseCity.trim();
     }
-    this.persistInBackground("saveVendor", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("saveVendor", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
     return this.vendor;
   }
@@ -5240,8 +5943,13 @@ export class CaterlogStage1Engine {
     isExistingBusiness?: boolean;
     catalogSelection?: "mirror" | "custom" | "social";
   }): RuntimeVendor {
-    const cleanPhone = input.whatsappPhone.trim().replace(/^0/, "+234").replace(/[^\d+]/g, "");
-    const formattedPhone = cleanPhone.startsWith("+") ? cleanPhone : `+${cleanPhone}`;
+    const cleanPhone = input.whatsappPhone
+      .trim()
+      .replace(/^0/, "+234")
+      .replace(/[^\d+]/g, "");
+    const formattedPhone = cleanPhone.startsWith("+")
+      ? cleanPhone
+      : `+${cleanPhone}`;
     const cleanName = input.businessName.trim() || "My Caterlog Store";
     const cleanSlug = (input.slug?.trim() || cleanName)
       .toLowerCase()
@@ -5281,7 +5989,11 @@ export class CaterlogStage1Engine {
       input.role === "supplier"
     ) {
       this.vendor.role =
-        input.role === "supplier" ? "growth" : input.role === "vendor" ? "growth" : input.role;
+        input.role === "supplier"
+          ? "growth"
+          : input.role === "vendor"
+            ? "growth"
+            : input.role;
     } else if (typeof input.isExistingBusiness === "boolean") {
       this.vendor.role = input.isExistingBusiness ? "growth" : "reseller";
     }
@@ -5301,7 +6013,9 @@ export class CaterlogStage1Engine {
       this.vendor.socialAccounts = this.getDefaultSocialAccounts(this.vendor);
     }
 
-    this.persistInBackground("onboardVendorProfile", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("onboardVendorProfile", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
     this.triggerRealtimeCatalogSync();
     return this.vendor;
@@ -5314,7 +6028,9 @@ export class CaterlogStage1Engine {
     passkeyPin?: string;
   }): Promise<{ authenticated: boolean; vendor: RuntimeVendor }> {
     const cleanEmail = input.email?.trim().toLowerCase();
-    const cleanPhone = input.phone ? this.normalizeOtpPhone(input.phone) : undefined;
+    const cleanPhone = input.phone
+      ? this.normalizeOtpPhone(input.phone)
+      : undefined;
 
     if (input.passkeyPin) {
       const pin = input.passkeyPin.trim();
@@ -5338,7 +6054,10 @@ export class CaterlogStage1Engine {
       if (input.password.length < 6) {
         throw new Error("Password must be at least 6 characters.");
       }
-      if (this.vendor.passwordHash && this.vendor.passwordHash !== sha256(input.password)) {
+      if (
+        this.vendor.passwordHash &&
+        this.vendor.passwordHash !== sha256(input.password)
+      ) {
         throw new Error("Incorrect email or password.");
       }
       if (!this.vendor.passwordHash) {
@@ -5351,10 +6070,16 @@ export class CaterlogStage1Engine {
     if (cleanEmail && !this.vendor.email) {
       this.vendor.email = cleanEmail;
     }
-    if (cleanPhone && (!this.vendor.whatsappPhone || this.vendor.whatsappPhone === "+2348031234567")) {
+    if (
+      cleanPhone &&
+      (!this.vendor.whatsappPhone ||
+        this.vendor.whatsappPhone === "+2348031234567")
+    ) {
       this.vendor.whatsappPhone = cleanPhone;
     }
-    this.persistInBackground("saveVendorAuth", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("saveVendorAuth", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     return { authenticated: true, vendor: this.vendor };
   }
 
@@ -5422,7 +6147,7 @@ export class CaterlogStage1Engine {
     if (!this.vendor.totpSecret || input?.forceNew) {
       this.vendor.totpSecret = this.generateBase32Secret(16);
       this.persistInBackground("saveTotpSecret", () =>
-        this.persistence.saveVendor(this.vendor)
+        this.persistence.saveVendor(this.vendor),
       );
     }
     const secret = this.vendor.totpSecret;
@@ -5432,7 +6157,7 @@ export class CaterlogStage1Engine {
       this.vendor.email ||
       `${this.vendor.slug || "merchant"}@caterlog.store`;
     const otpauthUrl = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(
-      accountLabel
+      accountLabel,
     )}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
     const formattedSecret = secret.replace(/(.{4})/g, "$1 ").trim();
 
@@ -5447,10 +6172,17 @@ export class CaterlogStage1Engine {
     };
   }
 
-  public verifyGoogleAuthenticatorCode(code: string, secretOverride?: string): boolean {
+  public verifyGoogleAuthenticatorCode(
+    code: string,
+    secretOverride?: string,
+  ): boolean {
     const cleanCode = code.trim().replace(/\D/g, "");
     if (cleanCode.length !== 6) return false;
-    const secret = (secretOverride?.trim() || this.vendor.totpSecret || "").replace(/\s+/g, "");
+    const secret = (
+      secretOverride?.trim() ||
+      this.vendor.totpSecret ||
+      ""
+    ).replace(/\s+/g, "");
     if (!secret) return false;
 
     for (const offset of [-1, 0, 1]) {
@@ -5459,7 +6191,7 @@ export class CaterlogStage1Engine {
         this.vendor.totpEnabled = true;
         this.vendor.totpVerifiedAt = new Date().toISOString();
         this.persistInBackground("verifyTotpSuccess", () =>
-          this.persistence.saveVendor(this.vendor)
+          this.persistence.saveVendor(this.vendor),
         );
         return true;
       }
@@ -5477,7 +6209,9 @@ export class CaterlogStage1Engine {
   }> {
     const cleanAccount = input.accountNumber.trim().replace(/\D/g, "");
     if (cleanAccount.length !== 10) {
-      throw new Error("A valid 10-digit Nigerian NUBAN account number is required.");
+      throw new Error(
+        "A valid 10-digit Nigerian NUBAN account number is required.",
+      );
     }
 
     const email = input.email || `${this.vendor.slug}@caterlog.store`;
@@ -5489,12 +6223,16 @@ export class CaterlogStage1Engine {
     });
 
     this.vendor.bankCode = input.bankCode;
-    this.vendor.bankName = subAccount.bankName ?? this.monnify.lookupBankName(input.bankCode);
+    this.vendor.bankName =
+      subAccount.bankName ?? this.monnify.lookupBankName(input.bankCode);
     this.vendor.bankAccountNumber = cleanAccount;
-    this.vendor.bankAccountName = subAccount.accountName ?? this.vendor.businessName;
+    this.vendor.bankAccountName =
+      subAccount.accountName ?? this.vendor.businessName;
     this.vendor.monnifySubAccountCode = subAccount.subAccountCode;
 
-    this.persistInBackground("linkVendorBankAccount", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("linkVendorBankAccount", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
 
     this.appendChat({
@@ -5511,21 +6249,33 @@ export class CaterlogStage1Engine {
     businessName?: string;
     notifyPhone?: string;
   }): RuntimeVendor {
-    if (input.businessName) this.vendor.businessName = input.businessName.trim();
+    if (input.businessName)
+      this.vendor.businessName = input.businessName.trim();
     if (input.notifyPhone) this.vendor.whatsappPhone = input.notifyPhone.trim();
-    this.persistInBackground("updateVendorSettings", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("updateVendorSettings", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
     return this.vendor;
   }
 
-  private readonly activeOtps = new Map<string, {
-    code: string;
-    codes?: string[];
-    phone: string;
-    purpose: "LOGIN" | "SIGNUP" | "WITHDRAWAL" | "SETTINGS" | "BANK_CHANGE" | "PIN_RESET";
-    expiresAt: number;
-    attempts: number;
-  }>();
+  private readonly activeOtps = new Map<
+    string,
+    {
+      code: string;
+      codes?: string[];
+      phone: string;
+      purpose:
+        | "LOGIN"
+        | "SIGNUP"
+        | "WITHDRAWAL"
+        | "SETTINGS"
+        | "BANK_CHANGE"
+        | "PIN_RESET";
+      expiresAt: number;
+      attempts: number;
+    }
+  >();
 
   public normalizeOtpPhone(raw: string): string {
     const digits = raw.replace(/\D/g, "");
@@ -5548,9 +6298,17 @@ export class CaterlogStage1Engine {
    */
   public generateOtp(
     phone: string,
-    purpose: "LOGIN" | "SIGNUP" | "WITHDRAWAL" | "SETTINGS" | "BANK_CHANGE" | "PIN_RESET" = "LOGIN"
+    purpose:
+      | "LOGIN"
+      | "SIGNUP"
+      | "WITHDRAWAL"
+      | "SETTINGS"
+      | "BANK_CHANGE"
+      | "PIN_RESET" = "LOGIN",
   ): string {
-    const formattedPhone = this.normalizeOtpPhone(phone) || this.normalizeOtpPhone(this.vendor.whatsappPhone);
+    const formattedPhone =
+      this.normalizeOtpPhone(phone) ||
+      this.normalizeOtpPhone(this.vendor.whatsappPhone);
 
     const code = randomNumericCode(6);
     const key = `${formattedPhone}:${purpose}`;
@@ -5576,7 +6334,7 @@ export class CaterlogStage1Engine {
           code,
           purpose,
           expiresAt: new Date(expiresAtMs),
-        })
+        }),
       );
     }
 
@@ -5591,17 +6349,20 @@ export class CaterlogStage1Engine {
 
     const label = purposeDescriptions[purpose] || "Verification";
     const effectivePhoneId =
-      this.vendor.whatsappPhoneId && this.vendor.whatsappPhoneId !== "105992837465001"
+      this.vendor.whatsappPhoneId &&
+      this.vendor.whatsappPhoneId !== "105992837465001"
         ? this.vendor.whatsappPhoneId
         : this.integrationConfig.whatsapp.defaultPhoneNumberId ||
           process.env.WHATSAPP_PHONE_NUMBER_ID ||
           this.vendor.whatsappPhoneId;
 
-    void this.whatsapp.sendTextMessage({
-      toPhone: formattedPhone,
-      text: `🔐 *Caterlog Security Verification*\n\nYour 6-digit verification code for *${label}* is:\n\n*${code}*\n\n⏳ _Valid for 10 minutes. NEVER share this code with anyone._`,
-      vendorPhoneId: effectivePhoneId,
-    }).catch(console.error);
+    void this.whatsapp
+      .sendTextMessage({
+        toPhone: formattedPhone,
+        text: `🔐 *Caterlog Security Verification*\n\nYour 6-digit verification code for *${label}* is:\n\n*${code}*\n\n⏳ _Valid for 10 minutes. NEVER share this code with anyone._`,
+        vendorPhoneId: effectivePhoneId,
+      })
+      .catch(console.error);
 
     return code;
   }
@@ -5612,19 +6373,32 @@ export class CaterlogStage1Engine {
   public verifyOtp(
     phone: string,
     inputCode: string,
-    purpose: "LOGIN" | "SIGNUP" | "WITHDRAWAL" | "SETTINGS" | "BANK_CHANGE" | "PIN_RESET" = "LOGIN"
+    purpose:
+      | "LOGIN"
+      | "SIGNUP"
+      | "WITHDRAWAL"
+      | "SETTINGS"
+      | "BANK_CHANGE"
+      | "PIN_RESET" = "LOGIN",
   ): boolean {
     const cleanInput = inputCode.trim();
-    const formattedPhone = this.normalizeOtpPhone(phone) || this.normalizeOtpPhone(this.vendor.whatsappPhone);
+    const formattedPhone =
+      this.normalizeOtpPhone(phone) ||
+      this.normalizeOtpPhone(this.vendor.whatsappPhone);
     const key = `${formattedPhone}:${purpose}`;
     let record = this.activeOtps.get(key);
 
     if (!record) {
       // Check against vendor's registered whatsapp phone if target phone formatted matches or is demo placeholder
       const vendorFormatted = this.normalizeOtpPhone(this.vendor.whatsappPhone);
-      if (vendorFormatted === formattedPhone || formattedPhone === "+2348031234567") {
+      if (
+        vendorFormatted === formattedPhone ||
+        formattedPhone === "+2348031234567"
+      ) {
         const vendorKey = `${vendorFormatted}:${purpose}`;
-        record = this.activeOtps.get(vendorKey) ?? this.activeOtps.get(`${this.vendor.whatsappPhone}:${purpose}`);
+        record =
+          this.activeOtps.get(vendorKey) ??
+          this.activeOtps.get(`${this.vendor.whatsappPhone}:${purpose}`);
       }
     }
 
@@ -5637,7 +6411,8 @@ export class CaterlogStage1Engine {
       return false;
     }
 
-    const candidates = record.codes && record.codes.length > 0 ? record.codes : [record.code];
+    const candidates =
+      record.codes && record.codes.length > 0 ? record.codes : [record.code];
     const matched = candidates.some((c) => safeEqual(c, cleanInput));
 
     if (!matched) {
@@ -5672,7 +6447,13 @@ export class CaterlogStage1Engine {
   public async verifyOtpAsync(
     phone: string,
     inputCode: string,
-    purpose: "LOGIN" | "SIGNUP" | "WITHDRAWAL" | "SETTINGS" | "BANK_CHANGE" | "PIN_RESET" = "LOGIN"
+    purpose:
+      | "LOGIN"
+      | "SIGNUP"
+      | "WITHDRAWAL"
+      | "SETTINGS"
+      | "BANK_CHANGE"
+      | "PIN_RESET" = "LOGIN",
   ): Promise<boolean> {
     if (this.verifyOtp(phone, inputCode, purpose)) {
       return true;
@@ -5681,7 +6462,9 @@ export class CaterlogStage1Engine {
       return false;
     }
     const cleanInput = inputCode.trim();
-    const formattedPhone = this.normalizeOtpPhone(phone) || this.normalizeOtpPhone(this.vendor.whatsappPhone);
+    const formattedPhone =
+      this.normalizeOtpPhone(phone) ||
+      this.normalizeOtpPhone(this.vendor.whatsappPhone);
     const consumedDirect = await this.persistence.consumeOtpVerification({
       phone: formattedPhone,
       code: cleanInput,
@@ -5720,12 +6503,20 @@ export class CaterlogStage1Engine {
       if (input.currentPin) {
         await this.verifyTransactionPin(input.currentPin);
       } else if (input.otpCode) {
-        const otpValid = await this.verifyOtpAsync(this.vendor.whatsappPhone, input.otpCode, "PIN_RESET");
+        const otpValid = await this.verifyOtpAsync(
+          this.vendor.whatsappPhone,
+          input.otpCode,
+          "PIN_RESET",
+        );
         if (!otpValid) {
-          throw new Error("Invalid or expired 6-digit WhatsApp verification code for PIN reset.");
+          throw new Error(
+            "Invalid or expired 6-digit WhatsApp verification code for PIN reset.",
+          );
         }
       } else {
-        throw new Error("Current transaction PIN or WhatsApp verification code is required to change your PIN.");
+        throw new Error(
+          "Current transaction PIN or WhatsApp verification code is required to change your PIN.",
+        );
       }
     }
 
@@ -5735,32 +6526,46 @@ export class CaterlogStage1Engine {
     this.vendor.pinFailedAttempts = 0;
     this.vendor.pinLockedUntil = undefined;
 
-    this.persistInBackground("saveVendor", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("saveVendor", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
 
-    await this.whatsapp.sendTextMessage({
-      toPhone: this.vendor.whatsappPhone,
-      text: `🔒 *Security Notice:* Your 6-digit Transaction PIN has been set successfully. Never share this PIN with anyone, including Caterlog staff.`,
-      vendorPhoneId: this.vendor.whatsappPhoneId,
-    }).catch(console.error);
+    await this.whatsapp
+      .sendTextMessage({
+        toPhone: this.vendor.whatsappPhone,
+        text: `🔒 *Security Notice:* Your 6-digit Transaction PIN has been set successfully. Never share this PIN with anyone, including Caterlog staff.`,
+        vendorPhoneId: this.vendor.whatsappPhoneId,
+      })
+      .catch(console.error);
 
     return { success: true, message: "Transaction PIN updated successfully." };
   }
 
   public async verifyTransactionPin(pin: string): Promise<boolean> {
-    if (this.vendor.pinLockedUntil && this.vendor.pinLockedUntil.getTime() > Date.now()) {
-      const waitMinutes = Math.ceil((this.vendor.pinLockedUntil.getTime() - Date.now()) / 60000);
+    if (
+      this.vendor.pinLockedUntil &&
+      this.vendor.pinLockedUntil.getTime() > Date.now()
+    ) {
+      const waitMinutes = Math.ceil(
+        (this.vendor.pinLockedUntil.getTime() - Date.now()) / 60000,
+      );
       throw new Error(
-        `Transaction PIN is locked due to multiple incorrect attempts. Try again in ${waitMinutes} minute(s).`
+        `Transaction PIN is locked due to multiple incorrect attempts. Try again in ${waitMinutes} minute(s).`,
       );
     }
 
     if (!this.vendor.transactionPinHash) {
-      throw new Error("No transaction PIN has been set. Please set up a 6-digit Transaction PIN first.");
+      throw new Error(
+        "No transaction PIN has been set. Please set up a 6-digit Transaction PIN first.",
+      );
     }
 
     const cleanPin = pin.trim();
-    const isValid = await verifySecret(cleanPin, this.vendor.transactionPinHash);
+    const isValid = await verifySecret(
+      cleanPin,
+      this.vendor.transactionPinHash,
+    );
     if (isValid) {
       this.vendor.pinFailedAttempts = 0;
       return true;
@@ -5776,16 +6581,22 @@ export class CaterlogStage1Engine {
         process.env.DASHBOARD_URL ||
         "https://caterlog-storefront.vercel.app"
       ).replace(/\/+$/, "");
-      await this.whatsapp.sendTextMessage({
-        toPhone: this.vendor.whatsappPhone,
-        text: `⚠️ *Security Alert:* 3 incorrect Transaction PIN attempts detected. Financial operations on your store have been locked for 24 hours. If this was not you, lock your store immediately: ${appBaseUrl}/security/freeze`,
-        vendorPhoneId: this.vendor.whatsappPhoneId,
-      }).catch(console.error);
-      throw new Error("Incorrect transaction PIN. Account security locked for 24 hours.");
+      await this.whatsapp
+        .sendTextMessage({
+          toPhone: this.vendor.whatsappPhone,
+          text: `⚠️ *Security Alert:* 3 incorrect Transaction PIN attempts detected. Financial operations on your store have been locked for 24 hours. If this was not you, lock your store immediately: ${appBaseUrl}/security/freeze`,
+          vendorPhoneId: this.vendor.whatsappPhoneId,
+        })
+        .catch(console.error);
+      throw new Error(
+        "Incorrect transaction PIN. Account security locked for 24 hours.",
+      );
     }
 
     const remaining = 3 - currentAttempts;
-    throw new Error(`Incorrect transaction PIN. ${remaining} attempt(s) remaining.`);
+    throw new Error(
+      `Incorrect transaction PIN. ${remaining} attempt(s) remaining.`,
+    );
   }
 
   public async requestPayoutAccountChange(input: {
@@ -5803,32 +6614,45 @@ export class CaterlogStage1Engine {
     cancelToken?: string;
   }> {
     if (this.vendor.isPayoutFrozen) {
-      throw new Error("Payouts are currently frozen on this store. Contact support.");
+      throw new Error(
+        "Payouts are currently frozen on this store. Contact support.",
+      );
     }
 
     // Step-up authentication: PIN + OTP required
     await this.verifyTransactionPin(input.pin);
-    const otpValid = await this.verifyOtpAsync(this.vendor.whatsappPhone, input.otpCode, "BANK_CHANGE");
+    const otpValid = await this.verifyOtpAsync(
+      this.vendor.whatsappPhone,
+      input.otpCode,
+      "BANK_CHANGE",
+    );
     if (!otpValid) {
       throw new Error("Invalid or expired 6-digit WhatsApp security code.");
     }
 
     const cleanAccount = input.accountNumber.trim().replace(/\D/g, "");
     if (cleanAccount.length !== 10) {
-      throw new Error("A valid 10-digit Nigerian NUBAN account number is required.");
+      throw new Error(
+        "A valid 10-digit Nigerian NUBAN account number is required.",
+      );
     }
 
     // Resolve destination account name via Monnify / NUBAN lookup
-    const resolved = await this.monnify.resolveAccountName(input.bankCode, cleanAccount);
+    const resolved = await this.monnify.resolveAccountName(
+      input.bankCode,
+      cleanAccount,
+    );
     const resolvedName = resolved.accountName;
 
     // Strict Identity Anchor check: Candidate name MUST match verified legal owner
     const anchorName =
-      this.vendor.verifiedLegalName || this.vendor.bankAccountName || this.vendor.businessName;
+      this.vendor.verifiedLegalName ||
+      this.vendor.bankAccountName ||
+      this.vendor.businessName;
     const matchResult = matchAccountName(anchorName, resolvedName);
     if (!matchResult.matched) {
       throw new Error(
-        `Identity Lock Rejection: Destination account name "${resolvedName}" does not match the verified business owner identity "${anchorName}". For your protection, payouts can only be routed to accounts bearing your verified legal name.`
+        `Identity Lock Rejection: Destination account name "${resolvedName}" does not match the verified business owner identity "${anchorName}". For your protection, payouts can only be routed to accounts bearing your verified legal name.`,
       );
     }
 
@@ -5840,7 +6664,9 @@ export class CaterlogStage1Engine {
       });
       return {
         status: "linked",
-        bankName: linkRes.vendor.bankName ?? this.monnify.lookupBankName(input.bankCode),
+        bankName:
+          linkRes.vendor.bankName ??
+          this.monnify.lookupBankName(input.bankCode),
         accountNumber: cleanAccount,
         accountName: resolvedName,
       };
@@ -5864,7 +6690,9 @@ export class CaterlogStage1Engine {
     };
 
     this.vendor.pendingBankUpdate = pending;
-    this.persistInBackground("saveVendor", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("saveVendor", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
 
     // Blast notification across WhatsApp with panic killswitch
@@ -5877,11 +6705,13 @@ export class CaterlogStage1Engine {
     ).replace(/\/+$/, "");
     const panicUrl = `${appBaseUrl}/security/freeze?token=${cancelToken}`;
 
-    await this.whatsapp.sendTextMessage({
-      toPhone: this.vendor.whatsappPhone,
-      text: `🚨 *SECURITY NOTICE: Payout Account Change Queued*\n\nA request to change your payout account from *${this.vendor.bankName} (...${maskedOld})* to *${bankName} (...${maskedNew} - ${resolvedName})* was submitted.\n\n⏳ *72-Hour Security Lock:* Funds will NOT be routed to this new account until *${effectiveAt.toUTCString()}*.\n\n🛑 *If you did NOT initiate this change, tap the Emergency Killswitch immediately to freeze your store and prevent payout theft:*\n${panicUrl}`,
-      vendorPhoneId: this.vendor.whatsappPhoneId,
-    }).catch(console.error);
+    await this.whatsapp
+      .sendTextMessage({
+        toPhone: this.vendor.whatsappPhone,
+        text: `🚨 *SECURITY NOTICE: Payout Account Change Queued*\n\nA request to change your payout account from *${this.vendor.bankName} (...${maskedOld})* to *${bankName} (...${maskedNew} - ${resolvedName})* was submitted.\n\n⏳ *72-Hour Security Lock:* Funds will NOT be routed to this new account until *${effectiveAt.toUTCString()}*.\n\n🛑 *If you did NOT initiate this change, tap the Emergency Killswitch immediately to freeze your store and prevent payout theft:*\n${panicUrl}`,
+        vendorPhoneId: this.vendor.whatsappPhoneId,
+      })
+      .catch(console.error);
 
     return {
       status: "pending_cooling_off",
@@ -5905,37 +6735,48 @@ export class CaterlogStage1Engine {
       accountNumber: pending.accountNumber,
     });
     this.vendor.pendingBankUpdate = null;
-    this.persistInBackground("saveVendor", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("saveVendor", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
     return true;
   }
 
-  public emergencyFreezeStore(cancelToken: string): { frozen: boolean; message: string } {
+  public emergencyFreezeStore(cancelToken: string): {
+    frozen: boolean;
+    message: string;
+  } {
     const tokenHash = sha256(cancelToken.trim());
-    const isPendingCancel = this.vendor.pendingBankUpdate?.cancelTokenHash === tokenHash;
+    const isPendingCancel =
+      this.vendor.pendingBankUpdate?.cancelTokenHash === tokenHash;
 
     this.vendor.isPayoutFrozen = true;
     this.vendor.pendingBankUpdate = null;
     this.revokeAllVendorSessions();
 
-    this.persistInBackground("saveVendor", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("saveVendor", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
 
-    void this.whatsapp.sendTextMessage({
-      toPhone: this.vendor.whatsappPhone,
-      text: `🛑 *EMERGENCY KILLSWITCH TRIGGERED*\n\nYour store payouts have been FROZEN and all active login sessions terminated. Any pending bank modification has been discarded.\n\nTo restore your store, please contact Caterlog Security: security@caterlog.store.`,
-      vendorPhoneId: this.vendor.whatsappPhoneId,
-    }).catch(console.error);
+    void this.whatsapp
+      .sendTextMessage({
+        toPhone: this.vendor.whatsappPhone,
+        text: `🛑 *EMERGENCY KILLSWITCH TRIGGERED*\n\nYour store payouts have been FROZEN and all active login sessions terminated. Any pending bank modification has been discarded.\n\nTo restore your store, please contact Caterlog Security: security@caterlog.store.`,
+        vendorPhoneId: this.vendor.whatsappPhoneId,
+      })
+      .catch(console.error);
 
     return {
       frozen: true,
-      message: "Store successfully frozen. All active sessions revoked and pending bank changes discarded.",
+      message:
+        "Store successfully frozen. All active sessions revoked and pending bank changes discarded.",
     };
   }
 
   public updateSubscription(
     planId: SubscriptionPlanId,
-    billingCycle: BillingCycle = "MONTHLY"
+    billingCycle: BillingCycle = "MONTHLY",
   ): RuntimeSubscriptionInfo {
     const isAnnual = billingCycle === "ANNUALLY";
     let priceNaira = 0;
@@ -6067,7 +6908,9 @@ export class CaterlogStage1Engine {
       this.vendor.invoices = [inv, ...(this.vendor.invoices ?? [])];
     }
 
-    this.persistInBackground("saveVendor", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("saveVendor", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
     return sub;
   }
@@ -6081,7 +6924,10 @@ export class CaterlogStage1Engine {
       tierName: "Level 2: Instant Settlement",
       settlementSpeed: "0-Second Instant Monnify Auto-Split",
       dailyPayoutLimitNaira: 50000000,
-      completedCleanOrders: Math.max(20, this.vendor.trustTier?.completedCleanOrders ?? 20),
+      completedCleanOrders: Math.max(
+        20,
+        this.vendor.trustTier?.completedCleanOrders ?? 20,
+      ),
       requiredOrdersForNextTier: 20,
       isKycVerified: true,
       isCacVerified: true,
@@ -6089,24 +6935,35 @@ export class CaterlogStage1Engine {
       canFastTrackLevel2: false,
     };
     this.vendor.trustTier = tier;
-    this.persistInBackground("saveVendor", () => this.persistence.saveVendor(this.vendor));
+    this.persistInBackground("saveVendor", () =>
+      this.persistence.saveVendor(this.vendor),
+    );
     void this.broadcastStateChange();
     return tier;
   }
 
-  public updateProductStock(skuCode: string, stockTotal: number): RuntimeProduct | undefined {
-    const prod = this.products.find((p) => p.skuCode.toUpperCase() === skuCode.toUpperCase());
+  public updateProductStock(
+    skuCode: string,
+    stockTotal: number,
+  ): RuntimeProduct | undefined {
+    const prod = this.products.find(
+      (p) => p.skuCode.toUpperCase() === skuCode.toUpperCase(),
+    );
     if (!prod) return undefined;
     if (!Number.isInteger(stockTotal) || stockTotal < 0) {
-      throw new Error("Stock must be a whole number greater than or equal to 0.");
+      throw new Error(
+        "Stock must be a whole number greater than or equal to 0.",
+      );
     }
     if (stockTotal < prod.stockReserved) {
       throw new Error(
-        `Cannot set stock to ${stockTotal} for "${prod.name}" because ${prod.stockReserved} unit(s) are currently reserved by buyers.`
+        `Cannot set stock to ${stockTotal} for "${prod.name}" because ${prod.stockReserved} unit(s) are currently reserved by buyers.`,
       );
     }
     prod.stockTotal = stockTotal;
-    this.persistInBackground("saveProductStock", () => this.persistence.saveProduct(prod));
+    this.persistInBackground("saveProductStock", () =>
+      this.persistence.saveProduct(prod),
+    );
     void this.broadcastStateChange();
     this.triggerRealtimeCatalogSync();
     return prod;
@@ -6138,12 +6995,17 @@ export class CaterlogStage1Engine {
         : input.stockTotal;
 
     if (!Number.isInteger(calculatedStock) || calculatedStock < 0) {
-      throw new Error("Stock must be a whole number greater than or equal to 0.");
+      throw new Error(
+        "Stock must be a whole number greater than or equal to 0.",
+      );
     }
 
     const rawCandidateSku = input.skuCode?.trim().toUpperCase() ?? "";
-    const isExistingSku = rawCandidateSku !== "" && this.products.some((p) => p.skuCode.toUpperCase() === rawCandidateSku);
-    const isGenericRandomSku = /^(SKU|ITEM|PROD)-\d{3,8}$/i.test(rawCandidateSku) && !isExistingSku;
+    const isExistingSku =
+      rawCandidateSku !== "" &&
+      this.products.some((p) => p.skuCode.toUpperCase() === rawCandidateSku);
+    const isGenericRandomSku =
+      /^(SKU|ITEM|PROD)-\d{3,8}$/i.test(rawCandidateSku) && !isExistingSku;
 
     const skuCode = (
       rawCandidateSku && !isGenericRandomSku
@@ -6152,7 +7014,7 @@ export class CaterlogStage1Engine {
     ).toUpperCase();
     if (!/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(skuCode)) {
       throw new Error(
-        "SKU must be 2-32 characters using letters, numbers, hyphens or underscores."
+        "SKU must be 2-32 characters using letters, numbers, hyphens or underscores.",
       );
     }
 
@@ -6189,7 +7051,9 @@ export class CaterlogStage1Engine {
         if (cached) resolvedPhash = cached.phash;
       }
       if (!resolvedPhash) {
-        resolvedPhash = computeDeterministicImagePhash(`${skuCode}:${name}:${resolvedImageUrl.slice(0, 256)}`);
+        resolvedPhash = computeDeterministicImagePhash(
+          `${skuCode}:${name}:${resolvedImageUrl.slice(0, 256)}`,
+        );
       }
     }
     if (!resolvedPhash) {
@@ -6200,7 +7064,7 @@ export class CaterlogStage1Engine {
     if (existing) {
       if (calculatedStock < existing.stockReserved) {
         throw new Error(
-          `Cannot set stock to ${calculatedStock} for "${existing.name}" because ${existing.stockReserved} unit(s) are currently reserved by buyers.`
+          `Cannot set stock to ${calculatedStock} for "${existing.name}" because ${existing.stockReserved} unit(s) are currently reserved by buyers.`,
         );
       }
       existing.name = name;
@@ -6208,7 +7072,8 @@ export class CaterlogStage1Engine {
       existing.stockTotal = calculatedStock;
       if (input.description) existing.description = input.description.trim();
       if (input.category) existing.category = input.category.trim();
-      if (input.customFields !== undefined) existing.customFields = input.customFields;
+      if (input.customFields !== undefined)
+        existing.customFields = input.customFields;
       if (input.primaryImageUrl !== undefined) {
         existing.primaryImageUrl = resolvedImageUrl;
         existing.imagePhash = resolvedPhash;
@@ -6216,7 +7081,9 @@ export class CaterlogStage1Engine {
       if (input.variants) {
         existing.variants = normalizedVariants;
       }
-      this.persistInBackground("addProduct", () => this.persistence.saveProduct(existing));
+      this.persistInBackground("addProduct", () =>
+        this.persistence.saveProduct(existing),
+      );
       void this.broadcastStateChange();
       this.triggerRealtimeCatalogSync();
       return existing;
@@ -6226,7 +7093,9 @@ export class CaterlogStage1Engine {
       id: crypto.randomUUID(),
       skuCode,
       name,
-      description: input.description?.trim() || `${name} — available via WhatsApp & Caterlog`,
+      description:
+        input.description?.trim() ||
+        `${name} — available via WhatsApp & Caterlog`,
       category: input.category?.trim() || "General",
       basePriceKobo: input.basePriceKobo,
       primaryImageUrl: resolvedImageUrl,
@@ -6237,38 +7106,50 @@ export class CaterlogStage1Engine {
       customFields: input.customFields,
     };
     this.products.unshift(created);
-    this.persistInBackground("addProduct", () => this.persistence.saveProduct(created));
+    this.persistInBackground("addProduct", () =>
+      this.persistence.saveProduct(created),
+    );
     void this.broadcastStateChange();
     this.triggerRealtimeCatalogSync();
     return created;
   }
 
-  public updateProduct(skuCode: string, input: {
-    name?: string;
-    description?: string;
-    category?: string;
-    basePriceKobo?: bigint;
-    stockTotal?: number;
-    primaryImageUrl?: string;
-    imagePhash?: string;
-    variants?: RuntimeProductVariant[];
-    customFields?: Record<string, string>;
-  }): RuntimeProduct | undefined {
+  public updateProduct(
+    skuCode: string,
+    input: {
+      name?: string;
+      description?: string;
+      category?: string;
+      basePriceKobo?: bigint;
+      stockTotal?: number;
+      primaryImageUrl?: string;
+      imagePhash?: string;
+      variants?: RuntimeProductVariant[];
+      customFields?: Record<string, string>;
+    },
+  ): RuntimeProduct | undefined {
     const clean = skuCode.trim().toUpperCase();
-    const existing = this.products.find((p) => p.skuCode.toUpperCase() === clean);
+    const existing = this.products.find(
+      (p) => p.skuCode.toUpperCase() === clean,
+    );
     if (!existing) return undefined;
 
     if (input.name) existing.name = input.name.trim();
-    if (input.description !== undefined) existing.description = input.description.trim();
+    if (input.description !== undefined)
+      existing.description = input.description.trim();
     if (input.category) existing.category = input.category.trim();
-    if (input.customFields !== undefined) existing.customFields = input.customFields;
-    if (input.basePriceKobo !== undefined && input.basePriceKobo > 0n) existing.basePriceKobo = input.basePriceKobo;
+    if (input.customFields !== undefined)
+      existing.customFields = input.customFields;
+    if (input.basePriceKobo !== undefined && input.basePriceKobo > 0n)
+      existing.basePriceKobo = input.basePriceKobo;
     if (input.primaryImageUrl !== undefined) {
       existing.primaryImageUrl = input.primaryImageUrl.trim();
       if (input.imagePhash) {
         existing.imagePhash = input.imagePhash;
       } else if (existing.primaryImageUrl) {
-        const mediaMatch = existing.primaryImageUrl.match(/\/api\/v1\/media\/([^/?#]+)/);
+        const mediaMatch = existing.primaryImageUrl.match(
+          /\/api\/v1\/media\/([^/?#]+)/,
+        );
         if (mediaMatch?.[1]) {
           const cached = mediaStore.getMedia(decodeURIComponent(mediaMatch[1]));
           if (cached) existing.imagePhash = cached.phash;
@@ -6296,12 +7177,17 @@ export class CaterlogStage1Engine {
           skuCode: finalVariantSku,
         };
       });
-      existing.stockTotal = existing.variants.reduce((sum, v) => sum + (v.stockTotal || 0), 0);
+      existing.stockTotal = existing.variants.reduce(
+        (sum, v) => sum + (v.stockTotal || 0),
+        0,
+      );
     } else if (input.stockTotal !== undefined) {
       existing.stockTotal = input.stockTotal;
     }
 
-    this.persistInBackground("updateProduct", () => this.persistence.saveProduct(existing));
+    this.persistInBackground("updateProduct", () =>
+      this.persistence.saveProduct(existing),
+    );
     void this.broadcastStateChange();
     this.triggerRealtimeCatalogSync();
     return existing;
@@ -6310,17 +7196,22 @@ export class CaterlogStage1Engine {
   public deleteProduct(skuCode: string): boolean {
     const cleanSku = skuCode.trim().toUpperCase();
     const index = this.products.findIndex(
-      (p) => p.skuCode.toUpperCase() === cleanSku
+      (p) => p.skuCode.toUpperCase() === cleanSku,
     );
     if (index === -1) {
       return false;
     }
     this.products.splice(index, 1);
-    this.persistInBackground("deleteProduct", () => this.persistence.deleteProduct(cleanSku));
+    this.persistInBackground("deleteProduct", () =>
+      this.persistence.deleteProduct(cleanSku),
+    );
 
     // Remove from Meta WhatsApp Catalog in real-time
     void this.catalog.deleteProduct(cleanSku).catch((err) => {
-      console.warn(`[caterlog:catalog] Real-time Meta catalog deletion for "${cleanSku}" failed:`, err);
+      console.warn(
+        `[caterlog:catalog] Real-time Meta catalog deletion for "${cleanSku}" failed:`,
+        err,
+      );
     });
 
     void this.broadcastStateChange();
@@ -6328,7 +7219,10 @@ export class CaterlogStage1Engine {
     return true;
   }
 
-  public upsertShippingZone(name: string, feeKobo: bigint): RuntimeShippingZone {
+  public upsertShippingZone(
+    name: string,
+    feeKobo: bigint,
+  ): RuntimeShippingZone {
     const cleanName = name?.trim() ?? "";
     if (!cleanName) {
       throw new Error("Shipping zone name is required.");
@@ -6338,19 +7232,20 @@ export class CaterlogStage1Engine {
     }
 
     const existing = this.shippingZones.find(
-      (z) => z.name.toLowerCase() === cleanName.toLowerCase()
+      (z) => z.name.toLowerCase() === cleanName.toLowerCase(),
     );
     if (existing) {
       existing.feeKobo = feeKobo;
       existing.isActive = true;
       this.persistInBackground("saveShippingZone", () =>
-        this.persistence.saveShippingZone(existing)
+        this.persistence.saveShippingZone(existing),
       );
       void this.broadcastStateChange();
       return existing;
     }
     const nextCode =
-      this.shippingZones.reduce((max, z) => (z.code > max ? z.code : max), 0) + 1;
+      this.shippingZones.reduce((max, z) => (z.code > max ? z.code : max), 0) +
+      1;
     const created: RuntimeShippingZone = {
       id: `sz-${Date.now()}`,
       code: nextCode,
@@ -6360,18 +7255,20 @@ export class CaterlogStage1Engine {
     };
     this.shippingZones.push(created);
     this.persistInBackground("saveShippingZone", () =>
-      this.persistence.saveShippingZone(created)
+      this.persistence.saveShippingZone(created),
     );
     void this.broadcastStateChange();
     return created;
   }
 
   public deleteShippingZone(code: number): RuntimeShippingZone | undefined {
-    const target = this.shippingZones.find((z) => z.code === code && z.isActive);
+    const target = this.shippingZones.find(
+      (z) => z.code === code && z.isActive,
+    );
     if (!target) return undefined;
     target.isActive = false;
     this.persistInBackground("deleteShippingZone", () =>
-      this.persistence.saveShippingZone(target)
+      this.persistence.saveShippingZone(target),
     );
     void this.broadcastStateChange();
     return target;
@@ -6393,7 +7290,10 @@ export class CaterlogStage1Engine {
     if (input.type !== "PERCENTAGE" && input.type !== "FLAT_KOBO") {
       throw new Error(`Unsupported discount type: ${input.type}`);
     }
-    if (input.type === "PERCENTAGE" && (input.value <= 0n || input.value > 10000n)) {
+    if (
+      input.type === "PERCENTAGE" &&
+      (input.value <= 0n || input.value > 10000n)
+    ) {
       throw new Error("Percentage discounts must be between 0.01% and 100%.");
     }
     if (input.type === "FLAT_KOBO" && input.value <= 0n) {
@@ -6404,11 +7304,14 @@ export class CaterlogStage1Engine {
     if (existing) {
       existing.type = input.type;
       existing.value = input.value;
-      if (input.minOrderKobo !== undefined) existing.minOrderKobo = input.minOrderKobo;
+      if (input.minOrderKobo !== undefined)
+        existing.minOrderKobo = input.minOrderKobo;
       if (input.maxUses !== undefined) existing.maxUses = input.maxUses;
       if (input.expiresAt !== undefined) existing.expiresAt = input.expiresAt;
       existing.isActive = input.isActive ?? true;
-      this.persistInBackground("saveDiscount", () => this.persistence.saveDiscount(existing));
+      this.persistInBackground("saveDiscount", () =>
+        this.persistence.saveDiscount(existing),
+      );
       void this.broadcastStateChange();
       return existing;
     }
@@ -6424,7 +7327,9 @@ export class CaterlogStage1Engine {
       isActive: input.isActive ?? true,
     };
     this.discounts.unshift(created);
-    this.persistInBackground("saveDiscount", () => this.persistence.saveDiscount(created));
+    this.persistInBackground("saveDiscount", () =>
+      this.persistence.saveDiscount(created),
+    );
     void this.broadcastStateChange();
     return created;
   }
@@ -6437,16 +7342,22 @@ export class CaterlogStage1Engine {
     targetSkus?: string[];
     label?: string;
   }): { affectedCount: number; products: RuntimeProduct[] } {
-    const pct = Math.min(90, Math.max(1, Math.round(Number(input.discountPercent ?? 15))));
+    const pct = Math.min(
+      90,
+      Math.max(1, Math.round(Number(input.discountPercent ?? 15))),
+    );
     const affected: RuntimeProduct[] = [];
 
     for (const prod of this.products) {
       const matchesScope =
         input.scope === "ALL" ||
         (input.scope === "CATEGORY" &&
-          prod.category.toLowerCase() === (input.targetCategory || "").trim().toLowerCase()) ||
+          prod.category.toLowerCase() ===
+            (input.targetCategory || "").trim().toLowerCase()) ||
         (input.scope === "PRODUCTS" &&
-          (input.targetSkus ?? []).some((s) => s.toUpperCase() === prod.skuCode.toUpperCase()));
+          (input.targetSkus ?? []).some(
+            (s) => s.toUpperCase() === prod.skuCode.toUpperCase(),
+          ));
 
       if (!matchesScope) continue;
 
@@ -6462,15 +7373,21 @@ export class CaterlogStage1Engine {
           delete cf.flashSaleLabel;
           prod.customFields = Object.keys(cf).length > 0 ? cf : undefined;
           affected.push(prod);
-          this.persistInBackground("clearFlashSale", () => this.persistence.saveProduct(prod));
+          this.persistInBackground("clearFlashSale", () =>
+            this.persistence.saveProduct(prod),
+          );
         }
       } else {
         const currentPriceNaira = koboToNaira(prod.basePriceKobo);
         const baselineNaira =
-          cf.compareAtPriceNaira && Number(cf.compareAtPriceNaira) > currentPriceNaira
+          cf.compareAtPriceNaira &&
+          Number(cf.compareAtPriceNaira) > currentPriceNaira
             ? Number(cf.compareAtPriceNaira)
             : currentPriceNaira;
-        const discountedNaira = Math.max(100, Math.round(baselineNaira * (1 - pct / 100)));
+        const discountedNaira = Math.max(
+          100,
+          Math.round(baselineNaira * (1 - pct / 100)),
+        );
 
         cf.compareAtPriceNaira = String(baselineNaira);
         cf.flashSalePercent = String(pct);
@@ -6478,7 +7395,9 @@ export class CaterlogStage1Engine {
         prod.basePriceKobo = nairaToKobo(discountedNaira);
         prod.customFields = cf;
         affected.push(prod);
-        this.persistInBackground("applyFlashSale", () => this.persistence.saveProduct(prod));
+        this.persistInBackground("applyFlashSale", () =>
+          this.persistence.saveProduct(prod),
+        );
       }
     }
 
@@ -6492,7 +7411,7 @@ export class CaterlogStage1Engine {
         discountPercent: pct,
         scope: input.scope,
         affectedCount: affected.length,
-      }
+      },
     );
     void this.broadcastStateChange();
     this.triggerRealtimeCatalogSync();
@@ -6501,12 +7420,12 @@ export class CaterlogStage1Engine {
 
   public deactivateDiscount(code: string): RuntimeDiscount | undefined {
     const target = this.discounts.find(
-      (d) => d.code === code.trim().toUpperCase() && d.isActive
+      (d) => d.code === code.trim().toUpperCase() && d.isActive,
     );
     if (!target) return undefined;
     target.isActive = false;
     this.persistInBackground("deactivateDiscount", () =>
-      this.persistence.saveDiscount(target)
+      this.persistence.saveDiscount(target),
     );
     void this.broadcastStateChange();
     return target;
@@ -6514,10 +7433,10 @@ export class CaterlogStage1Engine {
 
   public async dispatchOrder(
     shortCode: string,
-    riderPhone?: string
+    riderPhone?: string,
   ): Promise<RuntimeOrder | undefined> {
     const ord = this.orders.find(
-      (o) => o.shortCode.toUpperCase() === shortCode.trim().toUpperCase()
+      (o) => o.shortCode.toUpperCase() === shortCode.trim().toUpperCase(),
     );
     if (!ord) {
       return undefined;
@@ -6548,7 +7467,9 @@ export class CaterlogStage1Engine {
       ? `\n🛵 *Dispatch Rider:* *${ord.riderPhone}*\n_The rider will call you upon arrival._`
       : `\n🛵 *Your package has been handed to our dispatch courier.*`;
 
-    const dashboardBase = (process.env.DASHBOARD_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+    const dashboardBase = (
+      process.env.DASHBOARD_URL ?? "http://localhost:3000"
+    ).replace(/\/+$/, "");
     const trackUrl = `${dashboardBase}/track/${encodeURIComponent(ord.shortCode)}`;
 
     const dispatchNotice = [
@@ -6583,7 +7504,9 @@ export class CaterlogStage1Engine {
       text: `🚚 Order *#${ord.shortCode}* marked Out for Delivery!${ord.riderPhone ? ` (Rider: ${ord.riderPhone})` : ""} Customer (${ord.customerPhone}) notified on WhatsApp.`,
     });
 
-    await this.persistNow("dispatchOrder", () => this.persistence.saveOrder(ord));
+    await this.persistNow("dispatchOrder", () =>
+      this.persistence.saveOrder(ord),
+    );
 
     await this.broadcastStateChange();
     return ord;
@@ -6597,7 +7520,9 @@ export class CaterlogStage1Engine {
     const ord = this.orders.find((o) => o.shortCode.toUpperCase() === clean);
     if (!ord) return undefined;
 
-    const dashboardBase = (process.env.DASHBOARD_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+    const dashboardBase = (
+      process.env.DASHBOARD_URL ?? "http://localhost:3000"
+    ).replace(/\/+$/, "");
     const isPaid =
       ord.status === "PAID" ||
       ord.status === "PROCESSING" ||
@@ -6612,8 +7537,8 @@ export class CaterlogStage1Engine {
         ord.status === "REFUNDED"
           ? "REFUNDED — PAYMENT RETURNED TO BUYER"
           : isPaid
-          ? "PAID IN ADVANCE — DO NOT COLLECT CASH ON DELIVERY"
-          : "AWAITING BANK TRANSFER CONFIRMATION",
+            ? "PAID IN ADVANCE — DO NOT COLLECT CASH ON DELIVERY"
+            : "AWAITING BANK TRANSFER CONFIRMATION",
       customerName: ord.customerName,
       customerPhone: ord.customerPhone,
       alternatePhone: ord.alternatePhone ?? "",
@@ -6640,13 +7565,19 @@ export class CaterlogStage1Engine {
       amountPaidNaira: koboToNaira(ord.amountPaidKobo),
       amountPaidFormatted: formatNaira(ord.amountPaidKobo),
       remainingBalanceNaira: koboToNaira(
-        ord.totalAmountKobo > ord.amountPaidKobo ? ord.totalAmountKobo - ord.amountPaidKobo : 0n
+        ord.totalAmountKobo > ord.amountPaidKobo
+          ? ord.totalAmountKobo - ord.amountPaidKobo
+          : 0n,
       ),
       remainingBalanceFormatted: formatNaira(
-        ord.totalAmountKobo > ord.amountPaidKobo ? ord.totalAmountKobo - ord.amountPaidKobo : 0n
+        ord.totalAmountKobo > ord.amountPaidKobo
+          ? ord.totalAmountKobo - ord.amountPaidKobo
+          : 0n,
       ),
       overpaidAmountFormatted: formatNaira(
-        ord.amountPaidKobo > ord.totalAmountKobo ? ord.amountPaidKobo - ord.totalAmountKobo : 0n
+        ord.amountPaidKobo > ord.totalAmountKobo
+          ? ord.amountPaidKobo - ord.totalAmountKobo
+          : 0n,
       ),
       invoiceReference: ord.invoiceReference,
       paymentTransactionRef: ord.paymentTransactionRef ?? ord.invoiceReference,
@@ -6655,7 +7586,9 @@ export class CaterlogStage1Engine {
       accountName: ord.accountName,
       refundReference: ord.refundReference,
       refundedAmountFormatted:
-        ord.refundedAmountKobo !== undefined ? formatNaira(ord.refundedAmountKobo) : undefined,
+        ord.refundedAmountKobo !== undefined
+          ? formatNaira(ord.refundedAmountKobo)
+          : undefined,
       refundReason: ord.refundReason,
       refundedAt: ord.refundedAt,
       createdAt: ord.createdAt,
@@ -6668,7 +7601,8 @@ export class CaterlogStage1Engine {
         "https://caterlog-storefront.vercel.app"
       ).replace(/\/+$/, "")}/track/${encodeURIComponent(ord.shortCode)}`,
       courierShipment: ord.courierShipment,
-      liveCheckoutRatesEnabled: this.getShipbubbleConfig().liveCheckoutRatesEnabled,
+      liveCheckoutRatesEnabled:
+        this.getShipbubbleConfig().liveCheckoutRatesEnabled,
       vendor: {
         businessName: this.vendor.businessName,
         slug: this.vendor.slug,
@@ -6688,7 +7622,7 @@ export class CaterlogStage1Engine {
       deliveryAddress?: string;
       deliveryLandmark?: string;
       alternatePhone?: string;
-    }
+    },
   ): Promise<RuntimeOrder | undefined> {
     const clean = shortCode.trim().toUpperCase();
     const ord = this.orders.find((o) => o.shortCode.toUpperCase() === clean);
@@ -6715,11 +7649,15 @@ export class CaterlogStage1Engine {
       this.buyerSessions.delete(ord.customerPhone);
     }
 
-    await this.persistNow("updateOrderDeliveryDetails", () => this.persistence.saveOrder(ord));
+    await this.persistNow("updateOrderDeliveryDetails", () =>
+      this.persistence.saveOrder(ord),
+    );
 
     const summaryLines = [
       ord.deliveryAddress ? `🏠 *Address:* ${ord.deliveryAddress}` : "",
-      ord.deliveryLandmark ? `🧭 *Nearest Landmark:* ${ord.deliveryLandmark}` : "",
+      ord.deliveryLandmark
+        ? `🧭 *Nearest Landmark:* ${ord.deliveryLandmark}`
+        : "",
       ord.alternatePhone ? `📞 *Alternate Phone:* ${ord.alternatePhone}` : "",
     ].filter(Boolean);
 
@@ -6761,7 +7699,9 @@ export class CaterlogStage1Engine {
     const ord = this.orders.find((o) => o.shortCode.toUpperCase() === clean);
     if (!ord) return undefined;
 
-    const dashboardBase = (process.env.DASHBOARD_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+    const dashboardBase = (
+      process.env.DASHBOARD_URL ?? "http://localhost:3000"
+    ).replace(/\/+$/, "");
     const trackUrl = `${dashboardBase}/track/${encodeURIComponent(ord.shortCode)}`;
     const isPaid =
       ord.status === "PAID" ||
@@ -6773,13 +7713,17 @@ export class CaterlogStage1Engine {
       ord.items && ord.items.length > 0
         ? ord.items.map((i) => ({
             sku: i.variantSku || i.productSku,
-            name: i.variantName ? `${i.productName} (${i.variantName})` : i.productName,
+            name: i.variantName
+              ? `${i.productName} (${i.variantName})`
+              : i.productName,
             quantity: i.quantity,
           }))
         : [
             {
               sku: ord.variantSku || ord.productSku,
-              name: ord.variantName ? `${ord.productName} (${ord.variantName})` : ord.productName,
+              name: ord.variantName
+                ? `${ord.productName} (${ord.variantName})`
+                : ord.productName,
               quantity: ord.quantity || 1,
             },
           ];
@@ -6796,7 +7740,9 @@ export class CaterlogStage1Engine {
       `━━━━━━━━━━━━━━━━━━━━`,
       `👤 *Customer:* ${ord.customerName}`,
       `📞 *Primary Phone:* ${ord.customerPhone}`,
-      ord.alternatePhone ? `☎️ *Alternate / Gate Phone:* ${ord.alternatePhone}` : "",
+      ord.alternatePhone
+        ? `☎️ *Alternate / Gate Phone:* ${ord.alternatePhone}`
+        : "",
       `🚚 *Zone:* ${ord.shippingZoneName}`,
       `🏠 *Street Address:* ${ord.deliveryAddress || "Confirm with customer via phone"}`,
       ord.deliveryLandmark ? `🧭 *Landmark:* ${ord.deliveryLandmark}` : "",
@@ -6843,7 +7789,7 @@ export class CaterlogStage1Engine {
    */
   public async refundOrder(
     shortCode: string,
-    input: { reason?: string; amountKobo?: bigint } = {}
+    input: { reason?: string; amountKobo?: bigint } = {},
   ): Promise<{ order: RuntimeOrder; refund: RefundResult } | undefined> {
     const clean = shortCode.trim().toUpperCase();
     const ord = this.orders.find((o) => o.shortCode.toUpperCase() === clean);
@@ -6853,14 +7799,19 @@ export class CaterlogStage1Engine {
       throw new Error(`Order ${ord.shortCode} has already been refunded.`);
     }
     if (ord.amountPaidKobo <= 0n) {
-      throw new Error(`Cannot refund Order ${ord.shortCode} because no payment (₦0) has been received.`);
+      throw new Error(
+        `Cannot refund Order ${ord.shortCode} because no payment (₦0) has been received.`,
+      );
     }
 
     const refundAmountKobo =
-      input.amountKobo && input.amountKobo > 0n && input.amountKobo <= ord.amountPaidKobo
+      input.amountKobo &&
+      input.amountKobo > 0n &&
+      input.amountKobo <= ord.amountPaidKobo
         ? input.amountKobo
         : ord.amountPaidKobo;
-    const reason = input.reason?.trim() || "Order cancelled / out-of-stock instant refund";
+    const reason =
+      input.reason?.trim() || "Order cancelled / out-of-stock instant refund";
 
     assertValidOrderTransition(ord.status, "REFUNDED");
 
@@ -6894,9 +7845,14 @@ export class CaterlogStage1Engine {
               if (v) v.stockTotal += item.quantity;
             }
             if (prod.variants && prod.variants.length > 0) {
-              prod.stockTotal = prod.variants.reduce((sum, v) => sum + v.stockTotal, 0);
+              prod.stockTotal = prod.variants.reduce(
+                (sum, v) => sum + v.stockTotal,
+                0,
+              );
             }
-            this.persistInBackground("restoreRefundedStock", () => this.persistence.saveProduct(prod));
+            this.persistInBackground("restoreRefundedStock", () =>
+              this.persistence.saveProduct(prod),
+            );
           }
         }
       } else {
@@ -6905,27 +7861,39 @@ export class CaterlogStage1Engine {
           prod.stockTotal += ord.quantity;
           if (ord.variantId || ord.variantSku) {
             const v = prod.variants?.find(
-              (vr) => vr.id === ord.variantId || vr.skuCode === ord.variantSku
+              (vr) => vr.id === ord.variantId || vr.skuCode === ord.variantSku,
             );
             if (v) v.stockTotal += ord.quantity;
           }
           if (prod.variants && prod.variants.length > 0) {
-            prod.stockTotal = prod.variants.reduce((sum, v) => sum + v.stockTotal, 0);
+            prod.stockTotal = prod.variants.reduce(
+              (sum, v) => sum + v.stockTotal,
+              0,
+            );
           }
-          this.persistInBackground("restoreRefundedStock", () => this.persistence.saveProduct(prod));
+          this.persistInBackground("restoreRefundedStock", () =>
+            this.persistence.saveProduct(prod),
+          );
         }
       }
       ord.reservationReleased = true;
-    } else if (previousStatus === "PARTIALLY_PAID" && !ord.reservationReleased) {
+    } else if (
+      previousStatus === "PARTIALLY_PAID" &&
+      !ord.reservationReleased
+    ) {
       const prod = this.products.find((p) => p.id === ord.productId);
       if (prod) {
         prod.stockReserved = Math.max(0, prod.stockReserved - ord.quantity);
-        this.persistInBackground("releaseRefundedReservation", () => this.persistence.saveProduct(prod));
+        this.persistInBackground("releaseRefundedReservation", () =>
+          this.persistence.saveProduct(prod),
+        );
       }
       ord.reservationReleased = true;
     }
 
-    const dashboardBase = (process.env.DASHBOARD_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+    const dashboardBase = (
+      process.env.DASHBOARD_URL ?? "http://localhost:3000"
+    ).replace(/\/+$/, "");
     const trackUrl = `${dashboardBase}/track/${encodeURIComponent(ord.shortCode)}`;
 
     const buyerRefundMsg = [
@@ -6996,12 +7964,15 @@ export class CaterlogStage1Engine {
           isReseller && o.isDropship
             ? (o.resellerShareKobo ?? 0n)
             : o.subtotalKobo > o.discountAmountKobo
-            ? o.subtotalKobo - o.discountAmountKobo
-            : 0n;
+              ? o.subtotalKobo - o.discountAmountKobo
+              : 0n;
 
         paidGrossKobo += ownedRevenueKobo;
         netProductRevenueKobo += ownedRevenueKobo;
-      } else if (o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID") {
+      } else if (
+        o.status === "PENDING_PAYMENT" ||
+        o.status === "PARTIALLY_PAID"
+      ) {
         pendingOrdersCount += 1;
         pendingAmountKobo += o.totalAmountKobo - o.amountPaidKobo;
       }
@@ -7023,35 +7994,59 @@ export class CaterlogStage1Engine {
   // Payment Links, Withdrawals, Split Rules, KYC, Team, Notifications)
   // ---------------------------------------------------------
 
-  public saveMarketBoost(input: Partial<RuntimeMarketBoostListing> & { startingPriceNaira?: number | string }): RuntimeMarketBoostListing {
+  public saveMarketBoost(
+    input: Partial<RuntimeMarketBoostListing> & {
+      startingPriceNaira?: number | string;
+    },
+  ): RuntimeMarketBoostListing {
     const existing = this.marketBoostListing;
     const startingPriceKobo =
       input.startingPriceKobo !== undefined
         ? input.startingPriceKobo
         : input.startingPriceNaira !== undefined
-          ? nairaToKobo(Number(String(input.startingPriceNaira).replace(/[^0-9.]/g, "")) || 3000)
-          : existing?.startingPriceKobo ?? nairaToKobo(3000);
+          ? nairaToKobo(
+              Number(
+                String(input.startingPriceNaira).replace(/[^0-9.]/g, ""),
+              ) || 3000,
+            )
+          : (existing?.startingPriceKobo ?? nairaToKobo(3000));
 
     const listing: RuntimeMarketBoostListing = {
       id: existing?.id ?? `mb-${Date.now()}`,
       vendorId: this.vendor.id,
       isPublished: input.isPublished ?? existing?.isPublished ?? true,
-      businessName: input.businessName?.trim() || existing?.businessName || this.vendor.businessName,
-      category: input.category?.trim() || existing?.category || "Fashion & Footwear",
-      baseState: input.baseState?.trim() || existing?.baseState || this.vendor.baseState || "Lagos",
-      baseCity: input.baseCity?.trim() || existing?.baseCity || this.vendor.baseCity || "Ikeja",
-      shippingScope: input.shippingScope ?? existing?.shippingScope ?? "LOCAL_STATE",
-      allowInterstate: input.allowInterstate ?? existing?.allowInterstate ?? false,
+      businessName:
+        input.businessName?.trim() ||
+        existing?.businessName ||
+        this.vendor.businessName,
+      category:
+        input.category?.trim() || existing?.category || "Fashion & Footwear",
+      baseState:
+        input.baseState?.trim() ||
+        existing?.baseState ||
+        this.vendor.baseState ||
+        "Lagos",
+      baseCity:
+        input.baseCity?.trim() ||
+        existing?.baseCity ||
+        this.vendor.baseCity ||
+        "Ikeja",
+      shippingScope:
+        input.shippingScope ?? existing?.shippingScope ?? "LOCAL_STATE",
+      allowInterstate:
+        input.allowInterstate ?? existing?.allowInterstate ?? false,
       coveredStates:
         input.coveredStates && input.coveredStates.length > 0
           ? input.coveredStates
-          : existing?.coveredStates ?? [input.baseState || this.vendor.baseState || "Lagos"],
+          : (existing?.coveredStates ?? [
+              input.baseState || this.vendor.baseState || "Lagos",
+            ]),
       coveredLgas: Array.from(
         new Set(
           (input.coveredLgas ?? existing?.coveredLgas ?? [])
             .map((l) => l.trim())
-            .filter(Boolean)
-        )
+            .filter(Boolean),
+        ),
       ),
       description: input.description ?? existing?.description ?? "",
       moq: input.moq?.trim() || existing?.moq || "1 unit",
@@ -7066,28 +8061,35 @@ export class CaterlogStage1Engine {
         new Set(
           (input.mirroredCategories ?? existing?.mirroredCategories ?? [])
             .map((c) => c.trim())
-            .filter(Boolean)
-        )
+            .filter(Boolean),
+        ),
       ),
       mirroredProductSkus: Array.from(
         new Set(
           (input.mirroredProductSkus ?? existing?.mirroredProductSkus ?? [])
             .map((s) => s.trim().toUpperCase())
-            .filter(Boolean)
-        )
+            .filter(Boolean),
+        ),
       ),
       wholesaleDiscountRules: (
-        input.wholesaleDiscountRules ?? existing?.wholesaleDiscountRules ?? []
+        input.wholesaleDiscountRules ??
+        existing?.wholesaleDiscountRules ??
+        []
       ).map((rule) => ({
         ...rule,
         name: rule.name?.trim() || "Wholesale Discount",
         value: Math.max(0, Number(rule.value) || 0),
-        targetCategories: rule.targetCategories?.map((c) => c.trim()).filter(Boolean) ?? [],
+        targetCategories:
+          rule.targetCategories?.map((c) => c.trim()).filter(Boolean) ?? [],
         targetProductSkus:
-          rule.targetProductSkus?.map((s) => s.trim().toUpperCase()).filter(Boolean) ?? [],
-        targetResellers: rule.targetResellers?.map((r) => r.trim()).filter(Boolean) ?? [],
+          rule.targetProductSkus
+            ?.map((s) => s.trim().toUpperCase())
+            .filter(Boolean) ?? [],
+        targetResellers:
+          rule.targetResellers?.map((r) => r.trim()).filter(Boolean) ?? [],
       })),
-      subscriptionPlan: input.subscriptionPlan ?? existing?.subscriptionPlan ?? "STARTER",
+      subscriptionPlan:
+        input.subscriptionPlan ?? existing?.subscriptionPlan ?? "STARTER",
       updatedAt: new Date(),
     };
 
@@ -7097,7 +8099,7 @@ export class CaterlogStage1Engine {
 
     if (this.persistence.saveMarketBoostListing) {
       this.persistInBackground("saveMarketBoostListing", () =>
-        this.persistence.saveMarketBoostListing!(listing)
+        this.persistence.saveMarketBoostListing!(listing),
       );
     }
 
@@ -7117,36 +8119,47 @@ export class CaterlogStage1Engine {
     const existingSupIdx = this.suppliers.findIndex(
       (s) =>
         s.slug.toLowerCase() === vendorSupplierSlug.toLowerCase() ||
-        s.name.toLowerCase() === listing.businessName.toLowerCase()
+        s.name.toLowerCase() === listing.businessName.toLowerCase(),
     );
-    const syncedSupplier: import("./runtime-types.ts").RuntimeSupplierProfile = {
-      id: existingSupIdx >= 0 ? this.suppliers[existingSupIdx]!.id : `sup-${this.vendor.id}`,
-      slug: existingSupIdx >= 0 ? this.suppliers[existingSupIdx]!.slug : vendorSupplierSlug,
-      name: listing.businessName,
-      verified: this.vendor.verificationStatus === "VERIFIED",
-      cacNumber: this.vendor.cacNumber || "RC-VERIFIED",
-      category: listing.category,
-      location: `${listing.baseCity}, ${listing.baseState}`,
-      state: listing.baseState,
-      shippingScope: listing.shippingScope,
-      allowInterstate: listing.allowInterstate,
-      coveredStates: listing.coveredStates,
-      coveredLgas: listing.coveredLgas ?? [],
-      warehouseAddress: `${listing.baseCity}, ${listing.baseState}`,
-      phone: this.vendor.whatsappPhone,
-      whatsapp: this.vendor.whatsappPhone,
-      rating: existingSupIdx >= 0 ? this.suppliers[existingSupIdx]!.rating : 4.9,
-      totalFulfilled: existingSupIdx >= 0 ? this.suppliers[existingSupIdx]!.totalFulfilled : 42,
-      subAccountCode: this.vendor.monnifySubAccountCode || "MFY_SUB_VENDOR",
-      leadTime: "Same-Day Dispatch",
-      cutoffTime: "3:00 PM WAT",
-      wholesaleTerms: [
-        `MOQ: ${listing.moq}`,
-        `Fulfillment: ${listing.fulfillmentMethod}`,
-        ...(listing.deliveryNote ? [listing.deliveryNote] : []),
-      ],
-      catalogProducts: supplierCatalog,
-    };
+    const syncedSupplier: import("./runtime-types.ts").RuntimeSupplierProfile =
+      {
+        id:
+          existingSupIdx >= 0
+            ? this.suppliers[existingSupIdx]!.id
+            : `sup-${this.vendor.id}`,
+        slug:
+          existingSupIdx >= 0
+            ? this.suppliers[existingSupIdx]!.slug
+            : vendorSupplierSlug,
+        name: listing.businessName,
+        verified: this.vendor.verificationStatus === "VERIFIED",
+        cacNumber: this.vendor.cacNumber || "RC-VERIFIED",
+        category: listing.category,
+        location: `${listing.baseCity}, ${listing.baseState}`,
+        state: listing.baseState,
+        shippingScope: listing.shippingScope,
+        allowInterstate: listing.allowInterstate,
+        coveredStates: listing.coveredStates,
+        coveredLgas: listing.coveredLgas ?? [],
+        warehouseAddress: `${listing.baseCity}, ${listing.baseState}`,
+        phone: this.vendor.whatsappPhone,
+        whatsapp: this.vendor.whatsappPhone,
+        rating:
+          existingSupIdx >= 0 ? this.suppliers[existingSupIdx]!.rating : 4.9,
+        totalFulfilled:
+          existingSupIdx >= 0
+            ? this.suppliers[existingSupIdx]!.totalFulfilled
+            : 42,
+        subAccountCode: this.vendor.monnifySubAccountCode || "MFY_SUB_VENDOR",
+        leadTime: "Same-Day Dispatch",
+        cutoffTime: "3:00 PM WAT",
+        wholesaleTerms: [
+          `MOQ: ${listing.moq}`,
+          `Fulfillment: ${listing.fulfillmentMethod}`,
+          ...(listing.deliveryNote ? [listing.deliveryNote] : []),
+        ],
+        catalogProducts: supplierCatalog,
+      };
 
     if (existingSupIdx >= 0) {
       this.suppliers[existingSupIdx] = syncedSupplier;
@@ -7156,18 +8169,24 @@ export class CaterlogStage1Engine {
 
     if (this.persistence.saveSupplierProfile) {
       this.persistInBackground("saveSupplierProfile", () =>
-        this.persistence.saveSupplierProfile!(syncedSupplier)
+        this.persistence.saveSupplierProfile!(syncedSupplier),
       );
     }
-    this.recordAuditEvent("MARKET_BOOST_UPDATED", "VENDOR_WEB_DASHBOARD", "VENDOR", this.vendor.id, {
-      isPublished: listing.isPublished,
-      baseState: listing.baseState,
-      shippingScope: listing.shippingScope,
-      coveredStatesCount: listing.coveredStates.length,
-      mirroredCategoriesCount: listing.mirroredCategories.length,
-      mirroredProductsCount: listing.mirroredProductSkus.length,
-      discountRulesCount: listing.wholesaleDiscountRules.length,
-    });
+    this.recordAuditEvent(
+      "MARKET_BOOST_UPDATED",
+      "VENDOR_WEB_DASHBOARD",
+      "VENDOR",
+      this.vendor.id,
+      {
+        isPublished: listing.isPublished,
+        baseState: listing.baseState,
+        shippingScope: listing.shippingScope,
+        coveredStatesCount: listing.coveredStates.length,
+        mirroredCategoriesCount: listing.mirroredCategories.length,
+        mirroredProductsCount: listing.mirroredProductSkus.length,
+        discountRulesCount: listing.wholesaleDiscountRules.length,
+      },
+    );
     void this.broadcastStateChange();
     return listing;
   }
@@ -7180,18 +8199,22 @@ export class CaterlogStage1Engine {
   public getMarketBoostWholesaleCatalog(resellerIdentifier?: string) {
     const listing = this.marketBoostListing;
     const mirroredCats = new Set(
-      (listing?.mirroredCategories ?? []).map((c) => c.toLowerCase())
+      (listing?.mirroredCategories ?? []).map((c) => c.toLowerCase()),
     );
     const mirroredSkus = new Set(
-      (listing?.mirroredProductSkus ?? []).map((s) => s.toUpperCase())
+      (listing?.mirroredProductSkus ?? []).map((s) => s.toUpperCase()),
     );
-    const rules = (listing?.wholesaleDiscountRules ?? []).filter((r) => r.isActive);
+    const rules = (listing?.wholesaleDiscountRules ?? []).filter(
+      (r) => r.isActive,
+    );
     const cleanReseller = resellerIdentifier?.trim().toLowerCase();
 
     return this.products
       .filter((p) => {
         const cat = (p.category || "General").trim().toLowerCase();
-        return mirroredCats.has(cat) || mirroredSkus.has(p.skuCode.toUpperCase());
+        return (
+          mirroredCats.has(cat) || mirroredSkus.has(p.skuCode.toUpperCase())
+        );
       })
       .map((p) => {
         const baseNaira = koboToNaira(p.basePriceKobo);
@@ -7205,8 +8228,14 @@ export class CaterlogStage1Engine {
           // 1. Check reseller audience
           if (rule.resellerScope === "SPECIFIC_RESELLERS") {
             if (!cleanReseller) continue;
-            const targets = (rule.targetResellers ?? []).map((r) => r.toLowerCase());
-            if (!targets.some((t) => t === cleanReseller || cleanReseller.includes(t))) {
+            const targets = (rule.targetResellers ?? []).map((r) =>
+              r.toLowerCase(),
+            );
+            if (
+              !targets.some(
+                (t) => t === cleanReseller || cleanReseller.includes(t),
+              )
+            ) {
               continue;
             }
           }
@@ -7215,9 +8244,13 @@ export class CaterlogStage1Engine {
           const matchesScope =
             rule.scope === "ENTIRE_MIRROR_CATALOG" ||
             (rule.scope === "CATEGORY" &&
-              (rule.targetCategories ?? []).some((c) => c.toLowerCase() === catLower)) ||
+              (rule.targetCategories ?? []).some(
+                (c) => c.toLowerCase() === catLower,
+              )) ||
             (rule.scope === "SPECIFIC_PRODUCTS" &&
-              (rule.targetProductSkus ?? []).some((s) => s.toUpperCase() === skuUpper));
+              (rule.targetProductSkus ?? []).some(
+                (s) => s.toUpperCase() === skuUpper,
+              ));
 
           if (!matchesScope) continue;
 
@@ -7255,7 +8288,9 @@ export class CaterlogStage1Engine {
   }): { mirror: RuntimeResellerMirror; mirroredProducts: RuntimeProduct[] } {
     const cleanTarget = input.supplierIdOrSlug.trim().toLowerCase();
     const supplier = this.suppliers.find(
-      (s) => s.id.toLowerCase() === cleanTarget || s.slug.toLowerCase() === cleanTarget
+      (s) =>
+        s.id.toLowerCase() === cleanTarget ||
+        s.slug.toLowerCase() === cleanTarget,
     );
     if (!supplier) {
       throw new Error(`Supplier "${input.supplierIdOrSlug}" was not found.`);
@@ -7270,15 +8305,16 @@ export class CaterlogStage1Engine {
       });
       if (!check.deliverable) {
         throw new Error(
-          `Cannot mirror supplier "${supplier.name}": ${check.reason} (Reseller location: ${resellerState} · ${resellerLga}).`
+          `Cannot mirror supplier "${supplier.name}": ${check.reason} (Reseller location: ${resellerState} · ${resellerLga}).`,
         );
       }
     }
 
     const existingIdx = this.resellerMirrors.findIndex(
-      (m) => m.supplierId === supplier.id || m.supplierSlug === supplier.slug
+      (m) => m.supplierId === supplier.id || m.supplierSlug === supplier.slug,
     );
-    const existing = existingIdx >= 0 ? this.resellerMirrors[existingIdx] : undefined;
+    const existing =
+      existingIdx >= 0 ? this.resellerMirrors[existingIdx] : undefined;
 
     const requestedSkus =
       input.productSkus && input.productSkus.length > 0
@@ -7286,7 +8322,7 @@ export class CaterlogStage1Engine {
         : supplier.catalogProducts.map((cp) => cp.sku);
 
     const combinedSkus = Array.from(
-      new Set([...(existing?.mirroredProductSkus ?? []), ...requestedSkus])
+      new Set([...(existing?.mirroredProductSkus ?? []), ...requestedSkus]),
     );
 
     const mirror: RuntimeResellerMirror = {
@@ -7296,7 +8332,8 @@ export class CaterlogStage1Engine {
       supplierSlug: supplier.slug,
       supplierName: supplier.name,
       mirroredProductSkus: combinedSkus,
-      defaultMarkupBps: input.defaultMarkupBps ?? existing?.defaultMarkupBps ?? 2000,
+      defaultMarkupBps:
+        input.defaultMarkupBps ?? existing?.defaultMarkupBps ?? 2000,
       status: input.status ?? existing?.status ?? "ACTIVE",
       lastSyncedAt: new Date(),
     };
@@ -7309,7 +8346,7 @@ export class CaterlogStage1Engine {
 
     if (this.persistence.saveResellerMirror) {
       this.persistInBackground("saveResellerMirror", () =>
-        this.persistence.saveResellerMirror!(mirror)
+        this.persistence.saveResellerMirror!(mirror),
       );
     }
 
@@ -7320,22 +8357,26 @@ export class CaterlogStage1Engine {
       const alreadyInCatalog = this.products.find(
         (p) =>
           p.name.toLowerCase() === sp.name.toLowerCase() ||
-          p.customFields?.supplierSku === sp.sku
+          p.customFields?.supplierSku === sp.sku,
       );
       if (alreadyInCatalog) {
         mirroredProducts.push(alreadyInCatalog);
         continue;
       }
       const wholesaleNaira = Number(
-        sp.wholesalePriceNaira ?? (sp as unknown as Record<string, unknown>).wholesaleCost ?? 0
+        sp.wholesalePriceNaira ??
+          (sp as unknown as Record<string, unknown>).wholesaleCost ??
+          0,
       );
       const retailNaira = Number(
         sp.suggestedRetailNaira ??
           (sp as unknown as Record<string, unknown>).suggestedRetail ??
-          (wholesaleNaira > 0 ? Math.round(wholesaleNaira * 1.25) : 0)
+          (wholesaleNaira > 0 ? Math.round(wholesaleNaira * 1.25) : 0),
       );
       if (!Number.isFinite(retailNaira) || retailNaira <= 0) {
-        throw new Error(`Supplier product "${sp.name}" (${sp.sku}) is missing a valid wholesale/retail price.`);
+        throw new Error(
+          `Supplier product "${sp.name}" (${sp.sku}) is missing a valid wholesale/retail price.`,
+        );
       }
       const created = this.addProduct({
         name: sp.name,
@@ -7348,17 +8389,27 @@ export class CaterlogStage1Engine {
           supplierName: supplier.name,
           supplierSlug: supplier.slug,
           supplierSku: sp.sku,
-          wholesalePriceNaira: String(wholesaleNaira || Math.round(retailNaira * 0.8)),
-          ...(sp.imageUrl ? { galleryUrls: JSON.stringify([sp.imageUrl]) } : {}),
+          wholesalePriceNaira: String(
+            wholesaleNaira || Math.round(retailNaira * 0.8),
+          ),
+          ...(sp.imageUrl
+            ? { galleryUrls: JSON.stringify([sp.imageUrl]) }
+            : {}),
         },
       });
       mirroredProducts.push(created);
     }
 
-    this.recordAuditEvent("SUPPLIER_CATALOG_MIRRORED", "VENDOR_WEB_DASHBOARD", "PRODUCT", supplier.slug, {
-      supplierName: supplier.name,
-      mirroredCount: combinedSkus.length,
-    });
+    this.recordAuditEvent(
+      "SUPPLIER_CATALOG_MIRRORED",
+      "VENDOR_WEB_DASHBOARD",
+      "PRODUCT",
+      supplier.slug,
+      {
+        supplierName: supplier.name,
+        mirroredCount: combinedSkus.length,
+      },
+    );
     void this.broadcastStateChange();
     return { mirror, mirroredProducts };
   }
@@ -7376,7 +8427,9 @@ export class CaterlogStage1Engine {
     }
     const amountKobo = nairaToKobo(amountNum);
     const slug = `pay-${this.vendor.slug.slice(0, 12)}-${Date.now().toString(36).slice(-5)}`;
-    const dashboardBase = (process.env.DASHBOARD_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+    const dashboardBase = (
+      process.env.DASHBOARD_URL ?? "http://localhost:3000"
+    ).replace(/\/+$/, "");
     const checkoutUrl = `${dashboardBase}/pay/${slug}`;
 
     const link: RuntimePaymentLink = {
@@ -7395,13 +8448,21 @@ export class CaterlogStage1Engine {
 
     this.paymentLinks.unshift(link);
     if (this.persistence.savePaymentLink) {
-      this.persistInBackground("savePaymentLink", () => this.persistence.savePaymentLink!(link));
+      this.persistInBackground("savePaymentLink", () =>
+        this.persistence.savePaymentLink!(link),
+      );
     }
-    this.recordAuditEvent("PAYMENT_LINK_CREATED", "VENDOR_WEB_DASHBOARD", "ORDER", slug, {
-      amountNaira: amountNum,
-      customerName: link.customerName,
-      productSku: link.productSku,
-    });
+    this.recordAuditEvent(
+      "PAYMENT_LINK_CREATED",
+      "VENDOR_WEB_DASHBOARD",
+      "ORDER",
+      slug,
+      {
+        amountNaira: amountNum,
+        customerName: link.customerName,
+        productSku: link.productSku,
+      },
+    );
     void this.broadcastStateChange();
     return link;
   }
@@ -7412,7 +8473,7 @@ export class CaterlogStage1Engine {
     this.paymentLinks.splice(idx, 1);
     if (this.persistence.deletePaymentLink) {
       this.persistInBackground("deletePaymentLink", () =>
-        this.persistence.deletePaymentLink!(slug)
+        this.persistence.deletePaymentLink!(slug),
       );
     }
     void this.broadcastStateChange();
@@ -7427,13 +8488,22 @@ export class CaterlogStage1Engine {
     accountName?: string;
   }): RuntimePayoutWithdrawal {
     if (this.vendor.isPayoutFrozen) {
-      throw new Error("Payouts are currently frozen on this store due to a security lock. Please contact support.");
+      throw new Error(
+        "Payouts are currently frozen on this store due to a security lock. Please contact support.",
+      );
     }
-    if (this.vendor.payoutFrozenUntil && this.vendor.payoutFrozenUntil.getTime() > Date.now()) {
-      throw new Error(`Payouts are temporarily frozen until ${this.vendor.payoutFrozenUntil.toISOString()}.`);
+    if (
+      this.vendor.payoutFrozenUntil &&
+      this.vendor.payoutFrozenUntil.getTime() > Date.now()
+    ) {
+      throw new Error(
+        `Payouts are temporarily frozen until ${this.vendor.payoutFrozenUntil.toISOString()}.`,
+      );
     }
     if (!this.vendor.bankAccountNumber || !this.vendor.bankName) {
-      throw new Error("No verified settlement bank account linked. Please link your bank account first.");
+      throw new Error(
+        "No verified settlement bank account linked. Please link your bank account first.",
+      );
     }
 
     // CRITICAL SECURITY ENFORCEMENT:
@@ -7443,7 +8513,9 @@ export class CaterlogStage1Engine {
     const destinationBankName = this.vendor.bankName;
     const destinationBankCode = this.vendor.bankCode;
     const destinationAccountName =
-      this.vendor.bankAccountName || this.vendor.verifiedLegalName || this.vendor.businessName;
+      this.vendor.bankAccountName ||
+      this.vendor.verifiedLegalName ||
+      this.vendor.businessName;
 
     const amountKobo = nairaToKobo(input.amountNaira);
     const feeKobo = 0n;
@@ -7467,14 +8539,20 @@ export class CaterlogStage1Engine {
     this.payoutWithdrawals.unshift(withdrawal);
     if (this.persistence.savePayoutWithdrawal) {
       this.persistInBackground("savePayoutWithdrawal", () =>
-        this.persistence.savePayoutWithdrawal!(withdrawal)
+        this.persistence.savePayoutWithdrawal!(withdrawal),
       );
     }
-    this.recordAuditEvent("PAYOUT_WITHDRAWAL_SETTLED", "VENDOR_WEB_DASHBOARD", "VENDOR", reference, {
-      amountNaira: input.amountNaira,
-      bankName: destinationBankName,
-      accountNumber: destinationAccount,
-    });
+    this.recordAuditEvent(
+      "PAYOUT_WITHDRAWAL_SETTLED",
+      "VENDOR_WEB_DASHBOARD",
+      "VENDOR",
+      reference,
+      {
+        amountNaira: input.amountNaira,
+        bankName: destinationBankName,
+        accountNumber: destinationAccount,
+      },
+    );
     void this.broadcastStateChange();
     return withdrawal;
   }
@@ -7482,32 +8560,45 @@ export class CaterlogStage1Engine {
   private computeOrderSplitConfig(
     cartItems: Array<{ productId: string; quantity: number }>,
     totalAmountKobo: bigint,
-    shippingFeeKobo: bigint = 0n
-  ): {
-    incomeSplitConfig?: Array<{
-      subAccountCode: string;
-      feePercentage: number;
-      splitPercentage: number;
-      feeBearer: boolean;
-    }>;
-    isDropship: boolean;
-    supplierSubAccountCode?: string;
-    resellerSubAccountCode?: string;
-    supplierShareKobo: bigint;
-    resellerShareKobo: bigint;
-    platformFeeKobo: bigint;
-  } | undefined {
+    shippingFeeKobo: bigint = 0n,
+  ):
+    | {
+        incomeSplitConfig?: Array<{
+          subAccountCode: string;
+          feePercentage: number;
+          splitPercentage: number;
+          feeBearer: boolean;
+        }>;
+        isDropship: boolean;
+        supplierSubAccountCode?: string;
+        resellerSubAccountCode?: string;
+        supplierShareKobo: bigint;
+        resellerShareKobo: bigint;
+        platformFeeKobo: bigint;
+      }
+    | undefined {
     if (totalAmountKobo <= 0n) return undefined;
 
     const resellerSub = this.vendor.monnifySubAccountCode?.trim() || undefined;
-    const activeRule = this.settlementSplitRules.find((r) => r.isActive) ?? this.settlementSplitRules[0];
-    const platformFeeBps = this.vendor.subscription?.platformFeeBps ?? activeRule?.platformFeeBps ?? 150;
+    const activeRule =
+      this.settlementSplitRules.find((r) => r.isActive) ??
+      this.settlementSplitRules[0];
+    const platformFeeBps =
+      this.vendor.subscription?.platformFeeBps ??
+      activeRule?.platformFeeBps ??
+      150;
     // Charge platform fee ONLY on product merchandise subtotal — never tax shipping fees
     const productSubtotalKobo =
-      totalAmountKobo > shippingFeeKobo ? totalAmountKobo - shippingFeeKobo : totalAmountKobo;
-    const platformFeeKobo = (productSubtotalKobo * BigInt(platformFeeBps)) / 10000n;
+      totalAmountKobo > shippingFeeKobo
+        ? totalAmountKobo - shippingFeeKobo
+        : totalAmountKobo;
+    const platformFeeKobo =
+      (productSubtotalKobo * BigInt(platformFeeBps)) / 10000n;
     const effectivePlatformPct = Number(
-      Math.min(20, Math.max(0, Number((platformFeeKobo * 10000n) / totalAmountKobo) / 100)).toFixed(2)
+      Math.min(
+        20,
+        Math.max(0, Number((platformFeeKobo * 10000n) / totalAmountKobo) / 100),
+      ).toFixed(2),
     );
 
     // Check whether any cart item is a mirrored supplier product
@@ -7525,7 +8616,7 @@ export class CaterlogStage1Engine {
       const supplier = this.suppliers.find(
         (s) =>
           (supSlug && s.slug === supSlug) ||
-          (supSku && s.catalogProducts.some((cp) => cp.sku === supSku))
+          (supSku && s.catalogProducts.some((cp) => cp.sku === supSku)),
       );
       if (supplier?.subAccountCode) {
         supplierSubAccountCode = supplier.subAccountCode;
@@ -7533,25 +8624,39 @@ export class CaterlogStage1Engine {
         supplierSubAccountCode = activeRule.supplierSubAccountCode;
       }
 
-      const wholesaleNaira = Number(prod?.customFields?.wholesalePriceNaira ?? 0);
+      const wholesaleNaira = Number(
+        prod?.customFields?.wholesalePriceNaira ?? 0,
+      );
       if (Number.isFinite(wholesaleNaira) && wholesaleNaira > 0) {
-        totalWholesaleKobo += nairaToKobo(wholesaleNaira) * BigInt(item.quantity);
+        totalWholesaleKobo +=
+          nairaToKobo(wholesaleNaira) * BigInt(item.quantity);
       } else if (prod) {
         // Fallback: 80% wholesale cost if wholesalePriceNaira wasn't explicitly set
-        totalWholesaleKobo += ((prod.basePriceKobo * 80n) / 100n) * BigInt(item.quantity);
+        totalWholesaleKobo +=
+          ((prod.basePriceKobo * 80n) / 100n) * BigInt(item.quantity);
       }
     }
 
     // Pure vendor-owned order -> 100% minus platform fee to vendor
-    if (!hasMirroredItem || (supplierSubAccountCode && resellerSub && supplierSubAccountCode === resellerSub)) {
-      const vendorNetKobo = totalAmountKobo > platformFeeKobo ? totalAmountKobo - platformFeeKobo : 0n;
+    if (
+      !hasMirroredItem ||
+      (supplierSubAccountCode &&
+        resellerSub &&
+        supplierSubAccountCode === resellerSub)
+    ) {
+      const vendorNetKobo =
+        totalAmountKobo > platformFeeKobo
+          ? totalAmountKobo - platformFeeKobo
+          : 0n;
       return {
         incomeSplitConfig: resellerSub
           ? [
               {
                 subAccountCode: resellerSub,
                 feePercentage: 100,
-                splitPercentage: Number(Math.max(1, 100 - effectivePlatformPct).toFixed(2)),
+                splitPercentage: Number(
+                  Math.max(1, 100 - effectivePlatformPct).toFixed(2),
+                ),
                 feeBearer: true,
               },
             ]
@@ -7571,20 +8676,33 @@ export class CaterlogStage1Engine {
     const baseSupplierCostKobo =
       totalWholesaleKobo > 0n
         ? totalWholesaleKobo + shippingFeeKobo
-        : (totalAmountKobo * BigInt(activeRule?.supplierShareBps ?? 7500)) / 10000n;
+        : (totalAmountKobo * BigInt(activeRule?.supplierShareBps ?? 7500)) /
+          10000n;
     const maxSupplierKobo =
-      totalAmountKobo > platformFeeKobo ? totalAmountKobo - platformFeeKobo : totalAmountKobo;
+      totalAmountKobo > platformFeeKobo
+        ? totalAmountKobo - platformFeeKobo
+        : totalAmountKobo;
     const supplierShareKobo =
-      baseSupplierCostKobo <= maxSupplierKobo ? baseSupplierCostKobo : maxSupplierKobo;
+      baseSupplierCostKobo <= maxSupplierKobo
+        ? baseSupplierCostKobo
+        : maxSupplierKobo;
     const resellerShareKobo =
       totalAmountKobo > supplierShareKobo + platformFeeKobo
         ? totalAmountKobo - supplierShareKobo - platformFeeKobo
         : 0n;
 
     const supplierPct = Number(
-      Math.min(98, Math.max(1, Number((supplierShareKobo * 10000n) / totalAmountKobo) / 100)).toFixed(2)
+      Math.min(
+        98,
+        Math.max(
+          1,
+          Number((supplierShareKobo * 10000n) / totalAmountKobo) / 100,
+        ),
+      ).toFixed(2),
     );
-    const resellerPct = Number(Math.max(0, 100 - supplierPct - effectivePlatformPct).toFixed(2));
+    const resellerPct = Number(
+      Math.max(0, 100 - supplierPct - effectivePlatformPct).toFixed(2),
+    );
 
     const incomeSplitConfig =
       supplierSubAccountCode && resellerSub
@@ -7615,7 +8733,10 @@ export class CaterlogStage1Engine {
     };
   }
 
-  private syncSupplierInventoryOnSale(soldProduct: RuntimeProduct, quantitySold: number): void {
+  private syncSupplierInventoryOnSale(
+    soldProduct: RuntimeProduct,
+    quantitySold: number,
+  ): void {
     const supSku = soldProduct.customFields?.supplierSku;
     if (!supSku || quantitySold <= 0) return;
 
@@ -7623,11 +8744,13 @@ export class CaterlogStage1Engine {
     const supplier = this.suppliers.find(
       (s) =>
         (supSlug && s.slug === supSlug) ||
-        s.catalogProducts.some((cp) => cp.sku === supSku)
+        s.catalogProducts.some((cp) => cp.sku === supSku),
     );
     if (!supplier) return;
 
-    const catalogItem = supplier.catalogProducts.find((cp) => cp.sku === supSku);
+    const catalogItem = supplier.catalogProducts.find(
+      (cp) => cp.sku === supSku,
+    );
     if (!catalogItem) return;
 
     catalogItem.stock = Math.max(0, (catalogItem.stock || 0) - quantitySold);
@@ -7636,11 +8759,11 @@ export class CaterlogStage1Engine {
 
     if (this.persistence.saveSupplierProfile) {
       this.persistInBackground("saveSupplierProfile", () =>
-        this.persistence.saveSupplierProfile!(supplier)
+        this.persistence.saveSupplierProfile!(supplier),
       );
     }
     this.persistInBackground("syncMirroredProductStock", () =>
-      this.persistence.saveProduct(soldProduct)
+      this.persistence.saveProduct(soldProduct),
     );
   }
 
@@ -7652,16 +8775,29 @@ export class CaterlogStage1Engine {
     platformFeeBps?: number;
   }): RuntimeSettlementSplitRule {
     const existing = this.settlementSplitRules[0];
-    const supplierShareBps = clamp(Math.round(input.supplierShareBps), 100, 9500);
+    const supplierShareBps = clamp(
+      Math.round(input.supplierShareBps),
+      100,
+      9500,
+    );
     const resellerShareBps = 10000 - supplierShareBps;
     const rule: RuntimeSettlementSplitRule = {
       id: existing?.id ?? crypto.randomUUID(),
-      name: input.name?.trim() || existing?.name || "Default Wholesale Escrow Split",
+      name:
+        input.name?.trim() ||
+        existing?.name ||
+        "Default Wholesale Escrow Split",
       supplierSubAccountCode:
-        input.supplierSubAccountCode ?? existing?.supplierSubAccountCode ?? "SUB-AW-001",
+        input.supplierSubAccountCode ??
+        existing?.supplierSubAccountCode ??
+        "SUB-AW-001",
       supplierShareBps,
       resellerShareBps,
-      platformFeeBps: clamp(input.platformFeeBps ?? existing?.platformFeeBps ?? 150, 0, 1000),
+      platformFeeBps: clamp(
+        input.platformFeeBps ?? existing?.platformFeeBps ?? 150,
+        0,
+        1000,
+      ),
       isActive: true,
       updatedAt: new Date(),
     };
@@ -7674,7 +8810,7 @@ export class CaterlogStage1Engine {
 
     if (this.persistence.saveSettlementSplitRule) {
       this.persistInBackground("saveSettlementSplitRule", () =>
-        this.persistence.saveSettlementSplitRule!(rule)
+        this.persistence.saveSettlementSplitRule!(rule),
       );
     }
     void this.broadcastStateChange();
@@ -7697,7 +8833,8 @@ export class CaterlogStage1Engine {
     idDocumentUploaded?: boolean;
   }): RuntimeKycSubmission {
     const anchorName = input.businessName.trim() || this.vendor.businessName;
-    const resolvedName = input.resolvedAccountName.trim() || this.vendor.businessName;
+    const resolvedName =
+      input.resolvedAccountName.trim() || this.vendor.businessName;
     const nameMatch = matchAccountName(anchorName, resolvedName);
     const isApproved = nameMatch.matched;
 
@@ -7709,7 +8846,9 @@ export class CaterlogStage1Engine {
       businessAddress: input.businessAddress?.trim() || undefined,
       businessCategory: input.businessCategory?.trim() || undefined,
       bankCode: input.bankCode.trim(),
-      bankName: input.bankName?.trim() || this.monnify.lookupBankName(input.bankCode.trim()),
+      bankName:
+        input.bankName?.trim() ||
+        this.monnify.lookupBankName(input.bankCode.trim()),
       accountNumber: input.accountNumber.trim(),
       resolvedAccountName: resolvedName,
       whatsappPhone: input.whatsappPhone?.trim() || this.vendor.whatsappPhone,
@@ -7743,14 +8882,20 @@ export class CaterlogStage1Engine {
 
     if (this.persistence.saveKycSubmission) {
       this.persistInBackground("saveKycSubmission", () =>
-        this.persistence.saveKycSubmission!(submission)
+        this.persistence.saveKycSubmission!(submission),
       );
     }
-    this.recordAuditEvent("KYC_VERIFICATION_SUBMITTED", "VENDOR_WEB_DASHBOARD", "VENDOR", submission.cacNumber, {
-      businessName: submission.businessName,
-      cacNumber: submission.cacNumber,
-      status: submission.status,
-    });
+    this.recordAuditEvent(
+      "KYC_VERIFICATION_SUBMITTED",
+      "VENDOR_WEB_DASHBOARD",
+      "VENDOR",
+      submission.cacNumber,
+      {
+        businessName: submission.businessName,
+        cacNumber: submission.cacNumber,
+        status: submission.status,
+      },
+    );
     void this.broadcastStateChange();
     return submission;
   }
@@ -7772,9 +8917,10 @@ export class CaterlogStage1Engine {
       throw new Error("Team member email is required.");
     }
     const existingIdx = this.teamMembers.findIndex(
-      (m) => m.email.toLowerCase() === cleanEmail
+      (m) => m.email.toLowerCase() === cleanEmail,
     );
-    const existing = existingIdx >= 0 ? this.teamMembers[existingIdx] : undefined;
+    const existing =
+      existingIdx >= 0 ? this.teamMembers[existingIdx] : undefined;
 
     const role = input.role.trim() || "Store Attendant";
     const isManagerOrOwner = role === "Owner" || role === "Store Manager";
@@ -7816,14 +8962,20 @@ export class CaterlogStage1Engine {
 
     if (this.persistence.saveTeamMember) {
       this.persistInBackground("saveTeamMember", () =>
-        this.persistence.saveTeamMember!(member)
+        this.persistence.saveTeamMember!(member),
       );
     }
-    this.recordAuditEvent("TEAM_MEMBER_SAVED", "VENDOR_WEB_DASHBOARD", "VENDOR", member.email, {
-      name: member.name,
-      role: member.role,
-      status: member.status,
-    });
+    this.recordAuditEvent(
+      "TEAM_MEMBER_SAVED",
+      "VENDOR_WEB_DASHBOARD",
+      "VENDOR",
+      member.email,
+      {
+        name: member.name,
+        role: member.role,
+        status: member.status,
+      },
+    );
     void this.broadcastStateChange();
     return member;
   }
@@ -7831,20 +8983,26 @@ export class CaterlogStage1Engine {
   public deleteTeamMember(idOrEmail: string): boolean {
     const clean = idOrEmail.trim().toLowerCase();
     const idx = this.teamMembers.findIndex(
-      (m) => m.id.toLowerCase() === clean || m.email.toLowerCase() === clean
+      (m) => m.id.toLowerCase() === clean || m.email.toLowerCase() === clean,
     );
     if (idx === -1) return false;
     const removed = this.teamMembers[idx];
     this.teamMembers.splice(idx, 1);
     if (this.persistence.deleteTeamMember) {
       this.persistInBackground("deleteTeamMember", () =>
-        this.persistence.deleteTeamMember!(idOrEmail)
+        this.persistence.deleteTeamMember!(idOrEmail),
       );
     }
-    this.recordAuditEvent("TEAM_MEMBER_REMOVED", "VENDOR_WEB_DASHBOARD", "VENDOR", removed.email, {
-      name: removed.name,
-      role: removed.role,
-    });
+    this.recordAuditEvent(
+      "TEAM_MEMBER_REMOVED",
+      "VENDOR_WEB_DASHBOARD",
+      "VENDOR",
+      removed.email,
+      {
+        name: removed.name,
+        role: removed.role,
+      },
+    );
     void this.broadcastStateChange();
     return true;
   }
@@ -7858,12 +9016,19 @@ export class CaterlogStage1Engine {
     const resolvedDismissedKeys: string[] = [];
 
     for (const n of this.notifications) {
-      if (input.markAllRead || input.readKeys?.includes(n.notificationKey) || input.readKeys?.includes(n.id)) {
+      if (
+        input.markAllRead ||
+        input.readKeys?.includes(n.notificationKey) ||
+        input.readKeys?.includes(n.id)
+      ) {
         n.isRead = true;
         n.readAt = new Date();
         resolvedReadKeys.push(n.notificationKey);
       }
-      if (input.dismissedKeys?.includes(n.notificationKey) || input.dismissedKeys?.includes(n.id)) {
+      if (
+        input.dismissedKeys?.includes(n.notificationKey) ||
+        input.dismissedKeys?.includes(n.id)
+      ) {
         n.isDismissed = true;
         resolvedDismissedKeys.push(n.notificationKey);
       }
@@ -7872,9 +9037,13 @@ export class CaterlogStage1Engine {
       this.persistInBackground("syncNotifications", () =>
         this.persistence.syncNotifications!({
           markAllRead: input.markAllRead,
-          readKeys: resolvedReadKeys.length > 0 ? resolvedReadKeys : input.readKeys,
-          dismissedKeys: resolvedDismissedKeys.length > 0 ? resolvedDismissedKeys : input.dismissedKeys,
-        })
+          readKeys:
+            resolvedReadKeys.length > 0 ? resolvedReadKeys : input.readKeys,
+          dismissedKeys:
+            resolvedDismissedKeys.length > 0
+              ? resolvedDismissedKeys
+              : input.dismissedKeys,
+        }),
       );
     }
     void this.broadcastStateChange();
@@ -7886,7 +9055,7 @@ export class CaterlogStage1Engine {
     actorType: string,
     entityType: string,
     entityId: string,
-    payload: Record<string, unknown>
+    payload: Record<string, unknown>,
   ): void {
     const ev: RuntimeCommerceEvent = {
       id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -7908,13 +9077,14 @@ export class CaterlogStage1Engine {
         entityType,
         entityId,
         payload,
-      })
+      }),
     );
   }
 
   public serializeState() {
     const b = this.getAnalyticsBreakdown();
-    const activeBuyerSession = Array.from(this.buyerSessions.values())[0] ?? null;
+    const activeBuyerSession =
+      Array.from(this.buyerSessions.values())[0] ?? null;
     return {
       vendor: this.vendor,
       activeBuyerSession,
@@ -7936,7 +9106,11 @@ export class CaterlogStage1Engine {
           if (rawGallery) {
             try {
               const parsed = JSON.parse(rawGallery);
-              if (Array.isArray(parsed) && typeof parsed[0] === "string" && parsed[0].trim()) {
+              if (
+                Array.isArray(parsed) &&
+                typeof parsed[0] === "string" &&
+                parsed[0].trim()
+              ) {
                 resolvedImage = parsed[0];
               }
             } catch {}
@@ -7953,8 +9127,14 @@ export class CaterlogStage1Engine {
             name: v.name,
             sku: v.skuCode,
             skuCode: v.skuCode,
-            priceNaira: v.priceKobo !== undefined ? koboToNaira(v.priceKobo) : koboToNaira(p.basePriceKobo),
-            priceFormatted: v.priceKobo !== undefined ? formatNaira(v.priceKobo) : formatNaira(p.basePriceKobo),
+            priceNaira:
+              v.priceKobo !== undefined
+                ? koboToNaira(v.priceKobo)
+                : koboToNaira(p.basePriceKobo),
+            priceFormatted:
+              v.priceKobo !== undefined
+                ? formatNaira(v.priceKobo)
+                : formatNaira(p.basePriceKobo),
             stock: v.stockTotal,
             stockTotal: v.stockTotal,
             stockReserved: v.stockReserved,
@@ -7994,31 +9174,59 @@ export class CaterlogStage1Engine {
         amountPaidNaira: koboToNaira(o.amountPaidKobo),
         amountPaidFormatted: formatNaira(o.amountPaidKobo),
         remainingBalanceNaira: koboToNaira(
-          o.totalAmountKobo > o.amountPaidKobo ? o.totalAmountKobo - o.amountPaidKobo : 0n
+          o.totalAmountKobo > o.amountPaidKobo
+            ? o.totalAmountKobo - o.amountPaidKobo
+            : 0n,
         ),
         remainingBalanceFormatted: formatNaira(
-          o.totalAmountKobo > o.amountPaidKobo ? o.totalAmountKobo - o.amountPaidKobo : 0n
+          o.totalAmountKobo > o.amountPaidKobo
+            ? o.totalAmountKobo - o.amountPaidKobo
+            : 0n,
         ),
         overpaidAmountFormatted: formatNaira(
-          o.amountPaidKobo > o.totalAmountKobo ? o.amountPaidKobo - o.totalAmountKobo : 0n
+          o.amountPaidKobo > o.totalAmountKobo
+            ? o.amountPaidKobo - o.totalAmountKobo
+            : 0n,
         ),
         refundedAmountFormatted:
-          o.refundedAmountKobo !== undefined ? formatNaira(o.refundedAmountKobo) : undefined,
+          o.refundedAmountKobo !== undefined
+            ? formatNaira(o.refundedAmountKobo)
+            : undefined,
         isDropship: o.isDropship,
         supplierSubAccountCode: o.supplierSubAccountCode,
         resellerSubAccountCode: o.resellerSubAccountCode,
-        supplierShareKobo: o.supplierShareKobo !== undefined ? String(o.supplierShareKobo) : undefined,
-        resellerShareKobo: o.resellerShareKobo !== undefined ? String(o.resellerShareKobo) : undefined,
-        platformFeeKobo: o.platformFeeKobo !== undefined ? String(o.platformFeeKobo) : undefined,
-        supplierShareNaira: o.supplierShareKobo !== undefined ? koboToNaira(o.supplierShareKobo) : undefined,
-        resellerShareNaira: o.resellerShareKobo !== undefined ? koboToNaira(o.resellerShareKobo) : undefined,
-        platformFeeNaira: o.platformFeeKobo !== undefined ? koboToNaira(o.platformFeeKobo) : undefined,
+        supplierShareKobo:
+          o.supplierShareKobo !== undefined
+            ? String(o.supplierShareKobo)
+            : undefined,
+        resellerShareKobo:
+          o.resellerShareKobo !== undefined
+            ? String(o.resellerShareKobo)
+            : undefined,
+        platformFeeKobo:
+          o.platformFeeKobo !== undefined
+            ? String(o.platformFeeKobo)
+            : undefined,
+        supplierShareNaira:
+          o.supplierShareKobo !== undefined
+            ? koboToNaira(o.supplierShareKobo)
+            : undefined,
+        resellerShareNaira:
+          o.resellerShareKobo !== undefined
+            ? koboToNaira(o.resellerShareKobo)
+            : undefined,
+        platformFeeNaira:
+          o.platformFeeKobo !== undefined
+            ? koboToNaira(o.platformFeeKobo)
+            : undefined,
         splitSettlementStatus: o.splitSettlementStatus,
         salesChannel:
           o.salesChannel ??
           (o.shortCode.startsWith("PL-") || o.shortCode.startsWith("LINK-")
             ? "PAYMENT_LINK"
-            : o.isDropship || o.shortCode.startsWith("RS-") || o.shortCode.startsWith("NET-")
+            : o.isDropship ||
+                o.shortCode.startsWith("RS-") ||
+                o.shortCode.startsWith("NET-")
               ? "RESELLER_NETWORK"
               : "WHATSAPP"),
       })),
@@ -8026,8 +9234,12 @@ export class CaterlogStage1Engine {
       marketBoostListing: this.marketBoostListing
         ? {
             ...this.marketBoostListing,
-            startingPriceNaira: koboToNaira(this.marketBoostListing.startingPriceKobo),
-            startingPriceFormatted: formatNaira(this.marketBoostListing.startingPriceKobo),
+            startingPriceNaira: koboToNaira(
+              this.marketBoostListing.startingPriceKobo,
+            ),
+            startingPriceFormatted: formatNaira(
+              this.marketBoostListing.startingPriceKobo,
+            ),
           }
         : null,
       suppliers: this.suppliers,
@@ -8088,13 +9300,13 @@ export class CaterlogStage1Engine {
     return resolveVendorStorefrontConfig(
       this.vendor.storefrontConfig ?? null,
       effectiveRoleOrPlan,
-      this.vendor.businessName
+      this.vendor.businessName,
     );
   }
 
   public updateStorefrontConfig(
     input: Partial<StorefrontConfig> | Record<string, unknown>,
-    overrideRoleOrPlan?: string
+    overrideRoleOrPlan?: string,
   ): StorefrontConfig {
     const current = this.getStorefrontConfig(overrideRoleOrPlan);
     const incoming = (input ?? {}) as Partial<StorefrontConfig>;
@@ -8121,12 +9333,15 @@ export class CaterlogStage1Engine {
         this.vendor.subscription?.planId ||
         this.vendor.role ||
         "GROWTH",
-      this.vendor.businessName
+      this.vendor.businessName,
     );
-    this.vendor.storefrontConfig = resolved as unknown as Record<string, unknown>;
+    this.vendor.storefrontConfig = resolved as unknown as Record<
+      string,
+      unknown
+    >;
 
     this.persistInBackground("updateStorefrontConfig", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
     this.recordAuditEvent(
       "STOREFRONT_CONFIG_UPDATED",
@@ -8139,7 +9354,7 @@ export class CaterlogStage1Engine {
         headerVariant: resolved.headerVariant,
         heroVariant: resolved.heroVariant,
         productCardVariant: resolved.productCardVariant,
-      }
+      },
     );
     void this.broadcastStateChange();
     return resolved;
@@ -8167,18 +9382,26 @@ export class CaterlogStage1Engine {
       }
       if (o.items && o.items.length > 0) {
         for (const it of o.items) {
-          soldCounts.set(it.productId, (soldCounts.get(it.productId) ?? 0) + (it.quantity || 1));
+          soldCounts.set(
+            it.productId,
+            (soldCounts.get(it.productId) ?? 0) + (it.quantity || 1),
+          );
         }
       } else if (o.productId) {
-        soldCounts.set(o.productId, (soldCounts.get(o.productId) ?? 0) + (o.quantity || 1));
+        soldCounts.set(
+          o.productId,
+          (soldCounts.get(o.productId) ?? 0) + (o.quantity || 1),
+        );
       }
     }
 
     const bestSellers = [...state.products]
       .sort((a, b) => {
-        const soldDiff = (soldCounts.get(b.id) ?? 0) - (soldCounts.get(a.id) ?? 0);
+        const soldDiff =
+          (soldCounts.get(b.id) ?? 0) - (soldCounts.get(a.id) ?? 0);
         if (soldDiff !== 0) return soldDiff;
-        const imgDiff = (b.primaryImageUrl ? 1 : 0) - (a.primaryImageUrl ? 1 : 0);
+        const imgDiff =
+          (b.primaryImageUrl ? 1 : 0) - (a.primaryImageUrl ? 1 : 0);
         if (imgDiff !== 0) return imgDiff;
         return b.availableStock - a.availableStock;
       })
@@ -8199,7 +9422,9 @@ export class CaterlogStage1Engine {
         baseCity: this.vendor.baseCity ?? "Ikeja",
         reservationTtlMinutes: this.vendor.reservationTtlMinutes,
         subscriptionPlanId: this.vendor.subscription?.planId ?? "GROWTH",
-        vacationModeEnabled: Boolean(this.vendor.featureFlags?.vacationModeEnabled),
+        vacationModeEnabled: Boolean(
+          this.vendor.featureFlags?.vacationModeEnabled,
+        ),
       },
       canUseFullWebsite: canUseFullWebsiteMode(roleOrPlan),
       storefrontConfig,
@@ -8217,6 +9442,8 @@ export class CaterlogStage1Engine {
     shippingZoneId?: string;
     shippingZoneName?: string;
     discountCode?: string;
+    extraDiscountKobo?: bigint;
+    utmCampaign?: string;
     deliveryAddress?: string;
     deliveryLandmark?: string;
     alternatePhone?: string;
@@ -8236,13 +9463,12 @@ export class CaterlogStage1Engine {
     }
 
     const activeZones = this.shippingZones.filter((z) => z.isActive);
-    const matchedZone =
-      activeZones.find(
-        (z) =>
-          (input.shippingZoneId && z.id === input.shippingZoneId) ||
-          (input.shippingZoneName &&
-            z.name.toLowerCase() === input.shippingZoneName.trim().toLowerCase())
-      ) ??
+    const matchedZone = activeZones.find(
+      (z) =>
+        (input.shippingZoneId && z.id === input.shippingZoneId) ||
+        (input.shippingZoneName &&
+          z.name.toLowerCase() === input.shippingZoneName.trim().toLowerCase()),
+    ) ??
       activeZones[0] ?? {
         id: "zone-default",
         code: 1,
@@ -8257,17 +9483,22 @@ export class CaterlogStage1Engine {
       const prod = this.products.find(
         (p) =>
           (raw.productId && p.id === raw.productId) ||
-          (raw.productSku && p.skuCode.toUpperCase() === raw.productSku.trim().toUpperCase())
+          (raw.productSku &&
+            p.skuCode.toUpperCase() === raw.productSku.trim().toUpperCase()),
       );
       if (!prod) {
-        throw new Error(`Product "${raw.productSku || raw.productId}" is no longer available.`);
+        throw new Error(
+          `Product "${raw.productSku || raw.productId}" is no longer available.`,
+        );
       }
       const matchedVar =
         raw.variantId || raw.variantSku
           ? prod.variants?.find(
               (v) =>
                 (raw.variantId && v.id === raw.variantId) ||
-                (raw.variantSku && v.skuCode.toUpperCase() === raw.variantSku.trim().toUpperCase())
+                (raw.variantSku &&
+                  v.skuCode.toUpperCase() ===
+                    raw.variantSku.trim().toUpperCase()),
             )
           : undefined;
 
@@ -8290,6 +9521,7 @@ export class CaterlogStage1Engine {
       cartItems,
       shippingZone: matchedZone,
       discountCode: input.discountCode?.trim() || undefined,
+      extraDiscountKobo: input.extraDiscountKobo,
       deliveryAddress: input.deliveryAddress?.trim() || undefined,
       deliveryLandmark: input.deliveryLandmark?.trim() || undefined,
       alternatePhone: input.alternatePhone?.trim() || undefined,
@@ -8297,7 +9529,9 @@ export class CaterlogStage1Engine {
     });
 
     if (!order) {
-      throw new Error("Could not reserve stock for one or more items in your bag. Please check available stock.");
+      throw new Error(
+        "Could not reserve stock for one or more items in your bag. Please check available stock.",
+      );
     }
 
     const webNotif: RuntimeVendorNotification = {
@@ -8316,7 +9550,7 @@ export class CaterlogStage1Engine {
     this.notifications.unshift(webNotif);
     if (this.persistence.saveNotification) {
       await this.persistNow("saveWebOrderNotification", () =>
-        this.persistence.saveNotification!(webNotif)
+        this.persistence.saveNotification!(webNotif),
       );
     }
 
@@ -8330,7 +9564,7 @@ export class CaterlogStage1Engine {
         customerPhone: order.customerPhone,
         totalAmountKobo: order.totalAmountKobo.toString(),
         deliveryAddress: order.deliveryAddress,
-      }
+      },
     );
 
     await this.broadcastStateChange();
@@ -8352,7 +9586,11 @@ export class CaterlogStage1Engine {
     customerEmail?: string;
     salesChannel?: import("./runtime-types.ts").SalesChannel;
     paymentStatus: "PAID_OFFLINE" | "AWAITING_PAYMENT";
-    paymentMethod?: "POS_TERMINAL" | "CASH" | "BANK_TRANSFER" | "MONNIFY_INVOICE";
+    paymentMethod?:
+      | "POS_TERMINAL"
+      | "CASH"
+      | "BANK_TRANSFER"
+      | "MONNIFY_INVOICE";
     shippingZoneId?: string;
     shippingZoneName?: string;
     customShippingFeeNaira?: number;
@@ -8370,7 +9608,9 @@ export class CaterlogStage1Engine {
     }>;
   }) {
     if (!input.customerName?.trim() || !input.customerPhone?.trim()) {
-      throw new Error("Customer name and phone number are required to record a sale or invoice.");
+      throw new Error(
+        "Customer name and phone number are required to record a sale or invoice.",
+      );
     }
     if (!input.items || input.items.length === 0) {
       throw new Error("Please select at least one product item.");
@@ -8383,23 +9623,26 @@ export class CaterlogStage1Engine {
         (z) =>
           (input.shippingZoneId && z.id === input.shippingZoneId) ||
           (input.shippingZoneName &&
-            z.name.toLowerCase() === input.shippingZoneName.trim().toLowerCase())
+            z.name.toLowerCase() ===
+              input.shippingZoneName.trim().toLowerCase()),
       ) ??
       (input.customShippingFeeNaira !== undefined
         ? {
             id: "zone-custom",
             code: 99,
             name: input.shippingZoneName?.trim() || "Custom / Store Pickup",
-            feeKobo: nairaToKobo(Math.max(0, Number(input.customShippingFeeNaira) || 0)),
+            feeKobo: nairaToKobo(
+              Math.max(0, Number(input.customShippingFeeNaira) || 0),
+            ),
             isActive: true,
           }
-        : activeZones[0] ?? {
+        : (activeZones[0] ?? {
             id: "zone-default",
             code: 1,
             name: "In-Store / Walk-In Pickup",
             feeKobo: 0n,
             isActive: true,
-          });
+          }));
 
     const effectiveShippingFeeKobo =
       input.customShippingFeeNaira !== undefined
@@ -8412,17 +9655,22 @@ export class CaterlogStage1Engine {
       const prod = this.products.find(
         (p) =>
           (raw.productId && p.id === raw.productId) ||
-          (raw.productSku && p.skuCode.toUpperCase() === raw.productSku.trim().toUpperCase())
+          (raw.productSku &&
+            p.skuCode.toUpperCase() === raw.productSku.trim().toUpperCase()),
       );
       if (!prod) {
-        throw new Error(`Product "${raw.productSku || raw.productId}" was not found in catalog.`);
+        throw new Error(
+          `Product "${raw.productSku || raw.productId}" was not found in catalog.`,
+        );
       }
       const matchedVar =
         raw.variantId || raw.variantSku
           ? prod.variants?.find(
               (v) =>
                 (raw.variantId && v.id === raw.variantId) ||
-                (raw.variantSku && v.skuCode.toUpperCase() === raw.variantSku.trim().toUpperCase())
+                (raw.variantSku &&
+                  v.skuCode.toUpperCase() ===
+                    raw.variantSku.trim().toUpperCase()),
             )
           : undefined;
 
@@ -8430,14 +9678,17 @@ export class CaterlogStage1Engine {
         ? matchedVar.stockTotal - matchedVar.stockReserved
         : prod.stockTotal - prod.stockReserved;
       if (avail < qty) {
-        const label = matchedVar ? `${prod.name} (${matchedVar.name})` : prod.name;
+        const label = matchedVar
+          ? `${prod.name} (${matchedVar.name})`
+          : prod.name;
         throw new Error(
-          `Insufficient stock for "${label}": only ${Math.max(0, avail)} available, requested ${qty}.`
+          `Insufficient stock for "${label}": only ${Math.max(0, avail)} available, requested ${qty}.`,
         );
       }
 
       const unitPriceKobo =
-        raw.customUnitPriceNaira !== undefined && Number(raw.customUnitPriceNaira) > 0
+        raw.customUnitPriceNaira !== undefined &&
+        Number(raw.customUnitPriceNaira) > 0
           ? nairaToKobo(Number(raw.customUnitPriceNaira))
           : (matchedVar?.priceKobo ?? prod.basePriceKobo);
 
@@ -8472,14 +9723,22 @@ export class CaterlogStage1Engine {
         throw new Error("Could not create manual invoice order.");
       }
 
-      if (input.customDiscountNaira && Number(input.customDiscountNaira) > 0 && !order.discountCode) {
+      if (
+        input.customDiscountNaira &&
+        Number(input.customDiscountNaira) > 0 &&
+        !order.discountCode
+      ) {
         const customDiscKobo = nairaToKobo(Number(input.customDiscountNaira));
         order.discountAmountKobo =
-          customDiscKobo > order.subtotalKobo ? order.subtotalKobo : customDiscKobo;
+          customDiscKobo > order.subtotalKobo
+            ? order.subtotalKobo
+            : customDiscKobo;
         order.discountCode = "MANUAL_DISCOUNT";
         order.totalAmountKobo =
           order.subtotalKobo - order.discountAmountKobo + order.shippingFeeKobo;
-        await this.persistNow("saveManualOrderDiscount", () => this.persistence.saveOrder(order));
+        await this.persistNow("saveManualOrderDiscount", () =>
+          this.persistence.saveOrder(order),
+        );
       }
 
       this.upsertCustomerRecord({
@@ -8506,7 +9765,7 @@ export class CaterlogStage1Engine {
       this.notifications.unshift(notif);
       if (this.persistence.saveNotification) {
         this.persistInBackground("saveManualInvNotif", () =>
-          this.persistence.saveNotification!(notif)
+          this.persistence.saveNotification!(notif),
         );
       }
 
@@ -8520,14 +9779,14 @@ export class CaterlogStage1Engine {
     // Paid Offline (POS Terminal, Cash, or Direct Bank Transfer)
     const subtotalKobo = cartItems.reduce(
       (sum, it) => sum + it.unitPriceKobo * BigInt(it.quantity),
-      0n
+      0n,
     );
 
     const activeDiscount = input.discountCode
       ? this.discounts.find(
           (d) =>
             this.isDiscountUsable(d) &&
-            d.code.toUpperCase() === input.discountCode!.trim().toUpperCase()
+            d.code.toUpperCase() === input.discountCode!.trim().toUpperCase(),
         )
       : undefined;
 
@@ -8540,9 +9799,14 @@ export class CaterlogStage1Engine {
         })
       : 0n;
 
-    if (discountAmountKobo === 0n && input.customDiscountNaira && Number(input.customDiscountNaira) > 0) {
+    if (
+      discountAmountKobo === 0n &&
+      input.customDiscountNaira &&
+      Number(input.customDiscountNaira) > 0
+    ) {
       const rawCustomDisc = nairaToKobo(Number(input.customDiscountNaira));
-      discountAmountKobo = rawCustomDisc > subtotalKobo ? subtotalKobo : rawCustomDisc;
+      discountAmountKobo =
+        rawCustomDisc > subtotalKobo ? subtotalKobo : rawCustomDisc;
     }
 
     if (activeDiscount && discountAmountKobo > 0n) {
@@ -8550,8 +9814,9 @@ export class CaterlogStage1Engine {
     }
 
     const totalAmountKobo =
-      (subtotalKobo > discountAmountKobo ? subtotalKobo - discountAmountKobo : 0n) +
-      effectiveShippingFeeKobo;
+      (subtotalKobo > discountAmountKobo
+        ? subtotalKobo - discountAmountKobo
+        : 0n) + effectiveShippingFeeKobo;
 
     // Immediately deduct physical stock for offline paid sale
     for (const item of cartItems) {
@@ -8565,9 +9830,14 @@ export class CaterlogStage1Engine {
           }
         }
         if (prod.variants && prod.variants.length > 0) {
-          prod.stockTotal = prod.variants.reduce((sum, v) => sum + v.stockTotal, 0);
+          prod.stockTotal = prod.variants.reduce(
+            (sum, v) => sum + v.stockTotal,
+            0,
+          );
         }
-        this.persistInBackground("deductOfflinePaidStock", () => this.persistence.saveProduct(prod));
+        this.persistInBackground("deductOfflinePaidStock", () =>
+          this.persistence.saveProduct(prod),
+        );
         this.syncSupplierInventoryOnSale(prod, item.quantity);
       }
     }
@@ -8637,7 +9907,8 @@ export class CaterlogStage1Engine {
             : this.vendor.bankName || "Direct Bank Transfer",
       accountName: this.vendor.businessName,
       paymentTransactionRef: txRef,
-      deliveryAddress: input.deliveryAddress?.trim() || "Walk-In / Recorded Offline",
+      deliveryAddress:
+        input.deliveryAddress?.trim() || "Walk-In / Recorded Offline",
       reservationReleased: false,
       paymentExpiresAt: now,
       createdAt: now,
@@ -8652,7 +9923,8 @@ export class CaterlogStage1Engine {
         await this.persistence.saveDiscount(activeDiscount);
       }
       const primaryProd =
-        this.products.find((p) => p.id === primaryItem.productId) ?? this.products[0]!;
+        this.products.find((p) => p.id === primaryItem.productId) ??
+        this.products[0]!;
       await this.persistence.createOrder(newOrder, primaryProd);
     });
 
@@ -8682,7 +9954,7 @@ export class CaterlogStage1Engine {
     this.notifications.unshift(paidNotif);
     if (this.persistence.saveNotification) {
       this.persistInBackground("savePosNotif", () =>
-        this.persistence.saveNotification!(paidNotif)
+        this.persistence.saveNotification!(paidNotif),
       );
     }
 
@@ -8697,7 +9969,7 @@ export class CaterlogStage1Engine {
         paymentMethod: paymentMethodLabel,
         totalAmountKobo: totalAmountKobo.toString(),
         salesChannel: newOrder.salesChannel,
-      }
+      },
     );
 
     this.triggerRealtimeCatalogSync();
@@ -8752,7 +10024,8 @@ export class CaterlogStage1Engine {
       if (updatedMeta.email) customer.email = updatedMeta.email;
       if (updatedMeta.notes !== undefined) customer.notes = updatedMeta.notes;
       if (updatedMeta.tags) customer.tags = updatedMeta.tags;
-      if (updatedMeta.segmentOverride) customer.segmentOverride = updatedMeta.segmentOverride;
+      if (updatedMeta.segmentOverride)
+        customer.segmentOverride = updatedMeta.segmentOverride;
       if (input.addOrderCount) {
         customer.totalOrdersCount += input.addOrderCount;
         customer.lastOrderAt = new Date();
@@ -8780,11 +10053,11 @@ export class CaterlogStage1Engine {
 
     if (this.persistence.saveCustomer) {
       this.persistInBackground("saveCustomer", () =>
-        this.persistence.saveCustomer!(customer!)
+        this.persistence.saveCustomer!(customer!),
       );
     }
     this.persistInBackground("saveCustomerMetadata", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
     void this.broadcastStateChange();
     return customer;
@@ -8809,20 +10082,27 @@ export class CaterlogStage1Engine {
     let recipientPhones: Array<{ phone: string; name: string }> = [];
     if (input.segment === "PENDING_ORDERS") {
       const pendingOrders = this.orders.filter(
-        (o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID"
+        (o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID",
       );
       const seen = new Set<string>();
       for (const ord of pendingOrders) {
         if (!seen.has(ord.customerPhone)) {
           seen.add(ord.customerPhone);
-          recipientPhones.push({ phone: ord.customerPhone, name: ord.customerName });
+          recipientPhones.push({
+            phone: ord.customerPhone,
+            name: ord.customerName,
+          });
         }
       }
     } else {
       for (const c of this.customers) {
         const computedTag =
           c.segmentOverride ??
-          (c.totalOrdersCount > 3 ? "VIP" : c.totalOrdersCount > 1 ? "Repeat" : "New");
+          (c.totalOrdersCount > 3
+            ? "VIP"
+            : c.totalOrdersCount > 1
+              ? "Repeat"
+              : "New");
         if (input.segment === "ALL" || computedTag === input.segment) {
           recipientPhones.push({ phone: c.whatsappPhone, name: c.name });
         }
@@ -8833,7 +10113,10 @@ export class CaterlogStage1Engine {
         if (!seen.has(o.customerPhone)) {
           seen.add(o.customerPhone);
           if (input.segment === "ALL" || input.segment === "New") {
-            recipientPhones.push({ phone: o.customerPhone, name: o.customerName });
+            recipientPhones.push({
+              phone: o.customerPhone,
+              name: o.customerName,
+            });
           }
         }
       }
@@ -8852,14 +10135,18 @@ export class CaterlogStage1Engine {
     const promoLine = input.includePromoCode?.trim()
       ? `\n🎁 *Use Promo Code:* \`${input.includePromoCode.trim().toUpperCase()}\` at checkout!`
       : "";
-    const linkLine = input.includeStoreLink !== false ? `\n🛍️ *Shop Now:* ${storeLink}` : "";
+    const linkLine =
+      input.includeStoreLink !== false ? `\n🛍️ *Shop Now:* ${storeLink}` : "";
 
     const finalBroadcastBody = `${input.messageText.trim()}${promoLine}${linkLine}`;
 
     for (const rec of recipientPhones.slice(0, 10)) {
       await this.whatsapp.sendTextMessage({
         toPhone: rec.phone,
-        text: finalBroadcastBody.replace(/\{name\}/gi, rec.name.split(" ")[0] || "there"),
+        text: finalBroadcastBody.replace(
+          /\{name\}/gi,
+          rec.name.split(" ")[0] || "there",
+        ),
         vendorPhoneId: this.vendor.whatsappPhoneId,
       });
     }
@@ -8886,7 +10173,7 @@ export class CaterlogStage1Engine {
     this.notifications.unshift(notif);
     if (this.persistence.saveNotification) {
       this.persistInBackground("saveBcastNotif", () =>
-        this.persistence.saveNotification!(notif)
+        this.persistence.saveNotification!(notif),
       );
     }
 
@@ -8900,7 +10187,7 @@ export class CaterlogStage1Engine {
         channel: input.channel,
         recipientCount: recipientPhones.length,
         includePromoCode: input.includePromoCode,
-      }
+      },
     );
 
     await this.broadcastStateChange();
@@ -8928,7 +10215,7 @@ export class CaterlogStage1Engine {
       this.vendor.bookingCatalogRules = {
         allCatalogBookable: false,
         selectedBookableCategories: Array.from(
-          new Set(this.products.map((p) => p.category).filter(Boolean))
+          new Set(this.products.map((p) => p.category).filter(Boolean)),
         ).slice(0, 2),
         defaultDepositPercent: 30,
         defaultLeadTimeDays: 5,
@@ -8945,12 +10232,12 @@ export class CaterlogStage1Engine {
       clientName: string;
       clientPhone: string;
       quantity: number;
-    }
+    },
   ): import("./runtime-types.ts").RuntimeWholesaleBooking {
     const bookings = this.getWholesaleBookings();
     const rules = this.getBookingCatalogRules();
     const prod = this.products.find(
-      (p) => p.skuCode.toUpperCase() === input.productSku.trim().toUpperCase()
+      (p) => p.skuCode.toUpperCase() === input.productSku.trim().toUpperCase(),
     );
     const unitPriceNaira =
       input.unitPriceNaira && Number(input.unitPriceNaira) > 0
@@ -8962,11 +10249,14 @@ export class CaterlogStage1Engine {
     const totalAmountNaira = unitPriceNaira * quantity;
     const depositRequiredNaira =
       input.depositRequiredNaira ??
-      Math.round((totalAmountNaira * (rules.defaultDepositPercent || 30)) / 100);
+      Math.round(
+        (totalAmountNaira * (rules.defaultDepositPercent || 30)) / 100,
+      );
 
     const booking: import("./runtime-types.ts").RuntimeWholesaleBooking = {
       id: input.id || `bkg-${Date.now()}`,
-      reference: input.reference || `BKG-${Math.floor(1000 + Math.random() * 9000)}`,
+      reference:
+        input.reference || `BKG-${Math.floor(1000 + Math.random() * 9000)}`,
       clientName: input.clientName.trim(),
       clientOrganization: input.clientOrganization?.trim() || undefined,
       clientPhone: this.normalizeOtpPhone(input.clientPhone.trim()),
@@ -8981,13 +10271,15 @@ export class CaterlogStage1Engine {
       depositPaidNaira: input.depositPaidNaira ?? 0,
       depositStatus: input.depositStatus || "UNPAID",
       targetDeliveryDate: input.targetDeliveryDate || "2026-12-15",
-      requestedAt: input.requestedAt || new Date().toISOString().replace("T", " ").slice(0, 16),
+      requestedAt:
+        input.requestedAt ||
+        new Date().toISOString().replace("T", " ").slice(0, 16),
       status: input.status || "CONFIRMED",
       notes: input.notes?.trim() || undefined,
     };
 
     const existingIdx = bookings.findIndex(
-      (b) => b.id === booking.id || b.reference === booking.reference
+      (b) => b.id === booking.id || b.reference === booking.reference,
     );
     if (existingIdx >= 0) {
       bookings[existingIdx] = booking;
@@ -8996,7 +10288,7 @@ export class CaterlogStage1Engine {
     }
     this.vendor.wholesaleBookings = bookings;
     this.persistInBackground("saveWholesaleBooking", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
     void this.broadcastStateChange();
     return booking;
@@ -9004,12 +10296,13 @@ export class CaterlogStage1Engine {
 
   public updateWholesaleBookingStatus(
     idOrReference: string,
-    updates: Partial<import("./runtime-types.ts").RuntimeWholesaleBooking>
+    updates: Partial<import("./runtime-types.ts").RuntimeWholesaleBooking>,
   ): import("./runtime-types.ts").RuntimeWholesaleBooking {
     const bookings = this.getWholesaleBookings();
     const clean = idOrReference.trim().toUpperCase();
     const target = bookings.find(
-      (b) => b.id.toUpperCase() === clean || b.reference.toUpperCase() === clean
+      (b) =>
+        b.id.toUpperCase() === clean || b.reference.toUpperCase() === clean,
     );
     if (!target) {
       throw new Error(`Wholesale booking "${idOrReference}" not found.`);
@@ -9021,14 +10314,14 @@ export class CaterlogStage1Engine {
     }
     this.vendor.wholesaleBookings = bookings;
     this.persistInBackground("updateWholesaleBookingStatus", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
     void this.broadcastStateChange();
     return target;
   }
 
   public updateBookingCatalogRules(
-    updates: Partial<import("./runtime-types.ts").RuntimeBookingCatalogRules>
+    updates: Partial<import("./runtime-types.ts").RuntimeBookingCatalogRules>,
   ): import("./runtime-types.ts").RuntimeBookingCatalogRules {
     const current = this.getBookingCatalogRules();
     const next: import("./runtime-types.ts").RuntimeBookingCatalogRules = {
@@ -9037,7 +10330,7 @@ export class CaterlogStage1Engine {
     };
     this.vendor.bookingCatalogRules = next;
     this.persistInBackground("updateBookingCatalogRules", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
     void this.broadcastStateChange();
     return next;
@@ -9055,14 +10348,15 @@ export class CaterlogStage1Engine {
       autoHoldStockOnChatCheckout: true,
       marketBoostDiscoveryEnabled: this.marketBoostListing?.isPublished ?? true,
       autoApproveResellerMirrors: true,
-      interstateMirroringEnabled: this.marketBoostListing?.allowInterstate ?? false,
+      interstateMirroringEnabled:
+        this.marketBoostListing?.allowInterstate ?? false,
       requirePasskeyForWithdrawals: true,
       requireSmsOtpOnNewDevice: true,
     };
   }
 
   public getDefaultSocialAccounts(
-    v: Partial<RuntimeVendor> = this.vendor
+    v: Partial<RuntimeVendor> = this.vendor,
   ): NonNullable<RuntimeVendor["socialAccounts"]> {
     const cleanSlug = (v.slug || "store").replace(/[^a-z0-9]/gi, "");
     return {
@@ -9083,25 +10377,31 @@ export class CaterlogStage1Engine {
         platform: "INSTAGRAM",
         connected: v.instagramConnected ?? true,
         handleOrPhone: v.instagramHandle || `@${cleanSlug}`,
-        businessAssetId: v.instagramBusinessId || `IG_BIZ_${cleanSlug.toUpperCase()}`,
+        businessAssetId:
+          v.instagramBusinessId || `IG_BIZ_${cleanSlug.toUpperCase()}`,
         businessPortfolioName: `${v.businessName || "Caterlog Store"} Instagram Shop`,
         syncCatalogToSocial: true,
         importSocialBuyersToCrm: true,
         copilotAutoReply: true,
-        webhookStatus: (v.instagramConnected ?? true) ? "ACTIVE" : "DISCONNECTED",
+        webhookStatus:
+          (v.instagramConnected ?? true) ? "ACTIVE" : "DISCONNECTED",
         lastSyncedAt: new Date().toISOString(),
         syncedProductsCount: this.products.length,
       },
       FACEBOOK: {
         platform: "FACEBOOK",
         connected: v.facebookConnected ?? true,
-        handleOrPhone: v.facebookPageName || `${v.businessName || "Caterlog Store"} Official`,
-        businessAssetId: v.facebookPageId || `FB_PAGE_${cleanSlug.toUpperCase()}`,
+        handleOrPhone:
+          v.facebookPageName ||
+          `${v.businessName || "Caterlog Store"} Official`,
+        businessAssetId:
+          v.facebookPageId || `FB_PAGE_${cleanSlug.toUpperCase()}`,
         businessPortfolioName: `${v.businessName || "Caterlog Store"} Commerce Manager`,
         syncCatalogToSocial: true,
         importSocialBuyersToCrm: true,
         copilotAutoReply: true,
-        webhookStatus: (v.facebookConnected ?? true) ? "ACTIVE" : "DISCONNECTED",
+        webhookStatus:
+          (v.facebookConnected ?? true) ? "ACTIVE" : "DISCONNECTED",
         lastSyncedAt: new Date().toISOString(),
         syncedProductsCount: this.products.length,
       },
@@ -9109,7 +10409,7 @@ export class CaterlogStage1Engine {
   }
 
   public updateFeatureFlags(
-    updates: Partial<import("./runtime-types.ts").RuntimeFeatureFlags>
+    updates: Partial<import("./runtime-types.ts").RuntimeFeatureFlags>,
   ): import("./runtime-types.ts").RuntimeFeatureFlags {
     const current = this.vendor.featureFlags ?? this.getDefaultFeatureFlags();
     const next: import("./runtime-types.ts").RuntimeFeatureFlags = {
@@ -9120,34 +10420,43 @@ export class CaterlogStage1Engine {
 
     // Keep linked engine fields in sync when toggled from Feature Controls
     if (updates.whatsappCopilotEnabled !== undefined) {
-      this.vendor.copilotMode = updates.whatsappCopilotEnabled ? "FULL_AUTO" : "MANUAL";
+      this.vendor.copilotMode = updates.whatsappCopilotEnabled
+        ? "FULL_AUTO"
+        : "MANUAL";
     }
-    if (updates.marketBoostDiscoveryEnabled !== undefined && this.marketBoostListing) {
+    if (
+      updates.marketBoostDiscoveryEnabled !== undefined &&
+      this.marketBoostListing
+    ) {
       this.marketBoostListing.isPublished = updates.marketBoostDiscoveryEnabled;
       if (this.persistence.saveMarketBoostListing) {
         this.persistInBackground("syncMarketBoostFromFeatureFlag", () =>
-          this.persistence.saveMarketBoostListing!(this.marketBoostListing!)
+          this.persistence.saveMarketBoostListing!(this.marketBoostListing!),
         );
       }
     }
-    if (updates.interstateMirroringEnabled !== undefined && this.marketBoostListing) {
-      this.marketBoostListing.allowInterstate = updates.interstateMirroringEnabled;
+    if (
+      updates.interstateMirroringEnabled !== undefined &&
+      this.marketBoostListing
+    ) {
+      this.marketBoostListing.allowInterstate =
+        updates.interstateMirroringEnabled;
       if (this.persistence.saveMarketBoostListing) {
         this.persistInBackground("syncInterstateFromFeatureFlag", () =>
-          this.persistence.saveMarketBoostListing!(this.marketBoostListing!)
+          this.persistence.saveMarketBoostListing!(this.marketBoostListing!),
         );
       }
     }
 
     this.persistInBackground("updateFeatureFlags", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
     this.recordAuditEvent(
       "VENDOR_SETTINGS_UPDATED",
       "VENDOR_WEB_DASHBOARD",
       "VENDOR",
       this.vendor.id,
-      { featureFlags: next, updatedKeys: Object.keys(updates) }
+      { featureFlags: next, updatedKeys: Object.keys(updates) },
     );
     void this.broadcastStateChange();
     return next;
@@ -9168,7 +10477,8 @@ export class CaterlogStage1Engine {
     importedProductsCount: number;
     syncedCustomersCount: number;
   }> {
-    const accounts = this.vendor.socialAccounts ?? this.getDefaultSocialAccounts();
+    const accounts =
+      this.vendor.socialAccounts ?? this.getDefaultSocialAccounts();
     const cleanHandle = input.handleOrPhone.trim();
     const nowIso = new Date().toISOString();
 
@@ -9185,7 +10495,8 @@ export class CaterlogStage1Engine {
                 stockTotal: 18,
                 primaryImageUrl:
                   "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=800&q=80",
-                description: "Imported directly from connected Instagram Business product posts.",
+                description:
+                  "Imported directly from connected Instagram Business product posts.",
               },
               {
                 skuCode: `IG-DROP-${Date.now().toString().slice(-3)}-2`,
@@ -9208,7 +10519,8 @@ export class CaterlogStage1Engine {
                   stockTotal: 30,
                   primaryImageUrl:
                     "https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?auto=format&fit=crop&w=800&q=80",
-                  description: "Synced from Meta Commerce Manager Facebook Page Shop.",
+                  description:
+                    "Synced from Meta Commerce Manager Facebook Page Shop.",
                 },
               ]
             : [
@@ -9225,36 +10537,42 @@ export class CaterlogStage1Engine {
               ];
 
       for (const item of socialItems) {
-        if (!this.products.some((p) => p.name.toLowerCase() === item.name.toLowerCase())) {
+        if (
+          !this.products.some(
+            (p) => p.name.toLowerCase() === item.name.toLowerCase(),
+          )
+        ) {
           this.addProduct(item);
           importedProductsCount += 1;
         }
       }
     }
 
-    const updatedAccount: import("./runtime-types.ts").RuntimeSocialAccountSync = {
-      platform: input.platform,
-      connected: input.connected,
-      handleOrPhone:
-        input.platform === "INSTAGRAM"
-          ? cleanHandle.startsWith("@")
-            ? cleanHandle
-            : `@${cleanHandle.replace(/^@/, "")}`
-          : input.platform === "WHATSAPP"
-            ? this.normalizeOtpPhone(cleanHandle) || cleanHandle
-            : cleanHandle,
-      businessAssetId:
-        input.businessAssetId?.trim() ||
-        `${input.platform}_ASSET_${Date.now().toString().slice(-6)}`,
-      businessPortfolioName:
-        input.businessPortfolioName?.trim() || `${this.vendor.businessName} Meta Portfolio`,
-      syncCatalogToSocial: input.syncCatalogToSocial ?? true,
-      importSocialBuyersToCrm: input.importSocialBuyersToCrm ?? true,
-      copilotAutoReply: input.copilotAutoReply ?? true,
-      webhookStatus: input.connected ? "ACTIVE" : "DISCONNECTED",
-      lastSyncedAt: nowIso,
-      syncedProductsCount: this.products.length,
-    };
+    const updatedAccount: import("./runtime-types.ts").RuntimeSocialAccountSync =
+      {
+        platform: input.platform,
+        connected: input.connected,
+        handleOrPhone:
+          input.platform === "INSTAGRAM"
+            ? cleanHandle.startsWith("@")
+              ? cleanHandle
+              : `@${cleanHandle.replace(/^@/, "")}`
+            : input.platform === "WHATSAPP"
+              ? this.normalizeOtpPhone(cleanHandle) || cleanHandle
+              : cleanHandle,
+        businessAssetId:
+          input.businessAssetId?.trim() ||
+          `${input.platform}_ASSET_${Date.now().toString().slice(-6)}`,
+        businessPortfolioName:
+          input.businessPortfolioName?.trim() ||
+          `${this.vendor.businessName} Meta Portfolio`,
+        syncCatalogToSocial: input.syncCatalogToSocial ?? true,
+        importSocialBuyersToCrm: input.importSocialBuyersToCrm ?? true,
+        copilotAutoReply: input.copilotAutoReply ?? true,
+        webhookStatus: input.connected ? "ACTIVE" : "DISCONNECTED",
+        lastSyncedAt: nowIso,
+        syncedProductsCount: this.products.length,
+      };
 
     accounts[input.platform] = updatedAccount;
     this.vendor.socialAccounts = accounts;
@@ -9275,7 +10593,7 @@ export class CaterlogStage1Engine {
     }
 
     await this.persistNow("connectAndSyncSocialAccount", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
 
     if (input.connected && updatedAccount.syncCatalogToSocial) {
@@ -9294,7 +10612,7 @@ export class CaterlogStage1Engine {
         businessAssetId: updatedAccount.businessAssetId,
         importedProductsCount,
         syncedProductsCount: this.products.length,
-      }
+      },
     );
 
     await this.broadcastStateChange();
@@ -9315,13 +10633,18 @@ export class CaterlogStage1Engine {
   }): RuntimeVendor {
     if (input.instagramHandle !== undefined) {
       const h = input.instagramHandle.trim();
-      this.vendor.instagramHandle = h ? (h.startsWith("@") ? h : `@${h}`) : undefined;
+      this.vendor.instagramHandle = h
+        ? h.startsWith("@")
+          ? h
+          : `@${h}`
+        : undefined;
     }
     if (input.instagramConnected !== undefined) {
       this.vendor.instagramConnected = Boolean(input.instagramConnected);
     }
     if (input.instagramBusinessId !== undefined) {
-      this.vendor.instagramBusinessId = input.instagramBusinessId.trim() || undefined;
+      this.vendor.instagramBusinessId =
+        input.instagramBusinessId.trim() || undefined;
     }
     if (input.facebookPageName !== undefined) {
       this.vendor.facebookPageName = input.facebookPageName.trim() || undefined;
@@ -9334,14 +10657,20 @@ export class CaterlogStage1Engine {
     }
 
     this.persistInBackground("updateSocialChannelConfig", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
-    this.recordAuditEvent("SOCIAL_CHANNELS_UPDATED", "VENDOR_WEB_DASHBOARD", "VENDOR", this.vendor.id, {
-      instagramHandle: this.vendor.instagramHandle,
-      instagramConnected: this.vendor.instagramConnected,
-      facebookPageName: this.vendor.facebookPageName,
-      facebookConnected: this.vendor.facebookConnected,
-    });
+    this.recordAuditEvent(
+      "SOCIAL_CHANNELS_UPDATED",
+      "VENDOR_WEB_DASHBOARD",
+      "VENDOR",
+      this.vendor.id,
+      {
+        instagramHandle: this.vendor.instagramHandle,
+        instagramConnected: this.vendor.instagramConnected,
+        facebookPageName: this.vendor.facebookPageName,
+        facebookConnected: this.vendor.facebookConnected,
+      },
+    );
     void this.broadcastStateChange();
     return this.vendor;
   }
@@ -9357,7 +10686,10 @@ export class CaterlogStage1Engine {
       id?: string;
       messaging?: Array<{
         sender?: { id?: string; name?: string };
-        message?: { text?: string; attachments?: Array<{ payload?: { url?: string } }> };
+        message?: {
+          text?: string;
+          attachments?: Array<{ payload?: { url?: string } }>;
+        };
       }>;
     }>;
   }) {
@@ -9379,9 +10711,7 @@ export class CaterlogStage1Engine {
       entryMsg?.sender?.name?.trim() ||
       (channel === "INSTAGRAM" ? "Instagram Buyer" : "Facebook Buyer");
     const text =
-      payload.text?.trim() ||
-      entryMsg?.message?.text?.trim() ||
-      "catalog";
+      payload.text?.trim() || entryMsg?.message?.text?.trim() || "catalog";
     const attachedImageUrl =
       payload.imageUrl?.trim() ||
       entryMsg?.message?.attachments?.[0]?.payload?.url?.trim();
@@ -9395,13 +10725,19 @@ export class CaterlogStage1Engine {
       simulateFastForwardIdleTimer: true,
     });
 
-    this.recordAuditEvent("OMNICHANNEL_INQUIRY_RECEIVED", "COPILOT_AUTO", "VENDOR", senderId, {
-      channel,
-      senderName,
-      text,
-      step: result.step,
-      orderShortCode: result.createdOrder?.shortCode,
-    });
+    this.recordAuditEvent(
+      "OMNICHANNEL_INQUIRY_RECEIVED",
+      "COPILOT_AUTO",
+      "VENDOR",
+      senderId,
+      {
+        channel,
+        senderName,
+        text,
+        step: result.step,
+        orderShortCode: result.createdOrder?.shortCode,
+      },
+    );
 
     return {
       channel,
@@ -9459,20 +10795,22 @@ export class CaterlogStage1Engine {
     cfg.pickupPostalCode = validated.postal_code;
 
     this.persistInBackground("saveShipbubbleValidatedAddress", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
     this.recordAuditEvent(
       "SHIPBUBBLE_CONFIG_UPDATED",
       "VENDOR_WEB_DASHBOARD",
       "VENDOR",
       this.vendor.id,
-      { config: cfg, validatedAddress: validated }
+      { config: cfg, validatedAddress: validated },
     );
     await this.broadcastStateChange();
     return { validated, config: cfg };
   }
 
-  public updateShipbubbleConfig(input: Partial<RuntimeShipbubbleConfig>): RuntimeShipbubbleConfig {
+  public updateShipbubbleConfig(
+    input: Partial<RuntimeShipbubbleConfig>,
+  ): RuntimeShipbubbleConfig {
     const cfg = this.getShipbubbleConfig();
     const isPremium = this.isHighestSubscriptionVendor();
 
@@ -9485,7 +10823,10 @@ export class CaterlogStage1Engine {
     if (input.pickupFormattedAddress !== undefined) {
       cfg.pickupFormattedAddress = input.pickupFormattedAddress;
     }
-    if (input.defaultCategoryId !== undefined && Number.isFinite(input.defaultCategoryId)) {
+    if (
+      input.defaultCategoryId !== undefined &&
+      Number.isFinite(input.defaultCategoryId)
+    ) {
       cfg.defaultCategoryId = input.defaultCategoryId;
     }
 
@@ -9505,8 +10846,13 @@ export class CaterlogStage1Engine {
     }
 
     // Carrier selection rule: Starter & standard can select 1; highest subscription can select multiple
-    if (Array.isArray(input.selectedCarriers) && input.selectedCarriers.length > 0) {
-      const cleaned = Array.from(new Set(input.selectedCarriers.map((c) => c.trim()).filter(Boolean)));
+    if (
+      Array.isArray(input.selectedCarriers) &&
+      input.selectedCarriers.length > 0
+    ) {
+      const cleaned = Array.from(
+        new Set(input.selectedCarriers.map((c) => c.trim()).filter(Boolean)),
+      );
       cfg.selectedCarriers = isPremium ? cleaned : cleaned.slice(0, 1);
     }
 
@@ -9520,14 +10866,14 @@ export class CaterlogStage1Engine {
     }
 
     this.persistInBackground("saveShipbubbleConfig", () =>
-      this.persistence.saveVendor(this.vendor)
+      this.persistence.saveVendor(this.vendor),
     );
     this.recordAuditEvent(
       "SHIPBUBBLE_CONFIG_UPDATED",
       "VENDOR_WEB_DASHBOARD",
       "VENDOR",
       this.vendor.id,
-      { config: cfg }
+      { config: cfg },
     );
     void this.broadcastStateChange();
     return cfg;
@@ -9540,7 +10886,7 @@ export class CaterlogStage1Engine {
       weightPreset?: ShipbubbleWeightPresetId;
       customWeightKg?: number;
       filterByVendorCarriers?: boolean;
-    } = {}
+    } = {},
   ) {
     const clean = shortCode.trim().toUpperCase();
     const ord = this.orders.find((o) => o.shortCode.toUpperCase() === clean);
@@ -9560,7 +10906,7 @@ export class CaterlogStage1Engine {
         ? cfg.defaultWeightPreset === "CUSTOM"
           ? "SHOEBOX"
           : cfg.defaultWeightPreset
-        : options.weightPreset ?? cfg.defaultWeightPreset;
+        : (options.weightPreset ?? cfg.defaultWeightPreset);
 
     const presetObj =
       effectivePreset !== "CUSTOM"
@@ -9569,50 +10915,65 @@ export class CaterlogStage1Engine {
 
     const totalWeightKg =
       effectivePreset === "CUSTOM" && isPremium
-        ? Math.max(0.1, Number(options.customWeightKg ?? cfg.customWeightKg ?? 1.5))
+        ? Math.max(
+            0.1,
+            Number(options.customWeightKg ?? cfg.customWeightKg ?? 1.5),
+          )
         : presetObj.weightKg;
 
     const orderItems =
       ord.items && ord.items.length > 0
         ? ord.items.map((it) => ({
-            name: it.variantName ? `${it.productName} (${it.variantName})` : it.productName,
+            name: it.variantName
+              ? `${it.productName} (${it.variantName})`
+              : it.productName,
             description: `${it.productName} [${it.variantSku || it.productSku}]`,
-            unit_weight: Number((totalWeightKg / Math.max(1, it.quantity)).toFixed(2)),
+            unit_weight: Number(
+              (totalWeightKg / Math.max(1, it.quantity)).toFixed(2),
+            ),
             unit_amount: koboToNaira(it.unitPriceKobo),
             quantity: it.quantity,
           }))
         : [
             {
-              name: ord.variantName ? `${ord.productName} (${ord.variantName})` : ord.productName,
+              name: ord.variantName
+                ? `${ord.productName} (${ord.variantName})`
+                : ord.productName,
               description: `${ord.productName} [${ord.variantSku || ord.productSku}]`,
-              unit_weight: Number((totalWeightKg / Math.max(1, ord.quantity || 1)).toFixed(2)),
-              unit_amount: koboToNaira(ord.subtotalKobo) / Math.max(1, ord.quantity || 1),
+              unit_weight: Number(
+                (totalWeightKg / Math.max(1, ord.quantity || 1)).toFixed(2),
+              ),
+              unit_amount:
+                koboToNaira(ord.subtotalKobo) / Math.max(1, ord.quantity || 1),
               quantity: ord.quantity || 1,
             },
           ];
 
     const deliveryAddr =
       ord.deliveryAddress?.trim() ||
-      (ord.shippingZoneName ? `${ord.shippingZoneName}, Lagos, Nigeria` : "25 Allen Avenue, Ikeja, Lagos, Nigeria");
+      (ord.shippingZoneName
+        ? `${ord.shippingZoneName}, Lagos, Nigeria`
+        : "25 Allen Avenue, Ikeja, Lagos, Nigeria");
 
-    const { rateResponse, senderValidated, receiverValidated } = await this.shipbubble.fetchRates({
-      sender: {
-        name: this.vendor.businessName,
-        email: `${this.vendor.slug}@caterlog.store`,
-        phone: this.vendor.whatsappPhone,
-        address: cfg.pickupAddress,
-        addressCode: cfg.pickupAddressCode,
-      },
-      receiver: {
-        name: ord.customerName,
-        email: `${ord.customerPhone.replace(/\D/g, "")}@caterlog.store`,
-        phone: ord.customerPhone,
-        address: deliveryAddr,
-      },
-      categoryId: cfg.defaultCategoryId,
-      items: orderItems,
-      dimension: presetObj.dimension,
-    });
+    const { rateResponse, senderValidated, receiverValidated } =
+      await this.shipbubble.fetchRates({
+        sender: {
+          name: this.vendor.businessName,
+          email: `${this.vendor.slug}@caterlog.store`,
+          phone: this.vendor.whatsappPhone,
+          address: cfg.pickupAddress,
+          addressCode: cfg.pickupAddressCode,
+        },
+        receiver: {
+          name: ord.customerName,
+          email: `${ord.customerPhone.replace(/\D/g, "")}@caterlog.store`,
+          phone: ord.customerPhone,
+          address: deliveryAddr,
+        },
+        categoryId: cfg.defaultCategoryId,
+        items: orderItems,
+        dimension: presetObj.dimension,
+      });
 
     return {
       orderShortCode: ord.shortCode,
@@ -9624,7 +10985,8 @@ export class CaterlogStage1Engine {
       receiverValidated,
       packageWeightKg: totalWeightKg,
       weightPreset: effectivePreset,
-      boxName: effectivePreset === "CUSTOM" ? "Custom Package" : presetObj.boxName,
+      boxName:
+        effectivePreset === "CUSTOM" ? "Custom Package" : presetObj.boxName,
       isPremiumTier: isPremium,
     };
   }
@@ -9639,7 +11001,7 @@ export class CaterlogStage1Engine {
       weightPreset?: ShipbubbleWeightPresetId;
       customWeightKg?: number;
       autoBooked?: boolean;
-    } = {}
+    } = {},
   ): Promise<{ order: RuntimeOrder; receipt: RuntimeCourierShipmentReceipt }> {
     const clean = shortCode.trim().toUpperCase();
     const ord = this.orders.find((o) => o.shortCode.toUpperCase() === clean);
@@ -9670,7 +11032,7 @@ export class CaterlogStage1Engine {
 
     if (courierId || serviceCode) {
       selectedQuote = quoted.couriers.find(
-        (c) => c.courier_id === courierId || c.service_code === serviceCode
+        (c) => c.courier_id === courierId || c.service_code === serviceCode,
       );
     }
     if (!selectedQuote) {
@@ -9679,14 +11041,16 @@ export class CaterlogStage1Engine {
         quoted.couriers.find(
           (c) =>
             cfg.selectedCarriers.includes(c.courier_id) ||
-            cfg.selectedCarriers.includes(c.service_code)
+            cfg.selectedCarriers.includes(c.service_code),
         ) ??
         quoted.cheapestCourier ??
         quoted.couriers[0];
     }
 
     if (!selectedQuote) {
-      throw new Error("No operational courier quotes returned by Shipbubble for this route.");
+      throw new Error(
+        "No operational courier quotes returned by Shipbubble for this route.",
+      );
     }
 
     courierId = selectedQuote.courier_id;
@@ -9713,7 +11077,8 @@ export class CaterlogStage1Engine {
       status: label.status || "confirmed",
       trackingCode: label.tracking_code || label.order_id,
       trackingUrl:
-        label.tracking_url || `https://trackshipment.shipbubble.com/shipment/${label.order_id}`,
+        label.tracking_url ||
+        `https://trackshipment.shipbubble.com/shipment/${label.order_id}`,
       waybillDocumentUrl: label.waybill_document,
       shippingFeeNaira: label.payment?.shipping_fee ?? selectedQuote.total,
       vatNaira: selectedQuote.vat ?? 0,
@@ -9748,9 +11113,13 @@ export class CaterlogStage1Engine {
       ord.status = "OUT_FOR_DELIVERY";
     }
 
-    await this.persistNow("bookOrderShipbubbleCourier", () => this.persistence.saveOrder(ord));
+    await this.persistNow("bookOrderShipbubbleCourier", () =>
+      this.persistence.saveOrder(ord),
+    );
 
-    const dashboardBase = (process.env.DASHBOARD_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+    const dashboardBase = (
+      process.env.DASHBOARD_URL ?? "http://localhost:3000"
+    ).replace(/\/+$/, "");
     const trackUrl = `${dashboardBase}/track/${encodeURIComponent(ord.shortCode)}`;
 
     const buyerReceiptMsg = [
@@ -9807,7 +11176,7 @@ export class CaterlogStage1Engine {
         trackingUrl: receipt.trackingUrl,
         autoBooked: Boolean(input.autoBooked),
         receipt,
-      }
+      },
     );
 
     await this.broadcastStateChange();
@@ -9823,7 +11192,7 @@ export class CaterlogStage1Engine {
       rateNaira: number;
       deliveryAddress?: string;
       requestToken?: string;
-    }
+    },
   ): Promise<RuntimeOrder> {
     const clean = shortCode.trim().toUpperCase();
     const ord = this.orders.find((o) => o.shortCode.toUpperCase() === clean);
@@ -9835,7 +11204,9 @@ export class CaterlogStage1Engine {
       ord.deliveryAddress = input.deliveryAddress.trim();
     }
 
-    const newFeeKobo = nairaToKobo(Math.max(0, Math.round(Number(input.rateNaira) || 0)));
+    const newFeeKobo = nairaToKobo(
+      Math.max(0, Math.round(Number(input.rateNaira) || 0)),
+    );
     ord.shippingZoneName = `${input.courierName} (Shipbubble Live Rate)`;
     ord.shippingFeeKobo = newFeeKobo;
     const netSubtotal =
@@ -9844,14 +11215,22 @@ export class CaterlogStage1Engine {
         : 0n;
     ord.totalAmountKobo = netSubtotal + newFeeKobo;
 
-    await this.persistNow("selectPublicOrderShipbubbleRate", () => this.persistence.saveOrder(ord));
+    await this.persistNow("selectPublicOrderShipbubbleRate", () =>
+      this.persistence.saveOrder(ord),
+    );
     await this.broadcastStateChange();
     return ord;
   }
 
   public async handleShipbubbleWebhook(payload: {
     event?: string;
-    status?: "pending" | "confirmed" | "picked_up" | "in_transit" | "completed" | "cancelled";
+    status?:
+      | "pending"
+      | "confirmed"
+      | "picked_up"
+      | "in_transit"
+      | "completed"
+      | "cancelled";
     order_id?: string;
     orderShortCode?: string;
     tracking_url?: string;
@@ -9861,15 +11240,16 @@ export class CaterlogStage1Engine {
     const ord = this.orders.find(
       (o) =>
         (payload.orderShortCode &&
-          o.shortCode.toUpperCase() === payload.orderShortCode.trim().toUpperCase()) ||
+          o.shortCode.toUpperCase() ===
+            payload.orderShortCode.trim().toUpperCase()) ||
         (payload.order_id &&
           o.courierShipment?.shipbubbleOrderId.toUpperCase() ===
-            payload.order_id.trim().toUpperCase())
+            payload.order_id.trim().toUpperCase()),
     );
 
     if (!ord || !ord.courierShipment) {
       throw new Error(
-        `No matching Shipbubble shipment found for ${payload.order_id || payload.orderShortCode || "webhook"}.`
+        `No matching Shipbubble shipment found for ${payload.order_id || payload.orderShortCode || "webhook"}.`,
       );
     }
 
@@ -9967,7 +11347,9 @@ export class CaterlogStage1Engine {
       });
     }
 
-    await this.persistNow("handleShipbubbleWebhook", () => this.persistence.saveOrder(ord));
+    await this.persistNow("handleShipbubbleWebhook", () =>
+      this.persistence.saveOrder(ord),
+    );
     this.recordAuditEvent(
       "SHIPBUBBLE_STATUS_UPDATED",
       "SYSTEM_TIMER",
@@ -9978,7 +11360,7 @@ export class CaterlogStage1Engine {
         shipbubbleOrderId: receipt.shipbubbleOrderId,
         receiptNumber: receipt.receiptNumber,
         receipt,
-      }
+      },
     );
 
     await this.broadcastStateChange();
@@ -10012,7 +11394,7 @@ export class CaterlogStage1Engine {
     this.notifications.unshift(alertNotif);
     if (this.persistence.saveNotification) {
       await this.persistNow("saveOwnerMessageAlert", () =>
-        this.persistence.saveNotification!(alertNotif)
+        this.persistence.saveNotification!(alertNotif),
       );
     }
 
@@ -10032,14 +11414,16 @@ export class CaterlogStage1Engine {
       ...msg,
       sourceChannel:
         msg.sourceChannel ??
-        (msg.channel === "BUYER_SHOP_WA" ? this.activeSourceChannel : "WHATSAPP"),
+        (msg.channel === "BUYER_SHOP_WA"
+          ? this.activeSourceChannel
+          : "WHATSAPP"),
       id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: new Date(),
     };
     this.chatMessages.push(fullMsg);
     if (this.persistence.saveChatMessage) {
       this.persistInBackground("saveChatMessage", () =>
-        this.persistence.saveChatMessage!(fullMsg)
+        this.persistence.saveChatMessage!(fullMsg),
       );
     }
   }

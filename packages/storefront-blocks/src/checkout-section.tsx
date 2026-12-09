@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import type {
+  PublicStorefrontMarketingConfig,
   StorefrontDiscount,
   StorefrontOrderReceipt,
   StorefrontProduct,
@@ -1170,6 +1171,9 @@ export function StorefrontStandardCheckoutPage({
   onContinueShopping,
   shippingZones,
   discounts,
+  products = [],
+  marketing,
+  onAddToCart,
   theme,
   vendorSlug,
   businessName,
@@ -1183,6 +1187,9 @@ export function StorefrontStandardCheckoutPage({
   onContinueShopping: () => void;
   shippingZones: StorefrontShippingZone[];
   discounts: StorefrontDiscount[];
+  products?: StorefrontProduct[];
+  marketing?: PublicStorefrontMarketingConfig;
+  onAddToCart?: (item: StorefrontCartItem) => void;
   theme: StorefrontThemeTokens;
   vendorSlug: string;
   businessName: string;
@@ -1288,8 +1295,98 @@ export function StorefrontStandardCheckoutPage({
     return Math.min(subtotalNaira, Math.round(Number(appliedDiscount.value) / 100));
   }, [appliedDiscount, subtotalNaira]);
 
+  // Automatic CartFlows-style Funnel Savings (Combos, Auto Quantity Rules, Upsells)
+  const funnelDiscount = useMemo(() => {
+    if (!marketing || cart.length === 0 || subtotalNaira <= 0) {
+      return { amountNaira: 0, label: null as string | null };
+    }
+    let bestAmount = 0;
+    let bestLabel: string | null = null;
+    const cartSkuSet = new Set(cart.map((c) => c.product.skuCode.toUpperCase()));
+
+    for (const combo of marketing.combos || []) {
+      if (!combo.active || combo.productSkus.length < 2) continue;
+      if (!combo.productSkus.every((s) => cartSkuSet.has(s.toUpperCase()))) continue;
+      const setUpper = new Set(combo.productSkus.map((s) => s.toUpperCase()));
+      const bundleSub = cart
+        .filter((c) => setUpper.has(c.product.skuCode.toUpperCase()))
+        .reduce((s, c) => s + (c.variant ? c.variant.priceNaira : c.product.basePriceNaira), 0);
+      const disc = Math.round((bundleSub * combo.discountPercent) / 100);
+      if (disc > bestAmount) {
+        bestAmount = disc;
+        bestLabel = `Bundle: ${combo.title} (${combo.discountPercent}% off)`;
+      }
+    }
+
+    for (const rule of marketing.quantityDiscounts || []) {
+      if (!rule.active) continue;
+      const matching = rule.category
+        ? cart.filter(
+            (c) => (c.product.category || "").toLowerCase() === rule.category!.toLowerCase()
+          )
+        : cart;
+      const units = matching.reduce((s, c) => s + c.quantity, 0);
+      if (units < rule.minQuantity) continue;
+      const sub = matching.reduce(
+        (s, c) => s + (c.variant ? c.variant.priceNaira : c.product.basePriceNaira) * c.quantity,
+        0
+      );
+      const disc = Math.round((sub * rule.discountPercent) / 100);
+      if (disc > bestAmount) {
+        bestAmount = disc;
+        bestLabel = `${rule.name} (${rule.discountPercent}% auto discount)`;
+      }
+    }
+
+    if (cart.length >= 2) {
+      for (const upsell of marketing.upsells || []) {
+        if (!upsell.active || upsell.offerDiscountPercent <= 0) continue;
+        const target = cart.find(
+          (c) => c.product.skuCode.toUpperCase() === upsell.upsellProductSku.toUpperCase()
+        );
+        if (!target) continue;
+        const triggerOk =
+          upsell.triggerProductSkus.length === 0 ||
+          upsell.triggerProductSkus.some((t) => cartSkuSet.has(t.toUpperCase()));
+        if (!triggerOk) continue;
+        const unit = target.variant ? target.variant.priceNaira : target.product.basePriceNaira;
+        const disc = Math.round((unit * upsell.offerDiscountPercent) / 100);
+        if (disc > bestAmount) {
+          bestAmount = disc;
+          bestLabel = `Add-On: ${upsell.title} (${upsell.offerDiscountPercent}% off)`;
+        }
+      }
+    }
+
+    return { amountNaira: Math.min(subtotalNaira, bestAmount), label: bestLabel };
+  }, [cart, marketing, subtotalNaira]);
+
+  const checkoutOrderBumps = useMemo(() => {
+    if (!marketing?.upsells || products.length === 0) return [];
+    const cartSkuSet = new Set(cart.map((c) => c.product.skuCode.toUpperCase()));
+    return marketing.upsells
+      .filter(
+        (u) =>
+          u.active &&
+          !cartSkuSet.has(u.upsellProductSku.toUpperCase()) &&
+          (u.triggerProductSkus.length === 0 ||
+            u.triggerProductSkus.some((t) => cartSkuSet.has(t.toUpperCase())))
+      )
+      .map((u) => ({
+        upsell: u,
+        product: products.find(
+          (p) => p.skuCode.toUpperCase() === u.upsellProductSku.toUpperCase()
+        ),
+      }))
+      .filter((x): x is { upsell: NonNullable<typeof x.upsell>; product: StorefrontProduct } =>
+        Boolean(x.product && x.product.availableStock > 0)
+      )
+      .slice(0, 2);
+  }, [cart, marketing?.upsells, products]);
+
+  const combinedDiscountNaira = Math.min(subtotalNaira, discountNaira + funnelDiscount.amountNaira);
   const shippingFeeNaira = activeZone ? activeZone.feeNaira : 0;
-  const totalNaira = Math.max(0, subtotalNaira - discountNaira) + shippingFeeNaira;
+  const totalNaira = Math.max(0, subtotalNaira - combinedDiscountNaira) + shippingFeeNaira;
 
   const handleApplyPromo = () => {
     setPromoError(null);
@@ -1368,6 +1465,10 @@ export function StorefrontStandardCheckoutPage({
           shippingZoneId: activeZone?.id,
           shippingZoneName: activeZone?.name,
           discountCode: appliedDiscount?.code,
+          utmCampaign:
+            typeof window !== "undefined"
+              ? window.sessionStorage.getItem(`caterlog_utm_active_${vendorSlug}`) || undefined
+              : undefined,
           deliveryAddress: formattedAddress,
           deliveryLandmark: finalLandmark || undefined,
           alternatePhone:
@@ -2245,6 +2346,12 @@ export function StorefrontStandardCheckoutPage({
                 <span className="font-semibold">−₦{discountNaira.toLocaleString()}</span>
               </div>
             )}
+            {funnelDiscount.amountNaira > 0 && (
+              <div className="flex justify-between text-emerald-600">
+                <span>{funnelDiscount.label || "Automatic Funnel Savings"}</span>
+                <span className="font-semibold">−₦{funnelDiscount.amountNaira.toLocaleString()}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span style={{ color: palette.textMuted }}>
                 Shipping ({activeZone?.name ?? "Standard"})
@@ -2259,6 +2366,58 @@ export function StorefrontStandardCheckoutPage({
               <span style={{ color: theme.accentColor }}>₦{totalNaira.toLocaleString()}</span>
             </div>
           </div>
+
+          {/* CartFlows Checkout Order Bumps */}
+          {checkoutOrderBumps.length > 0 && onAddToCart && (
+            <div className="space-y-2">
+              {checkoutOrderBumps.map(({ upsell, product }) => {
+                const offerPrice = Math.round(
+                  product.basePriceNaira * (1 - (upsell.offerDiscountPercent || 0) / 100)
+                );
+                return (
+                  <div
+                    key={upsell.id}
+                    className="p-3.5 rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/50 flex items-center gap-3"
+                  >
+                    <img
+                      src={resolveStorefrontImageUrl(product.primaryImageUrl)}
+                      alt={product.name}
+                      className="w-12 h-12 rounded-lg object-cover shrink-0"
+                    />
+                    <div className="flex-1 min-w-0 text-xs">
+                      <div className="font-extrabold text-emerald-800 text-[10px] uppercase">
+                        ⚡ {upsell.badgeText || "One-Time Order Bump"}
+                      </div>
+                      <div className="font-bold truncate">{upsell.title}</div>
+                      <div>
+                        {upsell.offerDiscountPercent > 0 && (
+                          <span className="line-through opacity-50 mr-1.5">
+                            ₦{product.basePriceNaira.toLocaleString()}
+                          </span>
+                        )}
+                        <strong style={{ color: theme.accentColor }}>
+                          ₦{offerPrice.toLocaleString()}
+                        </strong>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onAddToCart({
+                          product,
+                          quantity: 1,
+                        })
+                      }
+                      className="px-3 py-2 rounded-lg text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
+                      style={{ backgroundColor: theme.accentColor }}
+                    >
+                      + Add
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {checkoutError && (
             <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 text-xs font-semibold">

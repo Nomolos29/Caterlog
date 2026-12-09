@@ -146,7 +146,7 @@ export function MarketingView({
 
   const isResellerTier = activeWorkspace === "reseller";
   const storefrontBaseUrl = buildStorefrontUrl(vendor.slug).replace(/\/+$/, "");
-  const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
+  const categories = Array.from(new Set(products?.map((p) => p.category).filter(Boolean)));
 
   const loadOverview = useCallback(async () => {
     try {
