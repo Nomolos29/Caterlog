@@ -4,7 +4,7 @@ import type { EnvLike } from "@caterlog/integrations";
 import { CaterlogStage1Engine } from "../runtime-engine.ts";
 import { PrismaPersistenceStore } from "../persistence/prisma.ts";
 import type { RuntimeSupplierProfile } from "../runtime-types.ts";
-import { checkPlatformBlacklist, getPlatformSettings } from "../admin-controls.ts";
+import { checkPlatformBlacklist, computeDynamicTierPricing, getPlatformSettings } from "../admin-controls.ts";
 
 export type ProductionPlatformRole = "reseller" | "starter" | "growth" | "pro";
 
@@ -303,6 +303,52 @@ export async function registerUserWithVendor(input: {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_ABSOLUTE_TTL_MS);
 
+  const initialTierId =
+    role === "reseller"
+      ? "RESELLER"
+      : role === "starter"
+      ? "STARTER"
+      : role === "pro"
+      ? "PRO"
+      : "GROWTH";
+  const platformSettings = await getPlatformSettings().catch(() => null);
+  const initialPricing = platformSettings
+    ? computeDynamicTierPricing(initialTierId, "MONTHLY", platformSettings)
+    : {
+        amountUsd:
+          initialTierId === "RESELLER"
+            ? 5
+            : initialTierId === "STARTER"
+            ? 10
+            : initialTierId === "PRO"
+            ? 20
+            : 15,
+        amountNaira:
+          (initialTierId === "RESELLER"
+            ? 5
+            : initialTierId === "STARTER"
+            ? 10
+            : initialTierId === "PRO"
+            ? 20
+            : 15) * 1650,
+      };
+  const nextBillingDate = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const initialStorefrontConfig = {
+    __vendorExtendedState: {
+      subscription: {
+        planId: initialTierId,
+        billingCycle: "MONTHLY",
+        status: "ACTIVE",
+        priceUsd: initialPricing.amountUsd,
+        priceNaira: initialPricing.amountNaira,
+        autoRenew: true,
+        nextBillingDate,
+        startedAt: now.toISOString(),
+        platformFeeBps: platformSettings?.platformFeeBps ?? 150,
+      },
+    },
+  };
+
   const created = await prisma.$transaction(async (tx) => {
     const vendor = await tx.vendor.create({
       data: {
@@ -315,6 +361,7 @@ export async function registerUserWithVendor(input: {
         copilotMode: "COPILOT",
         copilotIdleSeconds: 60,
         reservationTtlMinutes: 15,
+        storefrontConfig: initialStorefrontConfig as any,
       },
     });
 
@@ -1451,6 +1498,7 @@ export async function syncMirroredOrderStockWithSupplier(
     shippingZoneName?: string;
     status: "PENDING_PAYMENT" | "PAID" | "EXPIRED";
     totalAmountKobo: bigint;
+    shippingFeeKobo?: bigint;
     supplierShareKobo: bigint;
     resellerShareKobo: bigint;
     platformFeeKobo: bigint;
@@ -1472,10 +1520,15 @@ export async function syncMirroredOrderStockWithSupplier(
       {
         supplierVendorId: string;
         supplierSlug: string;
-        primaryProductId: string;
-        primarySku: string;
-        primaryName: string;
+        wholesaleSubtotalKobo: bigint;
         totalQty: number;
+        items: Array<{
+          productId: string;
+          productNameSnap: string;
+          quantity: number;
+          unitPriceKobo: bigint;
+          lineTotalKobo: bigint;
+        }>;
       }
     >();
 
@@ -1538,25 +1591,48 @@ export async function syncMirroredOrderStockWithSupplier(
       );
       tenantPool?.invalidateSlug(supplierVendor.slug);
 
+      const wholesaleNaira = Number(cf.wholesalePriceNaira ?? 0);
+      const unitWholesaleKobo =
+        Number.isFinite(wholesaleNaira) && wholesaleNaira > 0
+          ? BigInt(Math.round(wholesaleNaira * 100))
+          : supplierProduct.basePriceKobo;
+      const lineWholesaleKobo = unitWholesaleKobo * BigInt(qty);
+
       const prevSup = syncedSuppliers.get(supplierVendor.id);
       if (prevSup) {
         prevSup.totalQty += qty;
+        prevSup.wholesaleSubtotalKobo += lineWholesaleKobo;
+        prevSup.items.push({
+          productId: supplierProduct.id,
+          productNameSnap: supplierProduct.name,
+          quantity: qty,
+          unitPriceKobo: unitWholesaleKobo,
+          lineTotalKobo: lineWholesaleKobo,
+        });
       } else {
         syncedSuppliers.set(supplierVendor.id, {
           supplierVendorId: supplierVendor.id,
           supplierSlug: supplierVendor.slug,
-          primaryProductId: supplierProduct.id,
-          primarySku: supplierProduct.skuCode,
-          primaryName: supplierProduct.name,
+          wholesaleSubtotalKobo: lineWholesaleKobo,
           totalQty: qty,
+          items: [
+            {
+              productId: supplierProduct.id,
+              productNameSnap: supplierProduct.name,
+              quantity: qty,
+              unitPriceKobo: unitWholesaleKobo,
+              lineTotalKobo: lineWholesaleKobo,
+            },
+          ],
         });
       }
     }
 
-    // Mirror the dropship order & payment split onto each upstream Supplier's Orders & Payments ledger
+    // Mirror the dropship order & exact per-supplier wholesale settlement onto each upstream Supplier's ledger
     if (orderMeta && syncedSuppliers.size > 0) {
       const supplierCount = BigInt(syncedSuppliers.size);
-      const perSupplierShare = orderMeta.supplierShareKobo / supplierCount;
+      const totalShippingKobo = orderMeta.shippingFeeKobo ?? 0n;
+      const perSupplierShippingKobo = totalShippingKobo / supplierCount;
       const perResellerShare = orderMeta.resellerShareKobo / supplierCount;
       const perPlatformFee = orderMeta.platformFeeKobo / supplierCount;
 
@@ -1569,6 +1645,8 @@ export async function syncMirroredOrderStockWithSupplier(
           },
         });
 
+        const supplierTotalSettlementKobo =
+          sup.wholesaleSubtotalKobo + perSupplierShippingKobo;
         const nextStatus =
           orderMeta.status === "PAID"
             ? "PAID"
@@ -1583,10 +1661,15 @@ export async function syncMirroredOrderStockWithSupplier(
             where: { id: existingLinked.id },
             data: {
               status: nextStatus as any,
+              subtotalKobo: sup.wholesaleSubtotalKobo,
+              shippingFeeKobo: perSupplierShippingKobo,
+              totalAmountKobo: supplierTotalSettlementKobo,
               amountPaidKobo:
-                orderMeta.status === "PAID" ? perSupplierShare : existingLinked.amountPaidKobo,
+                orderMeta.status === "PAID"
+                  ? supplierTotalSettlementKobo
+                  : existingLinked.amountPaidKobo,
               paidAt: orderMeta.status === "PAID" ? new Date() : existingLinked.paidAt,
-              supplierShareKobo: perSupplierShare,
+              supplierShareKobo: supplierTotalSettlementKobo,
               resellerShareKobo: perResellerShare,
               platformFeeKobo: perPlatformFee,
               splitSettlementStatus: nextSplitStatus,
@@ -1609,45 +1692,156 @@ export async function syncMirroredOrderStockWithSupplier(
               name: `${orderMeta.customerName} (via ${orderMeta.resellerBusinessName || "Reseller"})`,
             },
           });
-          const unitWholesale = perSupplierShare / BigInt(Math.max(1, sup.totalQty));
           await prisma.order.create({
             data: {
               vendorId: sup.supplierVendorId,
               customerId: supplierCustomer.id,
               shortCode: linkedShortCode,
-              subtotalKobo: perSupplierShare,
-              shippingFeeKobo: 0n,
+              subtotalKobo: sup.wholesaleSubtotalKobo,
+              shippingFeeKobo: perSupplierShippingKobo,
               discountAmountKobo: 0n,
-              totalAmountKobo: orderMeta.totalAmountKobo,
-              amountPaidKobo: orderMeta.status === "PAID" ? perSupplierShare : 0n,
+              totalAmountKobo: supplierTotalSettlementKobo,
+              amountPaidKobo:
+                orderMeta.status === "PAID" ? supplierTotalSettlementKobo : 0n,
               status: nextStatus as any,
               channel: "WEB_STOREFRONT" as any,
               deliveryAddress: orderMeta.deliveryAddress,
               isDropship: true,
-              supplierShareKobo: perSupplierShare,
+              supplierShareKobo: supplierTotalSettlementKobo,
               resellerShareKobo: perResellerShare,
               platformFeeKobo: perPlatformFee,
               splitSettlementStatus: nextSplitStatus,
               paidAt: orderMeta.status === "PAID" ? new Date() : null,
               items: {
-                create: [
-                  {
-                    productId: sup.primaryProductId,
-                    productNameSnap: sup.primaryName,
-                    quantity: sup.totalQty,
-                    unitPriceKobo: unitWholesale,
-                    lineTotalKobo: perSupplierShare,
-                  },
-                ],
+                create: sup.items,
               },
             },
           });
+        }
+
+        // Send a real-time VendorNotification to the supplier so fulfillment appears immediately in their bell
+        if (orderMeta.phase === "RESERVE" || orderMeta.phase === "PAID") {
+          const notifKey = `dropship-${linkedShortCode}-${orderMeta.phase.toLowerCase()}`;
+          const formattedShare = `₦${(Number(supplierTotalSettlementKobo) / 100).toLocaleString("en-NG")}`;
+          await prisma.vendorNotification
+            .upsert({
+              where: {
+                vendorId_notificationKey: {
+                  vendorId: sup.supplierVendorId,
+                  notificationKey: notifKey,
+                },
+              },
+              create: {
+                vendorId: sup.supplierVendorId,
+                notificationKey: notifKey,
+                title:
+                  orderMeta.phase === "PAID"
+                    ? `Dropship Order ${linkedShortCode} Paid & Ready to Ship`
+                    : `New Dropship Order ${linkedShortCode} Reserved`,
+                message:
+                  orderMeta.phase === "PAID"
+                    ? `${orderMeta.resellerBusinessName || "A reseller"} settled ${formattedShare} (${sup.totalQty} item(s)) for ${orderMeta.customerName}. Dispatch from your Orders tab to auto-update the reseller & buyer.`
+                    : `${orderMeta.resellerBusinessName || "A reseller"} reserved ${sup.totalQty} mirrored item(s) (${formattedShare} wholesale + shipping). Awaiting buyer payment.`,
+                category: "ORDERS",
+                targetView: "orders",
+                targetRef: linkedShortCode,
+                linkText: "View Dropship Order",
+                isRead: false,
+                isDismissed: false,
+              },
+              update: {
+                isRead: false,
+                isDismissed: false,
+              },
+            })
+            .catch(() => {});
         }
         tenantPool?.invalidateSlug(sup.supplierSlug);
       }
     }
   } catch (err) {
     console.warn("[TenantSync] Non-fatal mirrored stock/order sync error:", err);
+  }
+}
+
+/**
+ * When a Supplier dispatches or delivers a mirrored dropship fulfillment order (`DS-<shortCode>`),
+ * automatically propagate the shipment status, rider phone, and dispatch timestamp back to the
+ * Reseller's original order (`<shortCode>`) and alert the Reseller in real time.
+ */
+export async function propagateDropshipShipmentToReseller(
+  supplierShortCode: string,
+  update: {
+    status: "OUT_FOR_DELIVERY" | "FULFILLED";
+    riderPhone?: string;
+    dispatchedAt?: Date;
+  },
+  tenantPool?: TenantEnginePool
+): Promise<void> {
+  try {
+    const clean = supplierShortCode.trim().toUpperCase();
+    if (!clean.startsWith("DS-")) return;
+    const origShortCode = clean.slice(3);
+    if (!origShortCode) return;
+
+    const resellerOrder = await prisma.order.findFirst({
+      where: {
+        shortCode: { equals: origShortCode, mode: "insensitive" },
+        isDropship: true,
+      },
+      include: {
+        vendor: { select: { id: true, slug: true } },
+      },
+    });
+    if (!resellerOrder) return;
+
+    await prisma.order.update({
+      where: { id: resellerOrder.id },
+      data: {
+        status: update.status as any,
+        riderPhone: update.riderPhone ?? resellerOrder.riderPhone,
+        dispatchedAt: update.dispatchedAt ?? new Date(),
+      },
+    });
+
+    await prisma.vendorNotification
+      .upsert({
+        where: {
+          vendorId_notificationKey: {
+            vendorId: resellerOrder.vendorId,
+            notificationKey: `dropship-ship-${origShortCode}-${update.status.toLowerCase()}`,
+          },
+        },
+        create: {
+          vendorId: resellerOrder.vendorId,
+          notificationKey: `dropship-ship-${origShortCode}-${update.status.toLowerCase()}`,
+          title:
+            update.status === "FULFILLED"
+              ? `Supplier Delivered Order ${origShortCode}`
+              : `Supplier Dispatched Order ${origShortCode}`,
+          message:
+            update.status === "FULFILLED"
+              ? `Your supplier marked mirrored order ${origShortCode} as delivered. Your net margin settlement is now eligible for release.`
+              : `Your supplier dispatched mirrored order ${origShortCode}${update.riderPhone ? ` (Rider: ${update.riderPhone})` : ""}. Your storefront tracking page has been updated automatically.`,
+          category: "ORDERS",
+          targetView: "orders",
+          targetRef: origShortCode,
+          linkText: "Track Order",
+          isRead: false,
+          isDismissed: false,
+        },
+        update: {
+          isRead: false,
+          isDismissed: false,
+        },
+      })
+      .catch(() => {});
+
+    if (resellerOrder.vendor?.slug) {
+      tenantPool?.invalidateSlug(resellerOrder.vendor.slug);
+    }
+  } catch (err) {
+    console.warn("[TenantSync] Non-fatal dropship shipment propagation error:", err);
   }
 }
 
@@ -1880,7 +2074,7 @@ export class TenantEnginePool {
   private readonly maxEntries: number;
   private readonly pool = new Map<
     string,
-    { engine: CaterlogStage1Engine; lastAccessMs: number }
+    { engine: CaterlogStage1Engine; lastAccessMs: number; lastSyncMs: number }
   >();
   private readonly inflightLoads = new Map<string, Promise<CaterlogStage1Engine>>();
 
@@ -1899,8 +2093,15 @@ export class TenantEnginePool {
 
     const cached = this.pool.get(cleanSlug);
     if (cached) {
-      cached.lastAccessMs = Date.now();
+      const nowMs = Date.now();
+      cached.lastAccessMs = nowMs;
       if (!fastWebhookMode) {
+        // Always sync fresh PostgreSQL state across serverless instances so newly created products
+        // and storefront orders never disappear or lag behind on warm Lambda containers.
+        if (forceRefreshSuppliers || nowMs - cached.lastSyncMs >= 2_500) {
+          await cached.engine.syncFromDatabase().catch(() => {});
+          cached.lastSyncMs = Date.now();
+        }
         await cached.engine.expireOverdueOrders().catch(() => {});
         await refreshMirroredProductsFromSuppliers(cached.engine);
       }
@@ -1973,7 +2174,8 @@ export class TenantEnginePool {
         }
       }
 
-      this.pool.set(cleanSlug, { engine, lastAccessMs: Date.now() });
+      const loadedAt = Date.now();
+      this.pool.set(cleanSlug, { engine, lastAccessMs: loadedAt, lastSyncMs: loadedAt });
       return engine;
     })();
 

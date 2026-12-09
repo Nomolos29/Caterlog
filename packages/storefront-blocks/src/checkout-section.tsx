@@ -39,6 +39,10 @@ export function StorefrontProductQuickViewModal({
   product,
   theme,
   businessName,
+  vendorSlug,
+  vendorRole,
+  subscriptionPlanId,
+  apiBaseUrl = "",
   onClose,
   onAddToCart,
   onBuyNow,
@@ -46,6 +50,10 @@ export function StorefrontProductQuickViewModal({
   product: StorefrontProduct | null;
   theme: StorefrontThemeTokens;
   businessName: string;
+  vendorSlug?: string;
+  vendorRole?: string;
+  subscriptionPlanId?: string;
+  apiBaseUrl?: string;
   onClose: () => void;
   onAddToCart: (item: StorefrontCartItem) => void;
   onBuyNow: (item: StorefrontCartItem) => void;
@@ -76,6 +84,44 @@ export function StorefrontProductQuickViewModal({
   );
   const [quantity, setQuantity] = useState(1);
 
+  // Advance Product Booking state (for eligible Starter, Growth & Concierge stores)
+  const planOrRoleUpper = String(subscriptionPlanId || vendorRole || "GROWTH").toUpperCase();
+  const isBookingTierEligible =
+    planOrRoleUpper !== "RESELLER" && planOrRoleUpper !== "FREE";
+  const isBookableProduct =
+    isBookingTierEligible && product.customFields?.isBookable === "true";
+  const bookingMoq = Math.max(1, Number(product.customFields?.bookingMoq || 1));
+  const bookingLeadDays = Math.max(
+    1,
+    Number(product.customFields?.bookingLeadTimeDays || 3)
+  );
+  const bookingDepositPct = Math.min(
+    100,
+    Math.max(10, Number(product.customFields?.bookingDepositPercent || 50))
+  );
+  const earliestDeliveryDate = new Date(
+    Date.now() + bookingLeadDays * 24 * 60 * 60 * 1000
+  )
+    .toISOString()
+    .slice(0, 10);
+
+  const [bookingMode, setBookingMode] = useState(false);
+  const [bookingQty, setBookingQty] = useState(bookingMoq);
+  const [bookingName, setBookingName] = useState("");
+  const [bookingPhone, setBookingPhone] = useState("");
+  const [bookingOrg, setBookingOrg] = useState("");
+  const [bookingDate, setBookingDate] = useState(earliestDeliveryDate);
+  const [bookingNotes, setBookingNotes] = useState("");
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState("");
+  const [bookingSuccess, setBookingSuccess] = useState<{
+    bookingCode: string;
+    depositAmountNaira: number;
+    totalAmountNaira: number;
+    depositPercent: number;
+    targetDeliveryDate: string;
+  } | null>(null);
+
   useEffect(() => {
     const initialVar =
       product.variants?.find((v) => (v.availableStock ?? v.stock) > 0) ?? product.variants?.[0];
@@ -88,7 +134,88 @@ export function StorefrontProductQuickViewModal({
     );
     setQuantity(1);
     setActiveImageIdx(0);
+    setBookingMode(false);
+    setBookingQty(Math.max(1, Number(product.customFields?.bookingMoq || 1)));
+    setBookingDate(
+      new Date(
+        Date.now() +
+          Math.max(1, Number(product.customFields?.bookingLeadTimeDays || 3)) *
+            24 *
+            60 *
+            60 *
+            1000
+      )
+        .toISOString()
+        .slice(0, 10)
+    );
+    setBookingError("");
+    setBookingSuccess(null);
   }, [product.id]);
+
+  const handleSubmitBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookingName.trim() || !bookingPhone.trim()) {
+      setBookingError("Please enter your full name and WhatsApp phone number.");
+      return;
+    }
+    if (bookingQty < bookingMoq) {
+      setBookingError(`Minimum booking quantity is ${bookingMoq} units.`);
+      return;
+    }
+    setBookingSubmitting(true);
+    setBookingError("");
+    try {
+      const endpoint = vendorSlug
+        ? `${apiBaseUrl}/api/v1/public/storefront/${encodeURIComponent(vendorSlug)}/bookings`
+        : `${apiBaseUrl}/api/v1/public/storefront/bookings`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientName: bookingName.trim(),
+          clientPhone: bookingPhone.trim(),
+          clientOrganization: bookingOrg.trim() || undefined,
+          productSku: product.skuCode,
+          quantity: bookingQty,
+          targetDeliveryDate: bookingDate || earliestDeliveryDate,
+          notes:
+            [
+              selectedVariant ? `Variant: ${selectedVariant.name}` : "",
+              bookingNotes.trim(),
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Advance Storefront Booking",
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        booking?: { bookingCode?: string; targetDeliveryDate?: string };
+        depositAmountNaira?: number;
+        totalAmountNaira?: number;
+        depositPercent?: number;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Could not submit booking request.");
+      }
+      const computedTotal = unitPriceNaira * bookingQty;
+      setBookingSuccess({
+        bookingCode: data.booking?.bookingCode || "BK-CONFIRMED",
+        depositAmountNaira:
+          data.depositAmountNaira ??
+          Math.round((computedTotal * bookingDepositPct) / 100),
+        totalAmountNaira: data.totalAmountNaira ?? computedTotal,
+        depositPercent: data.depositPercent ?? bookingDepositPct,
+        targetDeliveryDate:
+          data.booking?.targetDeliveryDate || bookingDate || earliestDeliveryDate,
+      });
+    } catch (err) {
+      setBookingError(
+        err instanceof Error ? err.message : "Could not submit booking request."
+      );
+    } finally {
+      setBookingSubmitting(false);
+    }
+  };
 
   const handleSelectColor = (colorLabel: string) => {
     setSelectedColor(colorLabel);
@@ -438,43 +565,240 @@ export function StorefrontProductQuickViewModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-3">
-            <StorefrontButton
-              theme={theme}
-              variant="outline"
-              size="lg"
-              disabled={isOutOfStock}
-              onClick={() => {
-                onAddToCart({
-                  product,
-                  variant: selectedVariant,
-                  selectedColor,
-                  quantity,
-                });
-                onClose();
-              }}
-            >
-              Add to Bag
-            </StorefrontButton>
+            <div className="space-y-3 pt-3">
+              {bookingMode ? (
+                bookingSuccess ? (
+                  <div
+                    className="p-4 rounded-xl border space-y-2.5"
+                    style={{
+                      backgroundColor: palette.sectionAltBg,
+                      borderColor: theme.accentColor,
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
+                        ✓ Advance Booking Submitted
+                      </span>
+                      <span className="text-xs font-mono font-bold">
+                        {bookingSuccess.bookingCode}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed" style={{ color: palette.textSecondary }}>
+                      Your reservation for <strong>{bookingQty}× {product.name}</strong> (Target:{" "}
+                      <strong>{bookingSuccess.targetDeliveryDate}</strong>) has been sent directly to{" "}
+                      <strong>{businessName}</strong>.
+                    </p>
+                    <div className="text-xs space-y-1 pt-1 border-t" style={{ borderColor: palette.borderSubtle }}>
+                      <div className="flex justify-between">
+                        <span style={{ color: palette.textMuted }}>Total Value:</span>
+                        <strong>₦{bookingSuccess.totalAmountNaira.toLocaleString()}</strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span style={{ color: palette.textMuted }}>
+                          Upfront Deposit ({bookingSuccess.depositPercent}%):
+                        </span>
+                        <strong style={{ color: theme.accentColor }}>
+                          ₦{bookingSuccess.depositAmountNaira.toLocaleString()}
+                        </strong>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBookingMode(false);
+                        setBookingSuccess(null);
+                      }}
+                      className="w-full py-2 text-xs font-bold rounded-lg border cursor-pointer"
+                      style={{ borderColor: palette.borderSubtle }}
+                    >
+                      Back to Product
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleSubmitBooking}
+                    className="p-4 rounded-xl border space-y-3"
+                    style={{
+                      backgroundColor: palette.sectionAltBg,
+                      borderColor: palette.borderSubtle,
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider">
+                        📅 Book in Advance
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setBookingMode(false)}
+                        className="text-xs font-semibold opacity-70 hover:opacity-100 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <p className="text-[11px]" style={{ color: palette.textSecondary }}>
+                      MOQ: <strong>{bookingMoq}</strong> · Deposit:{" "}
+                      <strong>{bookingDepositPct}%</strong> · Lead time:{" "}
+                      <strong>{bookingLeadDays} days</strong>
+                    </p>
+                    {bookingError && (
+                      <div className="p-2 rounded-lg bg-red-500/10 text-red-600 text-xs font-semibold">
+                        {bookingError}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        required
+                        placeholder="Your Full Name *"
+                        value={bookingName}
+                        onChange={(e) => setBookingName(e.target.value)}
+                        className="w-full px-3 py-2 text-xs rounded-lg border bg-transparent"
+                        style={{ borderColor: palette.borderSubtle }}
+                      />
+                      <input
+                        type="tel"
+                        required
+                        placeholder="WhatsApp Phone *"
+                        value={bookingPhone}
+                        onChange={(e) => setBookingPhone(e.target.value)}
+                        className="w-full px-3 py-2 text-xs rounded-lg border bg-transparent"
+                        style={{ borderColor: palette.borderSubtle }}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase mb-1 opacity-70">
+                          Quantity (Min {bookingMoq})
+                        </label>
+                        <input
+                          type="number"
+                          min={bookingMoq}
+                          required
+                          value={bookingQty}
+                          onChange={(e) =>
+                            setBookingQty(Math.max(bookingMoq, Number(e.target.value) || bookingMoq))
+                          }
+                          className="w-full px-3 py-1.5 text-xs rounded-lg border bg-transparent"
+                          style={{ borderColor: palette.borderSubtle }}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase mb-1 opacity-70">
+                          Target Delivery
+                        </label>
+                        <input
+                          type="date"
+                          min={earliestDeliveryDate}
+                          required
+                          value={bookingDate}
+                          onChange={(e) => setBookingDate(e.target.value)}
+                          className="w-full px-3 py-1.5 text-xs rounded-lg border bg-transparent"
+                          style={{ borderColor: palette.borderSubtle }}
+                        />
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Business / Organization (Optional)"
+                      value={bookingOrg}
+                      onChange={(e) => setBookingOrg(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border bg-transparent"
+                      style={{ borderColor: palette.borderSubtle }}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Special instructions or customization notes (Optional)"
+                      value={bookingNotes}
+                      onChange={(e) => setBookingNotes(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border bg-transparent"
+                      style={{ borderColor: palette.borderSubtle }}
+                    />
+                    <div className="flex items-center justify-between text-xs pt-1">
+                      <span style={{ color: palette.textMuted }}>
+                        Required Deposit ({bookingDepositPct}%):
+                      </span>
+                      <strong style={{ color: theme.accentColor }}>
+                        ₦{Math.round((unitPriceNaira * bookingQty * bookingDepositPct) / 100).toLocaleString()}{" "}
+                        <span className="font-normal opacity-70">
+                          / ₦{(unitPriceNaira * bookingQty).toLocaleString()}
+                        </span>
+                      </strong>
+                    </div>
+                    <StorefrontButton
+                      theme={theme}
+                      variant="solid"
+                      size="md"
+                      type="submit"
+                      disabled={bookingSubmitting}
+                      className="w-full"
+                    >
+                      {bookingSubmitting ? "Submitting Booking…" : "Confirm Advance Booking →"}
+                    </StorefrontButton>
+                  </form>
+                )
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <StorefrontButton
+                      theme={theme}
+                      variant="outline"
+                      size="lg"
+                      disabled={isOutOfStock}
+                      onClick={() => {
+                        onAddToCart({
+                          product,
+                          variant: selectedVariant,
+                          selectedColor,
+                          quantity,
+                        });
+                        onClose();
+                      }}
+                    >
+                      Add to Bag
+                    </StorefrontButton>
 
-            <StorefrontButton
-              theme={theme}
-              variant="solid"
-              size="lg"
-              disabled={isOutOfStock}
-              onClick={() => {
-                onBuyNow({
-                  product,
-                  variant: selectedVariant,
-                  selectedColor,
-                  quantity,
-                });
-                onClose();
-              }}
-            >
-              {isOutOfStock ? "Sold Out" : "Buy It Now →"}
-            </StorefrontButton>
-          </div>
+                    <StorefrontButton
+                      theme={theme}
+                      variant="solid"
+                      size="lg"
+                      disabled={isOutOfStock}
+                      onClick={() => {
+                        onBuyNow({
+                          product,
+                          variant: selectedVariant,
+                          selectedColor,
+                          quantity,
+                        });
+                        onClose();
+                      }}
+                    >
+                      {isOutOfStock ? "Sold Out" : "Buy It Now →"}
+                    </StorefrontButton>
+                  </div>
+
+                  {isBookableProduct && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBookingQty(Math.max(bookingMoq, quantity));
+                        setBookingMode(true);
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all hover:opacity-90 cursor-pointer"
+                      style={{
+                        borderColor: theme.accentColor,
+                        color: theme.accentColor,
+                        backgroundColor: palette.sectionAltBg,
+                      }}
+                    >
+                      <span>📅 Book in Advance</span>
+                      <span className="opacity-75 font-semibold">
+                        (MOQ {bookingMoq} · {bookingDepositPct}% Deposit)
+                      </span>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
         </div>
       </div>
     </div>

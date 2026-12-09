@@ -1029,6 +1029,10 @@ export function StorefrontRenderer({
         product={quickViewProduct}
         theme={config.theme}
         businessName={vendor.businessName}
+        vendorSlug={vendor.slug}
+        vendorRole={vendor.role}
+        subscriptionPlanId={vendor.subscriptionPlanId}
+        apiBaseUrl={apiBaseUrl}
         onClose={() => setQuickViewProduct(null)}
         onAddToCart={(item) => {
           handleAddItemToCart(item);

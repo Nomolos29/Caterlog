@@ -53,6 +53,7 @@ import {
   revokeAuthSession,
   searchPublicStorefronts,
   syncMirroredOrderStockWithSupplier,
+  propagateDropshipShipmentToReseller,
   syncShopperCartHoldsDb,
   TenantEnginePool,
   unlockStandbySession,
@@ -2995,7 +2996,7 @@ export function createCaterlogApiServer(
         path === "/api/v1/vendor/subscription/upgrade"
       ) {
         const body = JSON.parse(await readRawBody(req)) as {
-          planId: "FREE" | "GROWTH" | "SCALE";
+          planId: "RESELLER" | "STARTER" | "GROWTH" | "PRO" | "FREE" | "SCALE";
           billingCycle?: "MONTHLY" | "ANNUALLY";
         };
         if (!body.planId) {
@@ -3508,6 +3509,18 @@ export function createCaterlogApiServer(
         if (!dispatched) {
           throw new HttpError(404, `Order "${shortCode}" not found.`);
         }
+        if (isDatabaseMode && shortCode.toUpperCase().startsWith("DS-")) {
+          await propagateDropshipShipmentToReseller(
+            shortCode,
+            {
+              status: "OUT_FOR_DELIVERY",
+              riderPhone: body.riderPhone,
+              dispatchedAt: new Date(),
+            },
+            tenantPool,
+          );
+        }
+        await engine.flushPersistence();
         return sendJson(res, 200, engine.serializeState());
       }
 
@@ -3836,7 +3849,7 @@ export function createCaterlogApiServer(
           if (!slugParam) {
             throw new HttpError(404, "Storefront slug is required.");
           }
-          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam, true);
           if (!loaded) {
             throw new HttpError(
               404,
@@ -3895,7 +3908,7 @@ export function createCaterlogApiServer(
           if (!slugParam) {
             throw new HttpError(404, "Storefront slug is required.");
           }
-          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam, true);
           if (!loaded) {
             throw new HttpError(
               404,
@@ -3953,7 +3966,7 @@ export function createCaterlogApiServer(
           if (!slugParam) {
             throw new HttpError(404, "Storefront slug is required.");
           }
-          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam, true);
           if (!loaded) {
             throw new HttpError(
               404,
@@ -4025,7 +4038,7 @@ export function createCaterlogApiServer(
           if (!slugParam) {
             throw new HttpError(404, "Storefront slug is required.");
           }
-          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam, true);
           if (!loaded) {
             throw new HttpError(
               404,
@@ -4108,6 +4121,7 @@ export function createCaterlogApiServer(
                   shippingZoneName: placedOrder.shippingZoneName,
                   status: "PENDING_PAYMENT",
                   totalAmountKobo: placedOrder.totalAmountKobo,
+                  shippingFeeKobo: placedOrder.shippingFeeKobo,
                   supplierShareKobo: placedOrder.supplierShareKobo ?? 0n,
                   resellerShareKobo:
                     placedOrder.resellerShareKobo ??
@@ -4166,7 +4180,7 @@ export function createCaterlogApiServer(
         }
         let storefrontEngine = engine;
         if (isDatabaseMode) {
-          const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+          const loaded = await tenantPool.getOrLoadBySlug(slugParam, true);
           if (!loaded) {
             throw new HttpError(
               404,
@@ -4263,6 +4277,7 @@ export function createCaterlogApiServer(
                   shippingZoneName: paidOrder.shippingZoneName,
                   status: "PAID",
                   totalAmountKobo: paidOrder.totalAmountKobo,
+                  shippingFeeKobo: paidOrder.shippingFeeKobo,
                   supplierShareKobo: paidOrder.supplierShareKobo ?? 0n,
                   resellerShareKobo:
                     paidOrder.resellerShareKobo ?? paidOrder.totalAmountKobo,
@@ -4315,7 +4330,7 @@ export function createCaterlogApiServer(
           const slugParam =
             parts.length >= 2 ? decodeURIComponent(parts[0] || "").trim() : "";
           if (slugParam) {
-            const loaded = await tenantPool.getOrLoadBySlug(slugParam);
+            const loaded = await tenantPool.getOrLoadBySlug(slugParam, true);
             if (!loaded) {
               throw new HttpError(
                 404,
@@ -4323,7 +4338,27 @@ export function createCaterlogApiServer(
               );
             }
             storefrontEngine = loaded;
+            const sfFlags = await getVendorAdminFlags({
+              vendorId: storefrontEngine.vendor.id,
+            });
+            if (sfFlags?.storePaused) {
+              throw new HttpError(
+                503,
+                "This store is temporarily unavailable and cannot accept new bookings.",
+              );
+            }
           }
+        }
+        const vendorPlanOrRole = String(
+          storefrontEngine.vendor.subscription?.planId ||
+            storefrontEngine.vendor.role ||
+            "GROWTH",
+        ).toUpperCase();
+        if (vendorPlanOrRole === "RESELLER" || vendorPlanOrRole === "FREE") {
+          throw new HttpError(
+            403,
+            "Advance product booking on storefront is available for Solo Brand (Starter), Growth, and Concierge (Pro) stores.",
+          );
         }
         const body = JSON.parse((await readRawBody(req)) || "{}") as {
           clientName: string;
@@ -4350,25 +4385,74 @@ export function createCaterlogApiServer(
             "clientName, clientPhone, and productSku are required.",
           );
         }
+        const targetProduct = storefrontEngine.products.find(
+          (p) =>
+            p.skuCode.toUpperCase() === body.productSku.trim().toUpperCase(),
+        );
+        if (!targetProduct) {
+          throw new HttpError(404, `Product "${body.productSku}" not found.`);
+        }
+        if (targetProduct.customFields?.isBookable !== "true") {
+          throw new HttpError(
+            400,
+            "This product is not enabled for advance booking.",
+          );
+        }
+        const moq = Math.max(
+          1,
+          Number(targetProduct.customFields?.bookingMoq || 1),
+        );
+        const leadDays = Math.max(
+          1,
+          Number(targetProduct.customFields?.bookingLeadTimeDays || 3),
+        );
+        const depositPercent = Math.min(
+          100,
+          Math.max(
+            10,
+            Number(targetProduct.customFields?.bookingDepositPercent || 50),
+          ),
+        );
+        const requestedQty = Math.max(1, Number(body.quantity) || 1);
+        if (requestedQty < moq) {
+          throw new HttpError(
+            400,
+            `Minimum booking quantity (MOQ) for ${targetProduct.name} is ${moq} units.`,
+          );
+        }
+        const minDeliveryDate = new Date(
+          Date.now() + leadDays * 24 * 60 * 60 * 1000,
+        )
+          .toISOString()
+          .slice(0, 10);
+        const deliveryDate =
+          body.targetDeliveryDate && body.targetDeliveryDate >= minDeliveryDate
+            ? body.targetDeliveryDate
+            : minDeliveryDate;
+
         const created = storefrontEngine.saveWholesaleBooking({
           clientName: body.clientName.trim(),
           clientOrganization: body.clientOrganization?.trim(),
           clientPhone: body.clientPhone.trim(),
           clientType: body.clientType || "VIP_BUYER",
           channel: "PORTAL",
-          productSku: body.productSku.trim(),
-          quantity: Math.max(1, Number(body.quantity) || 1),
-          targetDeliveryDate:
-            body.targetDeliveryDate ||
-            new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)
-              .toISOString()
-              .slice(0, 10),
+          productSku: targetProduct.skuCode,
+          quantity: requestedQty,
+          targetDeliveryDate: deliveryDate,
           notes: body.notes?.trim() || "Submitted via Storefront",
         });
         await storefrontEngine.flushPersistence();
+        const totalAmountNaira =
+          Math.round(Number(targetProduct.basePriceKobo) / 100) * requestedQty;
+        const depositAmountNaira = Math.round(
+          (totalAmountNaira * depositPercent) / 100,
+        );
         return sendJson(res, 201, {
           status: "created",
           booking: created,
+          depositPercent,
+          depositAmountNaira,
+          totalAmountNaira,
         });
       }
 
@@ -4813,6 +4897,7 @@ export function createCaterlogApiServer(
                   shippingZoneName: paidOrder.shippingZoneName,
                   status: "PAID",
                   totalAmountKobo: paidOrder.totalAmountKobo,
+                  shippingFeeKobo: paidOrder.shippingFeeKobo,
                   supplierShareKobo: paidOrder.supplierShareKobo ?? 0n,
                   resellerShareKobo:
                     paidOrder.resellerShareKobo ?? paidOrder.totalAmountKobo,

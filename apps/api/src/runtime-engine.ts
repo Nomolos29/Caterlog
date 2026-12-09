@@ -7501,8 +7501,14 @@ export class CaterlogStage1Engine {
 
     const resellerSub = this.vendor.monnifySubAccountCode?.trim() || undefined;
     const activeRule = this.settlementSplitRules.find((r) => r.isActive) ?? this.settlementSplitRules[0];
-    const platformFeePct = Number(((activeRule?.platformFeeBps ?? 150) / 100).toFixed(2));
-    const platformFeeKobo = (totalAmountKobo * BigInt(Math.round(platformFeePct * 100))) / 10000n;
+    const platformFeeBps = this.vendor.subscription?.platformFeeBps ?? activeRule?.platformFeeBps ?? 150;
+    // Charge platform fee ONLY on product merchandise subtotal — never tax shipping fees
+    const productSubtotalKobo =
+      totalAmountKobo > shippingFeeKobo ? totalAmountKobo - shippingFeeKobo : totalAmountKobo;
+    const platformFeeKobo = (productSubtotalKobo * BigInt(platformFeeBps)) / 10000n;
+    const effectivePlatformPct = Number(
+      Math.min(20, Math.max(0, Number((platformFeeKobo * 10000n) / totalAmountKobo) / 100)).toFixed(2)
+    );
 
     // Check whether any cart item is a mirrored supplier product
     let hasMirroredItem = false;
@@ -7545,7 +7551,7 @@ export class CaterlogStage1Engine {
               {
                 subAccountCode: resellerSub,
                 feePercentage: 100,
-                splitPercentage: Number(Math.max(1, 100 - platformFeePct).toFixed(2)),
+                splitPercentage: Number(Math.max(1, 100 - effectivePlatformPct).toFixed(2)),
                 feeBearer: true,
               },
             ]
@@ -7578,7 +7584,7 @@ export class CaterlogStage1Engine {
     const supplierPct = Number(
       Math.min(98, Math.max(1, Number((supplierShareKobo * 10000n) / totalAmountKobo) / 100)).toFixed(2)
     );
-    const resellerPct = Number(Math.max(0, 100 - supplierPct - platformFeePct).toFixed(2));
+    const resellerPct = Number(Math.max(0, 100 - supplierPct - effectivePlatformPct).toFixed(2));
 
     const incomeSplitConfig =
       supplierSubAccountCode && resellerSub

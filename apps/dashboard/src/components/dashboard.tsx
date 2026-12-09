@@ -334,12 +334,16 @@ export function Dashboard() {
     if (!authSession || standbyLocked || typeof window === "undefined") return;
     let cancelled = false;
 
+    let pollTick = 0;
+
     const pollLiveNotifications = async () => {
       if (document.visibilityState !== "visible") return;
+      pollTick += 1;
       try {
         const res = await api.getLiveNotifications();
         if (cancelled || !Array.isArray(res.notifications)) return;
 
+        let hasNewEvent = false;
         // Seed seen keys on first fetch so existing history doesn't spam toasts on reload
         if (!liveNotifInitializedRef.current) {
           res.notifications.forEach((n) => seenLiveNotifKeysRef.current.add(n.notificationKey));
@@ -348,6 +352,7 @@ export function Dashboard() {
           for (const n of res.notifications) {
             if (!seenLiveNotifKeysRef.current.has(n.notificationKey)) {
               seenLiveNotifKeysRef.current.add(n.notificationKey);
+              hasNewEvent = true;
               if (!n.isRead && !n.isDismissed) {
                 notify.info(n.message, n.category === "ANNOUNCEMENT" ? `📢 ${n.title}` : n.title);
               }
@@ -366,6 +371,11 @@ export function Dashboard() {
           if (prevKeySig === nextKeySig) return prev;
           return { ...prev, notifications: res.notifications };
         });
+
+        // Stream live storefront orders, payments, bookings & mirrored stock into the Dashboard automatically
+        if (hasNewEvent || pollTick % 3 === 0) {
+          void loadState();
+        }
       } catch {
         // Non-fatal background sync
       }
