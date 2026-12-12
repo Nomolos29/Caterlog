@@ -18,6 +18,12 @@ import { FilterIcon, ExportIcon, PlusIcon } from "../icons";
 import { EmptyState } from "../ui/empty-state";
 import { notify } from "../ui/feedback-provider";
 import { TableActionMenu } from "../ui/table-action-menu";
+import {
+  UniversalRecordFilter,
+  createDefaultUniversalFilter,
+  matchesUniversalDateFilter,
+  type UniversalRecordFilterState,
+} from "../ui/universal-record-filter";
 import { ManualOrderCreatorModal } from "../modals/manual-order-creator-modal";
 
 interface OrdersViewProps {
@@ -221,12 +227,19 @@ export function OrdersView({
     (dateFilter !== "ALL" ? 1 : 0) +
     (zoneFilter !== "ALL" ? 1 : 0);
 
+  const [universalFilter, setUniversalFilter] = useState<UniversalRecordFilterState>(() =>
+    createDefaultUniversalFilter("ALL", "ALL")
+  );
+
   const filteredOrders = orders.filter((o) => {
-    if (statusFilter === "PENDING_PAYMENT" && o.status !== "PENDING_PAYMENT" && o.status !== "PARTIALLY_PAID") return false;
-    if (statusFilter === "OUT_FOR_DELIVERY" && o.status !== "OUT_FOR_DELIVERY" && o.status !== "FULFILLED") return false;
-    if (statusFilter !== "ALL" && statusFilter !== "PENDING_PAYMENT" && statusFilter !== "OUT_FOR_DELIVERY" && o.status !== statusFilter) return false;
-    if (channelFilter !== "ALL" && (o.salesChannel || "WHATSAPP") !== channelFilter) return false;
+    const effectiveStatus = universalFilter.group !== "ALL" ? universalFilter.group : statusFilter;
+    const effectiveChannel = universalFilter.channel !== "ALL" ? universalFilter.channel : channelFilter;
+    if (effectiveStatus === "PENDING_PAYMENT" && o.status !== "PENDING_PAYMENT" && o.status !== "PARTIALLY_PAID") return false;
+    if (effectiveStatus === "OUT_FOR_DELIVERY" && o.status !== "OUT_FOR_DELIVERY" && o.status !== "FULFILLED") return false;
+    if (effectiveStatus !== "ALL" && effectiveStatus !== "PENDING_PAYMENT" && effectiveStatus !== "OUT_FOR_DELIVERY" && o.status !== effectiveStatus) return false;
+    if (effectiveChannel !== "ALL" && (o.salesChannel || "WHATSAPP") !== effectiveChannel) return false;
     if (zoneFilter !== "ALL" && (o.shippingZoneName || "") !== zoneFilter) return false;
+    if (!matchesUniversalDateFilter(o.createdAt, universalFilter)) return false;
     if (dateFilter !== "ALL") {
       const createdMs = new Date(o.createdAt).getTime();
       const nowMs = Date.now();
@@ -1788,23 +1801,50 @@ export function OrdersView({
         ))}
       </div>
 
-      {/* Search Bar */}
-      <div className="flex items-center gap-3">
-        <input
-          type="text"
-          placeholder="Search by order code, customer name or phone..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full max-w-sm px-3.5 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-600 bg-white"
+      {/* Search & Universal Date/Channel/Group Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 flex-1 min-w-[220px] max-w-sm">
+          <input
+            type="text"
+            placeholder="Search by order code, customer name or phone..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full px-3.5 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-600 bg-white"
+          />
+          {search && (
+            <button
+              onClick={() => setSearch("")}
+              className="text-xs text-gray-400 hover:text-gray-600 cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        <UniversalRecordFilter
+          value={universalFilter}
+          onChange={(next) => {
+            setUniversalFilter(next);
+            if (next.group !== universalFilter.group) setStatusFilter(next.group);
+          }}
+          groupLabel="Order Status"
+          channelOptions={[
+            { value: "ALL", label: "All Channels" },
+            { value: "WHATSAPP", label: "WhatsApp" },
+            { value: "WEB_STOREFRONT", label: "Web Storefront" },
+            { value: "INSTAGRAM", label: "Instagram" },
+            { value: "FACEBOOK", label: "Facebook" },
+            { value: "PAYMENT_LINK", label: "Payment Link" },
+            { value: "RESELLER_NETWORK", label: "Reseller Network" },
+          ]}
+          groupOptions={[
+            { value: "ALL", label: "All Statuses" },
+            { value: "PENDING_PAYMENT", label: "Pending Payment" },
+            { value: "PAID", label: "Paid" },
+            { value: "PROCESSING", label: "Processing" },
+            { value: "OUT_FOR_DELIVERY", label: "Fulfilled / Shipped" },
+            { value: "EXPIRED", label: "Expired" },
+          ]}
         />
-        {search && (
-          <button
-            onClick={() => setSearch("")}
-            className="text-xs text-gray-400 hover:text-gray-600"
-          >
-            Clear
-          </button>
-        )}
       </div>
 
       {/* Orders Content: Dedicated Clean Account Guide vs Table */}

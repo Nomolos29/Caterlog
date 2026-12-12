@@ -2557,14 +2557,14 @@ export class TenantEnginePool {
       const nowMs = Date.now();
       cached.lastAccessMs = nowMs;
       if (!fastWebhookMode) {
-        // Always sync fresh PostgreSQL state across serverless instances so newly created products
-        // and storefront orders never disappear or lag behind on warm Lambda containers.
-        if (forceRefreshSuppliers || nowMs - cached.lastSyncMs >= 2_500) {
+        // Sync fresh PostgreSQL state at most once every 45s (or immediately on forceRefresh / write invalidation)
+        // to keep serverless Lambdas fresh while preventing excessive Neon network transfer.
+        if (forceRefreshSuppliers || nowMs - cached.lastSyncMs >= 45_000) {
           await cached.engine.syncFromDatabase().catch(() => {});
           cached.lastSyncMs = Date.now();
+          await cached.engine.expireOverdueOrders().catch(() => {});
+          await refreshMirroredProductsFromSuppliers(cached.engine);
         }
-        await cached.engine.expireOverdueOrders().catch(() => {});
-        await refreshMirroredProductsFromSuppliers(cached.engine);
       }
       if (forceRefreshSuppliers && !fastWebhookMode) {
         const [liveSuppliers, downstreamResellers] = await Promise.all([

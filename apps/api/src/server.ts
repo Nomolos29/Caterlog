@@ -372,7 +372,7 @@ export function createCaterlogApiServer(
       req.url ?? "/",
       `http://${req.headers.host ?? "localhost"}`,
     );
-    const path = url.pathname;
+    const path = url.pathname.replace(/\/{2,}/g, "/").replace(/\/+$/, "") || "/";
     let engine = defaultEngine;
     const isSecureRequest =
       req.headers["x-forwarded-proto"] === "https" ||
@@ -463,7 +463,9 @@ export function createCaterlogApiServer(
         if (authenticatedTenant) {
           const tenantEngine = await tenantPool.getOrLoadBySlug(
             authenticatedTenant.vendorSlug,
-            path === "/api/v1/vendor/state",
+            path === "/api/v1/vendor/state" &&
+              (url.searchParams.get("refresh") === "true" ||
+                url.searchParams.get("sync") === "true"),
           );
           if (tenantEngine) {
             engine = tenantEngine;
@@ -2525,8 +2527,12 @@ export function createCaterlogApiServer(
 
       // 7. Dashboard REST API: Full Vendor State (`GET /api/v1/vendor/state`)
       if (req.method === "GET" && path === "/api/v1/vendor/state") {
-        // Always sync fresh PostgreSQL state (catches Super Admin price/stock edits & storefront orders live)
-        if (isDatabaseMode) {
+        // Sync from PostgreSQL only when explicitly requested (TenantEnginePool already syncs stale/invalidated engines)
+        if (
+          isDatabaseMode &&
+          (url.searchParams.get("refresh") === "true" ||
+            url.searchParams.get("sync") === "true")
+        ) {
           await engine.syncFromDatabase();
         }
         return sendJson(res, 200, engine.serializeState());

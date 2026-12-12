@@ -377,8 +377,8 @@ export function Dashboard() {
           return { ...prev, notifications: res.notifications };
         });
 
-        // Stream live storefront orders, payments, bookings & mirrored stock into the Dashboard automatically
-        if (hasNewEvent || pollTick % 3 === 0) {
+        // Only re-fetch full Dashboard state when an actual new event arrives (prevents excessive Neon DB transfer)
+        if (hasNewEvent) {
           void loadState();
         }
       } catch {
@@ -387,7 +387,7 @@ export function Dashboard() {
     };
 
     void pollLiveNotifications();
-    const intervalId = window.setInterval(() => void pollLiveNotifications(), 8_000);
+    const intervalId = window.setInterval(() => void pollLiveNotifications(), 30_000);
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") {
         void pollLiveNotifications();

@@ -3,6 +3,13 @@
 import React, { useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { TableActionMenu } from "../ui/table-action-menu";
+import {
+  UniversalRecordFilter,
+  createDefaultUniversalFilter,
+  getUniversalDateWindow,
+  matchesUniversalDateFilter,
+  type UniversalRecordFilterState,
+} from "../ui/universal-record-filter";
 import type {
   VendorAnalytics,
   OrderItem,
@@ -107,11 +114,39 @@ export function AnalyticsView({
   onNavigateToProducts,
   onOpenTour,
 }: AnalyticsViewProps) {
-  const [timeRange, setTimeRange] = useState<"7D" | "30D" | "90D" | "YTD">("30D");
-  const [activeChannelFilter, setActiveChannelFilter] = useState<OriginChannelId>("ALL");
-  const [activeQuestionTab, setActiveQuestionTab] = useState<
-    "SUMMARY" | "PROFITABILITY" | "FUNNEL" | "MERCHANDISING" | "TRUST"
-  >("SUMMARY");
+  const [recordFilter, setRecordFilter] = useState<UniversalRecordFilterState>(() =>
+    createDefaultUniversalFilter("30D", "SUMMARY")
+  );
+  const dateWindow = useMemo(() => getUniversalDateWindow(recordFilter), [recordFilter]);
+  const timeRange = dateWindow.label;
+  const activeChannelFilter = (recordFilter.channel || "ALL") as OriginChannelId;
+  const setActiveChannelFilter = (ch: OriginChannelId) =>
+    setRecordFilter((prev) => ({ ...prev, channel: ch }));
+  const activeQuestionTab = (recordFilter.group || "SUMMARY") as
+    | "SUMMARY"
+    | "PROFITABILITY"
+    | "FUNNEL"
+    | "MERCHANDISING"
+    | "TRUST";
+  const setActiveQuestionTab = (
+    tab: "SUMMARY" | "PROFITABILITY" | "FUNNEL" | "MERCHANDISING" | "TRUST"
+  ) => setRecordFilter((prev) => ({ ...prev, group: tab }));
+
+  const dateFilteredOrders = useMemo(
+    () => orders.filter((o) => matchesUniversalDateFilter(o.createdAt, recordFilter)),
+    [orders, recordFilter]
+  );
+
+  const filteredOrders = useMemo(
+    () =>
+      activeChannelFilter === "ALL"
+        ? dateFilteredOrders
+        : dateFilteredOrders.filter(
+            (o) => resolveDetailedOriginChannel(o) === activeChannelFilter
+          ),
+    [dateFilteredOrders, activeChannelFilter]
+  );
+
   const [chartType, setChartType] = useState<"AREA" | "BAR">("AREA");
   const [hoveredBucketIdx, setHoveredBucketIdx] = useState<number | null>(null);
   const [digestModalCategory, setDigestModalCategory] = useState<
@@ -128,22 +163,9 @@ export function AnalyticsView({
     setTimeout(() => setBlastToast(null), 4500);
   };
 
-  const rangeMultiplier = useMemo(() => {
-    switch (timeRange) {
-      case "7D":
-        return 35n; // 0.35x scaled by 100
-      case "30D":
-        return 100n; // 1.00x
-      case "90D":
-        return 275n; // 2.75x
-      case "YTD":
-        return 640n; // 6.40x
-    }
-  }, [timeRange]);
-
-  const scaleKobo = (kobo: bigint): bigint => (kobo * rangeMultiplier) / 100n;
-  const scaleCount = (count: number): number =>
-    Math.max(1, Math.round((count * Number(rangeMultiplier)) / 100));
+  // True 1:1 unscaled values from filteredOrders (no synthetic multiplier distortion)
+  const scaleKobo = (kobo: bigint): bigint => kobo;
+  const scaleCount = (count: number): number => count;
 
   // ============================================================================
   // 1. FINANCIAL & CASH-FLOW HEALTH (DECIMAL-SAFE KOBO ENGINE)
@@ -164,14 +186,7 @@ export function AnalyticsView({
     let awaitingDeliveryCount = 0;
     let cancelledRtoCount = 0;
 
-    const rangeDays = timeRange === "7D" ? 7 : timeRange === "30D" ? 30 : timeRange === "90D" ? 90 : null;
-    const cutoffMs = rangeDays !== null ? Date.now() - rangeDays * 24 * 60 * 60 * 1000 : 0;
-    const rangeOrders = rangeDays !== null
-      ? orders.filter((o) => {
-          const ts = new Date(o.createdAt).getTime();
-          return !Number.isNaN(ts) && ts >= cutoffMs;
-        })
-      : orders;
+    const rangeOrders = filteredOrders;
 
     for (const o of rangeOrders) {
       const totalKobo = parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira);
@@ -263,7 +278,7 @@ export function AnalyticsView({
       awaitingDeliveryCount,
       cancelledRtoCount,
     };
-  }, [orders, timeRange]);
+  }, [filteredOrders]);
 
   // ============================================================================
   // 2. SALES FUNNEL & CONVERSATIONAL CONVERSION METRICS
@@ -343,14 +358,7 @@ export function AnalyticsView({
       },
     ];
 
-    const rangeDays = timeRange === "7D" ? 7 : timeRange === "30D" ? 30 : timeRange === "90D" ? 90 : null;
-    const cutoffMs = rangeDays !== null ? Date.now() - rangeDays * 24 * 60 * 60 * 1000 : 0;
-    const rangeOrders = rangeDays !== null
-      ? orders.filter((o) => {
-          const ts = new Date(o.createdAt).getTime();
-          return !Number.isNaN(ts) && ts >= cutoffMs;
-        })
-      : orders;
+    const rangeOrders = dateFilteredOrders;
 
     // Add live orders into their respective origin channel buckets
     for (const o of rangeOrders) {
@@ -424,7 +432,7 @@ export function AnalyticsView({
         avgTakeoverSpeedSec: 60,
       },
     };
-  }, [orders, products, chatMessages, timeRange]);
+  }, [dateFilteredOrders, products, chatMessages]);
 
   // ============================================================================
   // 3. MERCHANDISING & PREDICTIVE PRODUCT INTELLIGENCE
@@ -434,7 +442,7 @@ export function AnalyticsView({
       const availableUnits = Math.max(0, (p.stockTotal ?? 0) - (p.stockReserved ?? 0));
       const unitCostKobo = nairaToKoboBigInt(Math.round(p.basePriceNaira * 0.68));
       const stockValuationAtCostKobo = unitCostKobo * BigInt(availableUnits);
-      const skuPaidOrders = orders.filter(
+      const skuPaidOrders = filteredOrders.filter(
         (o) =>
           o.productSku === p.skuCode &&
           (o.status === "PAID" || o.status === "OUT_FOR_DELIVERY" || o.status === "FULFILLED")
@@ -567,7 +575,7 @@ export function AnalyticsView({
       promotionTracker,
       opportunityAlerts,
     };
-  }, [products, rangeMultiplier]);
+  }, [products, filteredOrders]);
 
   // ============================================================================
   // 4. TRUST SCORE & DROPSHIPPING NETWORK METRICS
@@ -601,7 +609,7 @@ export function AnalyticsView({
     );
 
     const topResellers = resellerMirrors.map((mirror) => {
-      const mirrorOrders = orders.filter(
+      const mirrorOrders = filteredOrders.filter(
         (o) =>
           (o.status === "PAID" || o.status === "OUT_FOR_DELIVERY" || o.status === "FULFILLED") &&
           (o.isDropship || o.salesChannel === "RESELLER_NETWORK") &&
@@ -728,7 +736,20 @@ export function AnalyticsView({
       ordersCount: number;
     }> = [];
 
-    if (timeRange === "7D") {
+    if (dateWindow.isSingleDay && dateWindow.startMs !== null) {
+      const hourLabels = ["12am", "4am", "8am", "12pm", "4pm", "8pm"];
+      const stepMs = 4 * 60 * 60 * 1000;
+      for (let i = 0; i < 6; i++) {
+        const startMs = dateWindow.startMs + i * stepMs;
+        buckets.push({
+          label: hourLabels[i] || `${i * 4}h`,
+          startMs,
+          endMs: startMs + stepMs,
+          revenueNaira: 0,
+          ordersCount: 0,
+        });
+      }
+    } else if (recordFilter.preset === "7D") {
       for (let i = 6; i >= 0; i--) {
         const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
         const startMs = d.getTime();
@@ -740,19 +761,16 @@ export function AnalyticsView({
           ordersCount: 0,
         });
       }
-    } else if (timeRange === "30D" || timeRange === "90D") {
-      const spanDays = timeRange === "30D" ? 30 : 90;
-      const spanMs = spanDays * 24 * 60 * 60 * 1000;
+    } else if (dateWindow.startMs !== null && dateWindow.endMs !== null && recordFilter.preset !== "THIS_YEAR") {
+      const spanMs = Math.max(24 * 60 * 60 * 1000, dateWindow.endMs - dateWindow.startMs);
       const bucketCount = 8;
       const stepMs = spanMs / bucketCount;
-      const endNow = now.getTime() + 1000;
-      const startWindow = endNow - spanMs;
       for (let i = 0; i < bucketCount; i++) {
-        const startMs = startWindow + i * stepMs;
+        const startMs = dateWindow.startMs + i * stepMs;
         const endMs = startMs + stepMs;
         const d = new Date(startMs);
         buckets.push({
-          label: i === bucketCount - 1 ? "Now" : `${monthNames[d.getMonth()]} ${d.getDate()}`,
+          label: `${monthNames[d.getMonth()]} ${d.getDate()}`,
           startMs,
           endMs,
           revenueNaira: 0,
@@ -773,7 +791,7 @@ export function AnalyticsView({
       }
     }
 
-    for (const o of orders) {
+    for (const o of filteredOrders) {
       if (
         o.status !== "PAID" &&
         o.status !== "PROCESSING" &&
@@ -827,22 +845,27 @@ export function AnalyticsView({
       };
     });
 
-    // Order Status Distribution for Pie/Bar Breakdown
-    const paidCnt = Math.max(1, financialHealth.deliveredOrdersCount);
-    const escrowCnt = Math.max(1, financialHealth.awaitingDeliveryCount);
-    const pendingCnt = Math.max(
-      1,
-      orders.filter((o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID").length || 3
+    // Order Status Distribution for Pie/Bar Breakdown (100% real filtered counts & amounts)
+    const paidCnt = financialHealth.deliveredOrdersCount;
+    const escrowCnt = financialHealth.awaitingDeliveryCount;
+    const pendingFiltered = filteredOrders.filter(
+      (o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID"
     );
-    const expiredRtoCnt = Math.max(1, financialHealth.cancelledRtoCount);
+    const pendingCnt = pendingFiltered.length;
+    const pendingTotalKobo = pendingFiltered.reduce(
+      (sum, o) => sum + parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira),
+      0n
+    );
+    const expiredRtoCnt = financialHealth.cancelledRtoCount;
     const totalStatusCnt = paidCnt + escrowCnt + pendingCnt + expiredRtoCnt;
+    const safeDenom = totalStatusCnt > 0 ? totalStatusCnt : 1;
 
     const statusSegments = [
       {
         id: "DELIVERED",
         label: "Delivered & Bank Settled",
         count: paidCnt,
-        pct: Math.round((paidCnt / totalStatusCnt) * 100),
+        pct: totalStatusCnt > 0 ? Math.round((paidCnt / safeDenom) * 100) : 0,
         color: "#0d5c3a",
         amountFormatted: formatKoboToNaira(financialHealth.liquidWithdrawableKobo),
       },
@@ -850,7 +873,7 @@ export function AnalyticsView({
         id: "ESCROW",
         label: "In Transit (Monnify Escrow)",
         count: escrowCnt,
-        pct: Math.round((escrowCnt / totalStatusCnt) * 100),
+        pct: totalStatusCnt > 0 ? Math.round((escrowCnt / safeDenom) * 100) : 0,
         color: "#00c068",
         amountFormatted: formatKoboToNaira(financialHealth.trustHeldEscrowKobo),
       },
@@ -858,15 +881,15 @@ export function AnalyticsView({
         id: "PENDING",
         label: "Awaiting Transfer (15m Lock)",
         count: pendingCnt,
-        pct: Math.round((pendingCnt / totalStatusCnt) * 100),
+        pct: totalStatusCnt > 0 ? Math.round((pendingCnt / safeDenom) * 100) : 0,
         color: "#f59e0b",
-        amountFormatted: `₦${(pendingCnt * 28500).toLocaleString()}`,
+        amountFormatted: formatKoboToNaira(pendingTotalKobo),
       },
       {
         id: "EXPIRED",
         label: "Expired / RTO Cancelled",
         count: expiredRtoCnt,
-        pct: Math.max(2, 100 - Math.round(((paidCnt + escrowCnt + pendingCnt) / totalStatusCnt) * 100)),
+        pct: totalStatusCnt > 0 ? Math.round((expiredRtoCnt / safeDenom) * 100) : 0,
         color: "#e11d48",
         amountFormatted: formatKoboToNaira(financialHealth.totalRtoLossKobo),
       },
@@ -881,11 +904,13 @@ export function AnalyticsView({
       activeOrderCount,
     };
   }, [
-    timeRange,
+    recordFilter,
+    dateWindow,
+    filteredOrders,
     activeChannelFilter,
     funnelAndChannels.channels,
     financialHealth,
-    orders,
+    workspaceRole,
   ]);
 
   return (
@@ -915,105 +940,48 @@ export function AnalyticsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="bg-white border border-gray-200 rounded-xl p-1 flex items-center text-xs font-semibold shadow-2xs">
-            {(["7D", "30D", "90D", "YTD"] as const).map((r) => (
-              <button
-                key={r}
-                onClick={() => setTimeRange(r)}
-                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  timeRange === r
-                    ? "bg-[#0d5c3a] text-white font-bold shadow-2xs"
-                    : "text-gray-600 hover:text-gray-900"
-                }`}
-              >
-                {r === "7D" ? "7 Days" : r === "30D" ? "30 Days" : r === "90D" ? "90 Days" : "YTD"}
-              </button>
-            ))}
-          </div>
+          <UniversalRecordFilter
+            value={recordFilter}
+            onChange={setRecordFilter}
+            defaultPreset="30D"
+            defaultGroup="SUMMARY"
+            groupLabel="Analytics Section / Group"
+            channelOptions={[
+              { value: "ALL", label: "All Channels" },
+              { value: "WHATSAPP_DIRECT", label: "WhatsApp Direct" },
+              { value: "WHATSAPP_STATUS", label: "WhatsApp Status" },
+              { value: "INSTAGRAM_DM_STORY", label: "Instagram DM / Story" },
+              { value: "FACEBOOK_STORY", label: "Facebook Story" },
+              { value: "AUTO_WEBSITE", label: "Website / Storefront" },
+            ]}
+            groupOptions={[
+              { value: "SUMMARY", label: "Executive Summary" },
+              { value: "PROFITABILITY", label: "1. Cash-Flow & Profitability" },
+              { value: "FUNNEL", label: "2. Conversion Funnel" },
+              { value: "MERCHANDISING", label: "3. Merchandising & SKUs" },
+              { value: "TRUST", label: "4. Trust & Payout SLA" },
+            ]}
+          />
 
           {onOpenTour && (
             <button
               onClick={onOpenTour}
-              className="text-xs font-semibold px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 hover:bg-emerald-100 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+              className="text-xs font-semibold px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 hover:bg-emerald-100 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95"
               title="Learn how 4-Pillar Commercial Analytics &amp; Kobo Accounting work"
             >
               <span>🧭</span>
-              <span className="hidden sm:inline">Analytics Guide</span>
-              <span className="sm:hidden">Guide</span>
+              <span className="hidden sm:inline">Guide</span>
             </button>
           )}
 
           <button
             onClick={handleExportCsv}
-            className="text-xs font-semibold px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-gray-800 hover:bg-gray-50 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+            className="text-xs font-semibold px-3.5 py-2 rounded-xl bg-white border border-gray-200 text-gray-800 hover:bg-gray-50 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95"
           >
             <span>📥</span>
-            <span>Export Ledger CSV</span>
+            <span>Export CSV</span>
           </button>
         </div>
-      </div>
-
-      {/* EXECUTIVE PILLAR FILTER CONTROL */}
-      <div data-tour="analytics-pillar-nav" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 bg-white p-2 rounded-2xl border border-gray-200/80 shadow-2xs">
-        <button
-          onClick={() => setActiveQuestionTab("SUMMARY")}
-          className={`p-3 rounded-xl text-left transition-all cursor-pointer border ${
-            activeQuestionTab === "SUMMARY"
-              ? "bg-[#0d5c3a] text-white border-[#0d5c3a] shadow-xs"
-              : "bg-gray-50/70 text-gray-700 border-gray-200/60 hover:bg-gray-100"
-          }`}
-        >
-          <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">Executive Overview</div>
-          <div className="text-xs font-bold mt-0.5">Summary Dashboard</div>
-        </button>
-
-        <button
-          onClick={() => setActiveQuestionTab("PROFITABILITY")}
-          className={`p-3 rounded-xl text-left transition-all cursor-pointer border ${
-            activeQuestionTab === "PROFITABILITY"
-              ? "bg-[#0d5c3a] text-white border-[#0d5c3a] shadow-xs"
-              : "bg-gray-50/70 text-gray-700 border-gray-200/60 hover:bg-gray-100"
-          }`}
-        >
-          <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">1. Cash-Flow Health</div>
-          <div className="text-xs font-bold mt-0.5">Am I Profitable?</div>
-        </button>
-
-        <button
-          onClick={() => setActiveQuestionTab("FUNNEL")}
-          className={`p-3 rounded-xl text-left transition-all cursor-pointer border ${
-            activeQuestionTab === "FUNNEL"
-              ? "bg-[#0d5c3a] text-white border-[#0d5c3a] shadow-xs"
-              : "bg-gray-50/70 text-gray-700 border-gray-200/60 hover:bg-gray-100"
-          }`}
-        >
-          <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">2. Conversion Funnel</div>
-          <div className="text-xs font-bold mt-0.5">Where is Drop-off?</div>
-        </button>
-
-        <button
-          onClick={() => setActiveQuestionTab("MERCHANDISING")}
-          className={`p-3 rounded-xl text-left transition-all cursor-pointer border ${
-            activeQuestionTab === "MERCHANDISING"
-              ? "bg-[#0d5c3a] text-white border-[#0d5c3a] shadow-xs"
-              : "bg-gray-50/70 text-gray-700 border-gray-200/60 hover:bg-gray-100"
-          }`}
-        >
-          <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">3. Merchandising</div>
-          <div className="text-xs font-bold mt-0.5">What is Moving?</div>
-        </button>
-
-        <button
-          onClick={() => setActiveQuestionTab("TRUST")}
-          className={`p-3 rounded-xl text-left transition-all cursor-pointer border ${
-            activeQuestionTab === "TRUST"
-              ? "bg-[#0d5c3a] text-white border-[#0d5c3a] shadow-xs"
-              : "bg-gray-50/70 text-gray-700 border-gray-200/60 hover:bg-gray-100"
-          }`}
-        >
-          <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">4. Trust &amp; SLA</div>
-          <div className="text-xs font-bold mt-0.5">Instant Payouts?</div>
-        </button>
       </div>
 
       {/* ==========================================================================
@@ -1021,53 +989,6 @@ export function AnalyticsView({
          ========================================================================== */}
       {activeQuestionTab === "SUMMARY" && (
         <section className="space-y-6">
-          {/* 1. Compact Interactive Origin Channel Filter Pills */}
-          <div className="flex items-center justify-between gap-3 flex-wrap bg-white px-4 py-3 rounded-2xl border border-gray-200/80 shadow-2xs">
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 whitespace-nowrap mr-1">
-                Filter Charts by Channel:
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveChannelFilter("ALL")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                  activeChannelFilter === "ALL"
-                    ? "bg-[#0d5c3a] text-white shadow-2xs"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                }`}
-              >
-                All Channels (100%)
-              </button>
-              {funnelAndChannels.channels.map((ch) => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() =>
-                    setActiveChannelFilter(activeChannelFilter === ch.id ? "ALL" : ch.id)
-                  }
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-                    activeChannelFilter === ch.id
-                      ? "bg-[#0d5c3a] text-white shadow-2xs"
-                      : "bg-gray-50 text-gray-700 border border-gray-200 hover:bg-gray-100"
-                  }`}
-                >
-                  <span>{ch.icon}</span>
-                  <span>{ch.shortLabel}</span>
-                  <span className="opacity-75 text-[10px]">({ch.sharePercent}%)</span>
-                </button>
-              ))}
-            </div>
-            {activeChannelFilter !== "ALL" && (
-              <button
-                type="button"
-                onClick={() => setActiveChannelFilter("ALL")}
-                className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer whitespace-nowrap"
-              >
-                Reset Filter
-              </button>
-            )}
-          </div>
-
           {/* 2. Top 4 Clean Executive KPI Cards (Click any card to open Full Category Digest) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* KPI 1: Net Realized Profit */}

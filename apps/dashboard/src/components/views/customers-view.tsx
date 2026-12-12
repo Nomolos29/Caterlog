@@ -4,6 +4,12 @@ import { api } from "@/lib/api";
 import type { CustomerRecordItem, DiscountItem, OrderItem, VendorState } from "@/lib/types";
 import { EmptyState } from "../ui/empty-state";
 import { TableActionMenu } from "../ui/table-action-menu";
+import {
+  UniversalRecordFilter,
+  createDefaultUniversalFilter,
+  matchesUniversalDateFilter,
+  type UniversalRecordFilterState,
+} from "../ui/universal-record-filter";
 
 interface CustomerProfile {
   id: string;
@@ -205,6 +211,10 @@ export function CustomersView({
       ) ?? null
     : null;
 
+  const [universalFilter, setUniversalFilter] = useState<UniversalRecordFilterState>(() =>
+    createDefaultUniversalFilter("ALL", "ALL")
+  );
+
   // Filtered list
   const filteredCustomers = useMemo(() => {
     return customers.filter((c) => {
@@ -212,10 +222,15 @@ export function CustomersView({
         c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.phone.includes(searchQuery) ||
         c.location.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesTag = selectedTag === "ALL" || c.tag === selectedTag;
-      return matchesSearch && matchesTag;
+      const effectiveTag = universalFilter.group !== "ALL" ? universalFilter.group : selectedTag;
+      const matchesTag = effectiveTag === "ALL" || c.tag === effectiveTag;
+      const matchesDate =
+        universalFilter.preset === "ALL" ||
+        c.orders.some((o) => matchesUniversalDateFilter(o.createdAt, universalFilter)) ||
+        matchesUniversalDateFilter(c.lastOrderDate, universalFilter);
+      return matchesSearch && matchesTag && matchesDate;
     });
-  }, [customers, searchQuery, selectedTag]);
+  }, [customers, searchQuery, selectedTag, universalFilter]);
 
   // CSV Export
   const handleExportCSV = () => {
@@ -420,7 +435,26 @@ export function CustomersView({
               />
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <UniversalRecordFilter
+                value={universalFilter}
+                onChange={(next) => {
+                  setUniversalFilter(next);
+                  if (next.group !== universalFilter.group) {
+                    setSelectedTag(next.group as "ALL" | "VIP" | "Repeat" | "New");
+                  }
+                }}
+                groupLabel="Customer Segment"
+                groupOptions={[
+                  { value: "ALL", label: "All Segments" },
+                  { value: "VIP", label: "VIP" },
+                  { value: "Repeat", label: "Repeat" },
+                  { value: "New", label: "New" },
+                ]}
+              />
+            </div>
+
+            <div className="hidden items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
               {(["ALL", "VIP", "Repeat", "New"] as const).map((tag) => (
                 <button
                   key={tag}

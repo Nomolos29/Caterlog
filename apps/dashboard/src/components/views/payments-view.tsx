@@ -5,6 +5,13 @@ import type { OrderItem, VendorProfile, PayoutWithdrawalItem, SettlementSplitRul
 import { EmptyState } from "../ui/empty-state";
 import { notify } from "../ui/feedback-provider";
 import { TableActionMenu } from "../ui/table-action-menu";
+import {
+  UniversalRecordFilter,
+  createDefaultUniversalFilter,
+  getUniversalDateWindow,
+  matchesUniversalDateFilter,
+  type UniversalRecordFilterState,
+} from "../ui/universal-record-filter";
 import { api } from "@/lib/api";
 
 interface PaymentsViewProps {
@@ -58,6 +65,8 @@ const buildTransactions = (orders: OrderItem[] = []): TransactionItem[] => {
       return {
         id: `tx-${o.id || idx}`,
         orderCode: o.shortCode,
+        rawDateIso: o.paidAt || o.createdAt,
+        salesChannel: o.salesChannel || "WHATSAPP",
         amount: gross,
         gatewayRef: o.invoiceReference || `MNFY-${o.shortCode}`,
         date: orderDate.toLocaleDateString("en-GB", {
@@ -267,8 +276,24 @@ export function PaymentsView({
   };
 
   // Filtered transactions
+  const [universalFilter, setUniversalFilter] = useState<UniversalRecordFilterState>(() =>
+    createDefaultUniversalFilter("ALL", "ALL")
+  );
+
   const filteredTransactions = useMemo(() => {
     return transactions.filter((t) => {
+      if (
+        universalFilter.preset !== "ALL" &&
+        !matchesUniversalDateFilter((t as { rawDateIso?: string }).rawDateIso, universalFilter)
+      ) {
+        return false;
+      }
+      if (
+        universalFilter.channel !== "ALL" &&
+        ((t as { salesChannel?: string }).salesChannel || "WHATSAPP") !== universalFilter.channel
+      ) {
+        return false;
+      }
       if (searchTx.trim()) {
         const q = searchTx.toLowerCase();
         const matches =
@@ -288,7 +313,7 @@ export function PaymentsView({
       }
       return true;
     });
-  }, [transactions, searchTx, statusFilter, settlementFilter]);
+  }, [transactions, searchTx, statusFilter, settlementFilter, universalFilter]);
 
   // Account Number Validation Handler
   const handleAccountChange = (val: string) => {
@@ -1598,45 +1623,43 @@ export function PaymentsView({
             <div className="p-5 border-b border-gray-100">
               <h3 className="text-sm font-bold text-gray-900">Transaction ledger</h3>
               <p className="text-xs text-gray-400 mt-0.5">
-                Showing {filteredTransactions.length} of {transactions.length} transactions · {dateRange}
+                Showing {filteredTransactions.length} of {transactions.length} transactions ·{" "}
+                {getUniversalDateWindow(universalFilter).label}
               </p>
 
               {/* Filter Bar */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
                 <input
                   type="text"
                   placeholder="Search by order or reference"
                   value={searchTx}
                   onChange={(e) => setSearchTx(e.target.value)}
-                  className="text-xs px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="text-xs px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-600 flex-1 min-w-[200px] max-w-xs"
                 />
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="text-xs px-3 py-2 border border-gray-200 rounded-lg bg-white"
-                >
-                  <option value="All statuses">All payment statuses</option>
-                  <option value="Paid">Paid</option>
-                  <option value="Payment failed">Payment failed</option>
-                </select>
-                <select
-                  value={settlementFilter}
-                  onChange={(e) => setSettlementFilter(e.target.value)}
-                  className="text-xs px-3 py-2 border border-gray-200 rounded-lg bg-white"
-                >
-                  <option value="All statuses">All settlement statuses</option>
-                  <option value="Both settled">Both settled</option>
-                  <option value="Action needed">Action needed</option>
-                </select>
-                <select
-                  value={dateRange}
-                  onChange={(e) => setDateRange(e.target.value)}
-                  className="text-xs px-3 py-2 border border-gray-200 rounded-lg bg-white"
-                >
-                  <option>1–3 Nov 2026</option>
-                  <option>Last 7 days</option>
-                  <option>Last 30 days</option>
-                </select>
+                <UniversalRecordFilter
+                  value={universalFilter}
+                  onChange={(next) => {
+                    setUniversalFilter(next);
+                    if (next.group === "Both settled") setSettlementFilter("Both settled");
+                    else if (next.group === "Action needed") setSettlementFilter("Action needed");
+                    else setSettlementFilter("All statuses");
+                  }}
+                  groupLabel="Settlement Status"
+                  channelOptions={[
+                    { value: "ALL", label: "All Channels" },
+                    { value: "WHATSAPP", label: "WhatsApp" },
+                    { value: "WEB_STOREFRONT", label: "Web Storefront" },
+                    { value: "INSTAGRAM", label: "Instagram" },
+                    { value: "FACEBOOK", label: "Facebook" },
+                    { value: "PAYMENT_LINK", label: "Payment Link" },
+                    { value: "RESELLER_NETWORK", label: "Reseller Network" },
+                  ]}
+                  groupOptions={[
+                    { value: "ALL", label: "All Settlements" },
+                    { value: "Both settled", label: "Both Settled" },
+                    { value: "Action needed", label: "Action Needed" },
+                  ]}
+                />
               </div>
             </div>
 

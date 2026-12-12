@@ -4,6 +4,12 @@ import React, { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/lib/api";
 import { TableActionMenu } from "../ui/table-action-menu";
+import {
+  UniversalRecordFilter,
+  createDefaultUniversalFilter,
+  matchesUniversalDateFilter,
+  type UniversalRecordFilterState,
+} from "../ui/universal-record-filter";
 import type {
   BookingCatalogRules,
   BookingStatus,
@@ -85,19 +91,30 @@ export function BookingsView({
     };
   }, [bookings]);
 
+  const [universalFilter, setUniversalFilter] = useState<UniversalRecordFilterState>(() =>
+    createDefaultUniversalFilter("ALL", "ALL")
+  );
+
   // Filtered Bookings
   const filteredBookings = useMemo(() => {
     return bookings.filter((b) => {
-      const matchStatus = statusFilter === "ALL" || b.status === statusFilter;
+      const effectiveStatus = universalFilter.group !== "ALL" ? universalFilter.group : statusFilter;
+      const matchStatus = effectiveStatus === "ALL" || b.status === effectiveStatus;
+      const matchChannel =
+        universalFilter.channel === "ALL" || (b.channel || "PORTAL") === universalFilter.channel;
+      const matchDate =
+        universalFilter.preset === "ALL" ||
+        matchesUniversalDateFilter(b.requestedAt, universalFilter) ||
+        matchesUniversalDateFilter(b.targetDeliveryDate, universalFilter);
       const matchSearch =
         searchQuery === "" ||
         b.reference.toLowerCase().includes(searchQuery.toLowerCase()) ||
         b.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (b.clientOrganization && b.clientOrganization.toLowerCase().includes(searchQuery.toLowerCase())) ||
         b.productName.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchStatus && matchSearch;
+      return matchStatus && matchChannel && matchDate && matchSearch;
     });
-  }, [bookings, statusFilter, searchQuery]);
+  }, [bookings, statusFilter, searchQuery, universalFilter]);
 
   // Actions (Persisted to PostgreSQL)
   const syncStatusToDb = async (
@@ -370,9 +387,36 @@ export function BookingsView({
               className="text-xs bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2 focus:outline-none focus:border-emerald-500 w-full"
             />
           </div>
-          <div className="text-xs text-gray-500 whitespace-nowrap">
-            Showing <strong className="text-gray-900">{filteredBookings.length}</strong> of{" "}
-            <strong className="text-gray-900">{bookings.length}</strong> bookings
+          <div className="flex flex-wrap items-center gap-3">
+            <UniversalRecordFilter
+              value={universalFilter}
+              onChange={(next) => {
+                setUniversalFilter(next);
+                if (next.group !== universalFilter.group) setStatusFilter(next.group);
+              }}
+              groupLabel="Booking Status"
+              channelOptions={[
+                { value: "ALL", label: "All Channels" },
+                { value: "PORTAL", label: "Storefront / Portal" },
+                { value: "WHATSAPP", label: "WhatsApp" },
+                { value: "INSTAGRAM", label: "Instagram" },
+                { value: "FACEBOOK", label: "Facebook" },
+              ]}
+              groupOptions={[
+                { value: "ALL", label: "All Statuses" },
+                { value: "REQUESTED", label: "Requested" },
+                { value: "DEPOSIT_PENDING", label: "Awaiting Deposit" },
+                { value: "CONFIRMED", label: "Confirmed" },
+                { value: "DEPOSIT_PAID", label: "Deposit Paid" },
+                { value: "READY_FOR_DISPATCH", label: "Ready for Dispatch" },
+                { value: "FULFILLED", label: "Fulfilled" },
+                { value: "CANCELLED", label: "Cancelled" },
+              ]}
+            />
+            <div className="text-xs text-gray-500 whitespace-nowrap">
+              Showing <strong className="text-gray-900">{filteredBookings.length}</strong> of{" "}
+              <strong className="text-gray-900">{bookings.length}</strong> bookings
+            </div>
           </div>
         </div>
 
