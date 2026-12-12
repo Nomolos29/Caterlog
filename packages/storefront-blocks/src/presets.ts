@@ -126,6 +126,12 @@ export interface StorefrontCopyConfig {
   storyDescription: string;
   storyStatNumber: string;
   storyStatLabel: string;
+  storyImageUrl?: string;
+  shopBannerTitle?: string;
+  shopBannerSubtitle?: string;
+  shopBannerImageUrl?: string;
+  lookbookHeadline?: string;
+  lookbookSubtitle?: string;
   newsletterHeadline: string;
   newsletterSubcopy: string;
 }
@@ -167,7 +173,7 @@ export interface StorefrontConfig {
   testimonialsVariant: TestimonialsVariantId;
   socialNewsletterVariant: SocialNewsletterVariantId;
   footerVariant: FooterVariantId;
-  gridColumns: 3 | 4;
+  gridColumns: 2 | 3 | 4;
   visibility: StorefrontSectionVisibility;
   copy: StorefrontCopyConfig;
   customDomain?: string;

@@ -1788,6 +1788,37 @@ export const api = {
         delaySeconds: number;
         collectWhatsApp: boolean;
       };
+      banners?: Array<{
+        id: string;
+        name: string;
+        text: string;
+        ctaLabel?: string;
+        ctaUrl?: string;
+        bgColor: string;
+        textColor: string;
+        isActive: boolean;
+        scheduleStart?: string;
+        scheduleEnd?: string;
+        createdAt: string;
+      }>;
+      popups?: Array<{
+        id: string;
+        name: string;
+        badgeText?: string;
+        headline: string;
+        subtitle: string;
+        ctaLabel?: string;
+        buttonColor?: string;
+        imageUrl?: string;
+        layout?: "IMAGE_TOP" | "IMAGE_LEFT" | "TEXT_ONLY";
+        discountCode?: string;
+        delaySeconds: number;
+        collectWhatsApp: boolean;
+        isActive: boolean;
+        scheduleStart?: string;
+        scheduleEnd?: string;
+        createdAt: string;
+      }>;
       upsells?: Array<{
         id: string;
         title: string;
@@ -2045,6 +2076,105 @@ export const api = {
       `/api/v1/vendor/marketing/quantity-discounts/${encodeURIComponent(id)}`,
       { method: "DELETE" }
     );
+  },
+
+  saveMarketingBanner(input: {
+    id?: string;
+    name: string;
+    text: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
+    bgColor?: string;
+    textColor?: string;
+    isActive?: boolean;
+    scheduleStart?: string;
+    scheduleEnd?: string;
+  }) {
+    return request("/api/v1/vendor/marketing/banners", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteMarketingBanner(id: string) {
+    return request(`/api/v1/vendor/marketing/banners/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  saveMarketingPopup(input: {
+    id?: string;
+    name: string;
+    badgeText?: string;
+    headline: string;
+    subtitle?: string;
+    ctaLabel?: string;
+    buttonColor?: string;
+    imageUrl?: string;
+    layout?: "IMAGE_TOP" | "IMAGE_LEFT" | "TEXT_ONLY";
+    discountCode?: string;
+    delaySeconds?: number;
+    collectWhatsApp?: boolean;
+    isActive?: boolean;
+    scheduleStart?: string;
+    scheduleEnd?: string;
+  }) {
+    return request("/api/v1/vendor/marketing/popups", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteMarketingPopup(id: string) {
+    return request(`/api/v1/vendor/marketing/popups/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  toggleMarketingItem(
+    kind: "banners" | "popups" | "upsells" | "combos" | "quantity-discounts" | "forms",
+    id: string,
+    active?: boolean
+  ) {
+    return request(
+      `/api/v1/vendor/marketing/${kind}/${encodeURIComponent(id)}/toggle`,
+      {
+        method: "PATCH",
+        ...jsonBody({ active }),
+      }
+    );
+  },
+
+  getVendorCategories(): Promise<{
+    categories: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      parentId: string | null;
+      description?: string;
+      createdAt: string;
+    }>;
+  }> {
+    return request("/api/v1/vendor/categories", { method: "GET" });
+  },
+
+  saveVendorCategory(input: {
+    id?: string;
+    name: string;
+    slug?: string;
+    parentId?: string | null;
+    description?: string;
+  }) {
+    return request("/api/v1/vendor/categories", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteVendorCategory(id: string) {
+    return request(`/api/v1/vendor/categories/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
   },
 };
 

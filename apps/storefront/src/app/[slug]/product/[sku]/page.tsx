@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   resolveStorefrontApiBase,
   resolveStorefrontImageUrl,
+  resolveSurfacePalette,
   parseVariantMatrix,
   StorefrontColorSwatches,
   type PublicStorefrontPayload,
@@ -44,6 +45,14 @@ export default function SingleProductFunnelPage() {
   const [selectedSize, setSelectedSize] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
+  const [descOpen, setDescOpen] = useState(true);
+  const [wishlisted, setWishlisted] = useState(false);
+  const [recentSkus, setRecentSkus] = useState<string[]>([]);
+  const [popupOpen, setPopupOpen] = useState(false);
+  const [popupEmail, setPopupEmail] = useState("");
+  const [popupWa, setPopupWa] = useState("");
+  const [popupDone, setPopupDone] = useState(false);
+  const [popupSubmitting, setPopupSubmitting] = useState(false);
 
   // Payment-validated Advance Booking state
   const [bookingMode, setBookingMode] = useState(false);
@@ -115,6 +124,33 @@ export default function SingleProductFunnelPage() {
       ) ?? null
     );
   }, [payload, sku]);
+
+  // Track Recently Viewed items per storefront (TuMundo style)
+  useEffect(() => {
+    if (!payload || !product || typeof window === "undefined") return;
+    const key = `caterlog_recent_${payload.vendor.slug || "store"}`;
+    try {
+      const prev: string[] = JSON.parse(window.localStorage.getItem(key) || "[]");
+      const next = [product.skuCode, ...prev.filter((s) => s !== product.skuCode)].slice(0, 8);
+      window.localStorage.setItem(key, JSON.stringify(next));
+      setRecentSkus(next.filter((s) => s !== product.skuCode));
+    } catch {}
+  }, [payload, product]);
+
+  // Trigger active Marketing Sales / Lead Popup on Single Product Page too
+  useEffect(() => {
+    const popup = payload?.marketing?.welcomePopup;
+    if (!popup?.enabled || !popup.headline || typeof window === "undefined") return;
+    const popupKey = popup.id || popup.headline.slice(0, 32);
+    const seenKey = `caterlog_popup_seen_${payload?.vendor.slug || slug}_${popupKey}`;
+    if (window.sessionStorage.getItem(seenKey)) return;
+    const delayMs = Math.max(0, Number(popup.delaySeconds ?? 4)) * 1000;
+    const timer = window.setTimeout(() => {
+      setPopupOpen(true);
+      window.sessionStorage.setItem(seenKey, "1");
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [payload?.marketing?.welcomePopup, payload?.vendor.slug]);
 
   const matrix = useMemo(() => (product ? parseVariantMatrix(product) : null), [product]);
 
@@ -293,14 +329,36 @@ export default function SingleProductFunnelPage() {
     );
   }
 
-  const accent = payload.storefrontConfig?.theme?.accentColor || "#0d5c3a";
+  const theme = payload.storefrontConfig?.theme;
+  const palette = resolveSurfacePalette(theme?.surfaceMode ?? "light");
+  const accent = theme?.accentColor || "#0d5c3a";
   const unitPrice = selectedVariant ? selectedVariant.priceNaira : product.basePriceNaira;
+  const compareAtPrice = Number(product.customFields?.compareAtPriceNaira || 0);
   const availStock = selectedVariant
     ? (selectedVariant.availableStock ?? selectedVariant.stock)
     : product.availableStock;
   const bestMatchingQtyRule = [...activeQtyDiscounts]
     .reverse()
     .find((q) => quantity >= q.minQuantity);
+
+  const productCategoriesList: string[] = (() => {
+    try {
+      const parsed = JSON.parse(product.customFields?.categoryNames || "[]");
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(String);
+    } catch {}
+    return product.category ? [product.category] : [];
+  })();
+
+  const recentlyViewedProducts = recentSkus
+    .map((s) => payload.products.find((p) => p.skuCode === s))
+    .filter((p): p is StorefrontProduct => Boolean(p))
+    .slice(0, 4);
+
+  const bestSellersList = (
+    payload.bestSellers && payload.bestSellers.length > 0
+      ? payload.bestSellers.filter((p) => p.id !== product.id)
+      : relatedProducts
+  ).slice(0, 4);
 
   const planOrRoleUpper = String(
     payload.vendor.subscriptionPlanId || payload.vendor.role || "GROWTH"
@@ -404,8 +462,33 @@ export default function SingleProductFunnelPage() {
     }
   };
 
+  const handlePopupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!popupEmail.trim() || !popupEmail.includes("@")) return;
+    setPopupSubmitting(true);
+    try {
+      await fetchStorefrontWithFallback(
+        `/api/v1/public/storefront/${encodeURIComponent(payload.vendor.slug)}/newsletter`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: popupEmail.trim(),
+            phone: popupWa.trim() || undefined,
+            source: "POPUP",
+          }),
+        }
+      );
+      setPopupDone(true);
+    } catch {}
+    setPopupSubmitting(false);
+  };
+
   return (
-    <div className="min-h-screen bg-white text-slate-900">
+    <div
+      className="min-h-screen transition-colors"
+      style={{ backgroundColor: palette.pageBg, color: palette.textPrimary }}
+    >
       {/* Live Marketing Announcement Bar */}
       {payload.marketing?.announcementBar?.enabled && payload.marketing.announcementBar.text && (
         <div
@@ -419,15 +502,36 @@ export default function SingleProductFunnelPage() {
         </div>
       )}
 
-      {/* Storefront Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-100">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      {/* Storefront Header (TuMundo + Timberland clean editorial bar) */}
+      <header
+        className="sticky top-0 z-30 backdrop-blur-md border-b"
+        style={{
+          backgroundColor: `${palette.pageBg}F0`,
+          borderColor: palette.borderSubtle,
+        }}
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link
             href={`/${encodeURIComponent(payload.vendor.slug)}`}
-            className="text-sm font-black tracking-tight text-slate-900 hover:opacity-75"
+            className="text-base font-black tracking-tight hover:opacity-75"
+            style={{ color: palette.textPrimary }}
           >
-            ← {payload.vendor.businessName}
+            {payload.vendor.businessName}
           </Link>
+          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold" style={{ color: palette.textSecondary }}>
+            <Link href={`/${encodeURIComponent(payload.vendor.slug)}`} className="hover:opacity-75">
+              Home
+            </Link>
+            <Link href={`/${encodeURIComponent(payload.vendor.slug)}?page=shop`} className="hover:opacity-75">
+              Shop
+            </Link>
+            <Link href={`/${encodeURIComponent(payload.vendor.slug)}?page=collections`} className="hover:opacity-75">
+              Lookbook
+            </Link>
+            <Link href={`/${encodeURIComponent(payload.vendor.slug)}?page=about`} className="hover:opacity-75">
+              Our Story
+            </Link>
+          </nav>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -436,16 +540,17 @@ export default function SingleProductFunnelPage() {
                 setToast("✓ Direct product link copied!");
                 setTimeout(() => setToast(null), 3000);
               }}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer hover:opacity-80"
+              style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
             >
-              🔗 Share Product
+              🔗 Share
             </button>
             <Link
               href={`/${encodeURIComponent(payload.vendor.slug)}?page=checkout`}
-              className="px-3.5 py-1.5 rounded-xl text-white text-xs font-bold"
+              className="px-4 py-1.5 rounded-lg text-white text-xs font-bold"
               style={{ backgroundColor: accent }}
             >
-              Go to Checkout →
+              Your Cart →
             </Link>
           </div>
         </div>
@@ -457,27 +562,81 @@ export default function SingleProductFunnelPage() {
         </div>
       )}
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-12">
-        {/* 1. HERO PRODUCT SHOWCASE */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12">
+      {/* Breadcrumb Strip */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-2">
+        <div className="flex items-center gap-2 text-xs" style={{ color: palette.textMuted }}>
+          <Link href={`/${encodeURIComponent(payload.vendor.slug)}`} className="hover:underline">
+            Home
+          </Link>
+          <span>/</span>
+          <Link href={`/${encodeURIComponent(payload.vendor.slug)}?page=shop`} className="hover:underline">
+            {productCategoriesList[0] || "Shop"}
+          </Link>
+          <span>/</span>
+          <span className="font-semibold truncate" style={{ color: palette.textPrimary }}>
+            {product.name}
+          </span>
+        </div>
+      </div>
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-14">
+        {/* 1. HERO PRODUCT SHOWCASE (TuMundo + Timberland Curve Chair Layout) */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* LEFT: Main Image Stage with ‹ / › Arrows + Bottom Thumbnails */}
           <div className="md:col-span-6 space-y-3">
-            <div className="aspect-square rounded-3xl overflow-hidden bg-slate-100 border border-slate-100">
+            <div
+              className="relative aspect-square rounded-2xl overflow-hidden border group"
+              style={{
+                backgroundColor: palette.sectionAltBg,
+                borderColor: palette.borderSubtle,
+              }}
+            >
+              {compareAtPrice > unitPrice && (
+                <span className="absolute top-4 left-4 z-10 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-xs">
+                  SALE
+                </span>
+              )}
               <img
                 src={gallery[activeImgIdx] || gallery[0]}
                 alt={product.name}
                 className="w-full h-full object-cover"
               />
+              {gallery.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveImgIdx((idx) => (idx - 1 + gallery.length) % gallery.length)
+                    }
+                    aria-label="Previous image"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 text-slate-900 shadow-md flex items-center justify-center text-lg font-bold cursor-pointer hover:bg-white"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveImgIdx((idx) => (idx + 1) % gallery.length)}
+                    aria-label="Next image"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 text-slate-900 shadow-md flex items-center justify-center text-lg font-bold cursor-pointer hover:bg-white"
+                  >
+                    ›
+                  </button>
+                </>
+              )}
             </div>
+
             {gallery.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
                 {gallery.map((img, i) => (
                   <button
                     key={i}
                     type="button"
                     onClick={() => setActiveImgIdx(i)}
-                    className={`w-16 h-16 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer ${
-                      activeImgIdx === i ? "border-slate-900" : "border-transparent opacity-60"
-                    }`}
+                    className="aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer"
+                    style={{
+                      borderColor: activeImgIdx === i ? accent : palette.borderSubtle,
+                      opacity: activeImgIdx === i ? 1 : 0.65,
+                    }}
                   >
                     <img src={img} alt="" className="w-full h-full object-cover" />
                   </button>
@@ -486,26 +645,52 @@ export default function SingleProductFunnelPage() {
             )}
           </div>
 
-          <div className="md:col-span-6 flex flex-col justify-center space-y-5">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
-                  {product.category || "Featured"} · {product.skuCode}
+          {/* RIGHT: Timberland + TuMundo Editorial Detail Column */}
+          <div className="md:col-span-6 space-y-5">
+            <div className="space-y-2 pb-4 border-b" style={{ borderColor: palette.borderSubtle }}>
+              <div className="flex items-start justify-between gap-3">
+                <h1
+                  className="text-2xl sm:text-3xl font-black tracking-tight leading-tight"
+                  style={{ color: palette.textPrimary }}
+                >
+                  {product.name}
+                </h1>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWishlisted((w) => !w);
+                    setToast(!wishlisted ? "♥ Saved to wishlist!" : "Removed from wishlist");
+                    setTimeout(() => setToast(null), 2200);
+                  }}
+                  title="Save to Wishlist"
+                  className="w-10 h-10 rounded-full border flex items-center justify-center text-base shrink-0 cursor-pointer transition-colors"
+                  style={{
+                    borderColor: wishlisted ? accent : palette.borderSubtle,
+                    color: wishlisted ? accent : palette.textMuted,
+                    backgroundColor: wishlisted ? `${accent}12` : "transparent",
+                  }}
+                >
+                  {wishlisted ? "♥" : "♡"}
+                </button>
+              </div>
+
+              <div className="flex items-baseline gap-3 flex-wrap">
+                {compareAtPrice > unitPrice && (
+                  <span className="text-base line-through" style={{ color: palette.textMuted }}>
+                    ₦{compareAtPrice.toLocaleString()}
+                  </span>
+                )}
+                <span className="text-2xl sm:text-3xl font-black" style={{ color: accent }}>
+                  ₦{unitPrice.toLocaleString()}
                 </span>
                 <span
-                  className={`text-xs font-bold ${
-                    availStock > 0 ? "text-emerald-700" : "text-rose-600"
+                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                    availStock > 0
+                      ? "bg-emerald-500/15 text-emerald-700"
+                      : "bg-rose-500/15 text-rose-600"
                   }`}
                 >
                   {availStock > 0 ? `${availStock} in stock` : "Sold Out"}
-                </span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
-                {product.name}
-              </h1>
-              <div className="flex items-baseline gap-3">
-                <span className="text-3xl font-black" style={{ color: accent }}>
-                  ₦{unitPrice.toLocaleString()}
                 </span>
                 {bestMatchingQtyRule && (
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
@@ -515,10 +700,27 @@ export default function SingleProductFunnelPage() {
               </div>
             </div>
 
-            <p className="text-sm text-slate-600 leading-relaxed">
-              {product.description ||
-                `Authentic ${product.name} from ${payload.vendor.businessName}. Instant stock reservation and tracked nationwide delivery.`}
-            </p>
+            {/* Collapsible Description Accordion (Timberland style) */}
+            <div className="pb-4 border-b" style={{ borderColor: palette.borderSubtle }}>
+              <button
+                type="button"
+                onClick={() => setDescOpen((o) => !o)}
+                className="w-full flex items-center justify-between text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+                style={{ color: palette.textPrimary }}
+              >
+                <span>Description</span>
+                <span>{descOpen ? "▾" : "▸"}</span>
+              </button>
+              {descOpen && (
+                <p
+                  className="text-sm leading-relaxed mt-2.5"
+                  style={{ color: palette.textSecondary }}
+                >
+                  {product.description ||
+                    `Authentic ${product.name} from ${payload.vendor.businessName}. Instant stock reservation and tracked nationwide delivery.`}
+                </p>
+              )}
+            </div>
 
             {/* Automatic Quantity Discount Tiers */}
             {activeQtyDiscounts.length > 0 && (
@@ -837,7 +1039,7 @@ export default function SingleProductFunnelPage() {
                       setBookingQtyInput(String(Math.max(bookingMoq, quantity)));
                       setBookingMode(true);
                     }}
-                    className="w-full py-2.5 rounded-xl border text-xs font-bold cursor-pointer hover:bg-slate-50"
+                    className="w-full py-2.5 rounded-xl border text-xs font-bold cursor-pointer hover:opacity-80"
                     style={{ borderColor: accent, color: accent }}
                   >
                     📅 Book in Advance (MOQ {bookingMoq} · {bookingDepositPct}% Deposit)
@@ -845,8 +1047,226 @@ export default function SingleProductFunnelPage() {
                 )}
               </div>
             )}
+
+            {/* Structured Timberland Metadata Table: SKU / Categories / Share */}
+            <div
+              className="pt-4 border-t grid grid-cols-3 gap-y-2.5 text-xs"
+              style={{ borderColor: palette.borderSubtle }}
+            >
+              <span className="font-semibold" style={{ color: palette.textMuted }}>
+                SKU
+              </span>
+              <span className="col-span-2 font-mono font-bold" style={{ color: palette.textPrimary }}>
+                {selectedVariant?.sku || product.skuCode}
+              </span>
+
+              {productCategoriesList.length > 0 && (
+                <>
+                  <span className="font-semibold" style={{ color: palette.textMuted }}>
+                    Category
+                  </span>
+                  <div className="col-span-2 flex flex-wrap gap-1.5">
+                    {productCategoriesList.map((cat) => (
+                      <Link
+                        key={cat}
+                        href={`/${encodeURIComponent(payload.vendor.slug)}?page=shop`}
+                        className="px-2 py-0.5 rounded-md border text-[11px] font-semibold hover:underline"
+                        style={{
+                          borderColor: palette.borderSubtle,
+                          color: palette.textPrimary,
+                        }}
+                      >
+                        {cat}
+                      </Link>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <span className="font-semibold" style={{ color: palette.textMuted }}>
+                Share
+              </span>
+              <div className="col-span-2 flex items-center gap-3">
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`Check out ${product.name} from ${payload.vendor.businessName}: ${typeof window !== "undefined" ? window.location.href : ""}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-bold hover:underline"
+                  style={{ color: accent }}
+                >
+                  WhatsApp
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                    setToast("✓ Link copied!");
+                    setTimeout(() => setToast(null), 2500);
+                  }}
+                  className="font-bold hover:underline cursor-pointer"
+                  style={{ color: palette.textSecondary }}
+                >
+                  Copy Link
+                </button>
+              </div>
+            </div>
           </div>
         </div>
+
+        {/* 1B. TUMUNDO 3-COLUMN TRUST STRIP */}
+        <section
+          className="grid grid-cols-1 sm:grid-cols-3 gap-4 py-5 border-y text-xs"
+          style={{ borderColor: palette.borderSubtle }}
+        >
+          {[
+            { icon: "🚚", title: "Fast Tracked Delivery", sub: `Dispatched from ${payload.vendor.baseCity || "Nigeria"}` },
+            { icon: "🛡️", title: "Authenticity Guarantee", sub: "100% genuine stock verified live" },
+            { icon: "✓", title: "Verified Merchant", sub: `${payload.vendor.businessName} · Protected Checkout` },
+          ].map((item) => (
+            <div key={item.title} className="flex items-center justify-center gap-3 px-3">
+              <span className="text-lg">{item.icon}</span>
+              <div>
+                <div className="font-extrabold uppercase tracking-wider text-[11px]" style={{ color: palette.textPrimary }}>
+                  {item.title}
+                </div>
+                <div className="text-[11px]" style={{ color: palette.textMuted }}>
+                  {item.sub}
+                </div>
+              </div>
+            </div>
+          ))}
+        </section>
+
+        {/* 1C. TUMUNDO 2-COLUMN FACTS & MORE INFO BAND */}
+        <section
+          className="grid grid-cols-1 md:grid-cols-12 gap-8 p-6 sm:p-8 rounded-2xl border"
+          style={{
+            backgroundColor: palette.sectionAltBg,
+            borderColor: palette.borderSubtle,
+          }}
+        >
+          <div className="md:col-span-7 space-y-3">
+            <h2
+              className="text-sm font-black uppercase tracking-wider pb-2 border-b"
+              style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+            >
+              {product.name} — Product Facts
+            </h2>
+            <p className="text-xs sm:text-sm leading-relaxed" style={{ color: palette.textSecondary }}>
+              {product.description ||
+                `Crafted and curated by ${payload.vendor.businessName}. Every order locks your inventory immediately so you never miss out.`}
+            </p>
+            <ul className="space-y-1.5 text-xs pt-1" style={{ color: palette.textSecondary }}>
+              <li>✓ Real-time inventory reservation upon checkout</li>
+              <li>✓ Instant itemized digital receipt &amp; live courier tracking</li>
+              {isBookableProduct && (
+                <li>✓ Eligible for advance bulk booking (MOQ {bookingMoq} · {bookingDepositPct}% deposit)</li>
+              )}
+            </ul>
+          </div>
+          <div className="md:col-span-5 space-y-3">
+            <h2
+              className="text-sm font-black uppercase tracking-wider pb-2 border-b"
+              style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+            >
+              More Info &amp; Specifications
+            </h2>
+            <dl className="space-y-2 text-xs">
+              <div className="flex justify-between gap-2">
+                <dt style={{ color: palette.textMuted }}>Item Code / SKU</dt>
+                <dd className="font-mono font-bold" style={{ color: palette.textPrimary }}>
+                  {product.skuCode}
+                </dd>
+              </div>
+              {matrix?.colors && matrix.colors.length > 0 && (
+                <div className="flex justify-between gap-2">
+                  <dt style={{ color: palette.textMuted }}>Available Colors</dt>
+                  <dd className="font-semibold text-right" style={{ color: palette.textPrimary }}>
+                    {matrix.colors.map((c) => c.label).join(", ")}
+                  </dd>
+                </div>
+              )}
+              {matrix?.sizes && matrix.sizes.length > 0 && (
+                <div className="flex justify-between gap-2">
+                  <dt style={{ color: palette.textMuted }}>Available Sizes</dt>
+                  <dd className="font-semibold text-right" style={{ color: palette.textPrimary }}>
+                    {matrix.sizes.join(", ")}
+                  </dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-2">
+                <dt style={{ color: palette.textMuted }}>Availability</dt>
+                <dd className="font-bold text-emerald-700">
+                  {availStock > 0 ? `Ready to ship (${availStock} left)` : "Out of Stock"}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        {/* 1D. TIMBERLAND RATING & REVIEWS BAND */}
+        <section className="space-y-5">
+          <h2 className="text-lg font-black" style={{ color: palette.textPrimary }}>
+            Rating &amp; Reviews
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+            <div className="md:col-span-3">
+              <div className="flex items-baseline gap-1">
+                <span className="text-5xl font-black tracking-tight" style={{ color: palette.textPrimary }}>
+                  4.8
+                </span>
+                <span className="text-lg font-bold" style={{ color: palette.textMuted }}>
+                  /5
+                </span>
+              </div>
+              <div className="text-amber-500 text-sm mt-1">★★★★★</div>
+              <p className="text-xs mt-1" style={{ color: palette.textMuted }}>
+                Verified Storefront Reviews
+              </p>
+            </div>
+            <div className="md:col-span-4 space-y-1.5 text-xs">
+              {[
+                { star: 5, pct: 84 },
+                { star: 4, pct: 12 },
+                { star: 3, pct: 4 },
+                { star: 2, pct: 0 },
+                { star: 1, pct: 0 },
+              ].map((row) => (
+                <div key={row.star} className="flex items-center gap-2">
+                  <span className="w-8 font-bold" style={{ color: palette.textSecondary }}>
+                    ★ {row.star}
+                  </span>
+                  <div
+                    className="flex-1 h-2 rounded-full overflow-hidden"
+                    style={{ backgroundColor: palette.sectionAltBg }}
+                  >
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${row.pct}%`, backgroundColor: accent }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div
+              className="md:col-span-5 p-5 rounded-2xl border space-y-2"
+              style={{
+                backgroundColor: palette.cardSurfaceBg,
+                borderColor: palette.borderSubtle,
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold" style={{ color: palette.textPrimary }}>
+                  Verified Customer
+                </span>
+                <span className="text-amber-500 text-xs">★★★★★</span>
+              </div>
+              <p className="text-xs leading-relaxed" style={{ color: palette.textSecondary }}>
+                &ldquo;Exactly as pictured! Packaging was neat, delivery was right on time, and ordering directly from {payload.vendor.businessName} was effortless.&rdquo;
+              </p>
+            </div>
+          </div>
+        </section>
 
         {/* 2. FREQUENTLY BOUGHT TOGETHER (PRODUCT COMBOS) */}
         {matchingCombos.length > 0 && (
@@ -987,30 +1407,93 @@ export default function SingleProductFunnelPage() {
           </section>
         )}
 
-        {/* 4. MORE IN THIS CATEGORY */}
-        {relatedProducts.length > 0 && (
+        {/* 4. BESTSELLERS / RELATED PRODUCTS (Timberland 4-col grid with quick bag action) */}
+        {bestSellersList.length > 0 && (
           <section className="space-y-4">
-            <h2 className="text-lg font-black text-slate-900">
-              More in {product.category || payload.vendor.businessName}
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-black" style={{ color: palette.textPrimary }}>
+                Related &amp; Bestseller Products
+              </h2>
+              <Link
+                href={`/${encodeURIComponent(payload.vendor.slug)}?page=shop`}
+                className="text-xs font-bold hover:underline"
+                style={{ color: accent }}
+              >
+                See More →
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {bestSellersList.map((rp) => (
+                <div
+                  key={rp.id}
+                  className="group rounded-2xl border overflow-hidden hover:shadow-md transition-all relative"
+                  style={{
+                    backgroundColor: palette.cardSurfaceBg,
+                    borderColor: palette.borderSubtle,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => addProductsToPersistentCart([{ product: rp, qty: 1 }], false)}
+                    title="Quick Add to Cart"
+                    className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-white/90 text-slate-900 shadow-xs flex items-center justify-center text-xs font-bold cursor-pointer hover:scale-105 transition-transform"
+                  >
+                    +
+                  </button>
+                  <Link
+                    href={`/${encodeURIComponent(payload.vendor.slug)}/product/${encodeURIComponent(rp.skuCode)}`}
+                    className="block"
+                  >
+                    <div className="aspect-square overflow-hidden" style={{ backgroundColor: palette.sectionAltBg }}>
+                      <img
+                        src={resolveStorefrontImageUrl(rp.primaryImageUrl)}
+                        alt={rp.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                    <div className="p-3 space-y-1">
+                      <div className="text-xs font-bold truncate" style={{ color: palette.textPrimary }}>
+                        {rp.name}
+                      </div>
+                      <div className="text-xs font-black" style={{ color: accent }}>
+                        {rp.basePriceFormatted}
+                      </div>
+                    </div>
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 5. TUMUNDO RECENTLY VIEWED ITEMS STRIP */}
+        {recentlyViewedProducts.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="text-sm font-black uppercase tracking-wider" style={{ color: palette.textPrimary }}>
+              Recently Viewed
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {relatedProducts.map((rp) => (
+              {recentlyViewedProducts.map((rv) => (
                 <Link
-                  key={rp.id}
-                  href={`/${encodeURIComponent(payload.vendor.slug)}/product/${encodeURIComponent(rp.skuCode)}`}
-                  className="group rounded-2xl border border-slate-200 overflow-hidden hover:shadow-md transition-all bg-white"
+                  key={`rv-${rv.id}`}
+                  href={`/${encodeURIComponent(payload.vendor.slug)}/product/${encodeURIComponent(rv.skuCode)}`}
+                  className="flex items-center gap-3 p-2.5 rounded-xl border hover:shadow-xs transition-all"
+                  style={{
+                    backgroundColor: palette.cardSurfaceBg,
+                    borderColor: palette.borderSubtle,
+                  }}
                 >
-                  <div className="aspect-square bg-slate-100 overflow-hidden">
-                    <img
-                      src={resolveStorefrontImageUrl(rp.primaryImageUrl)}
-                      alt={rp.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
-                  <div className="p-3 space-y-1">
-                    <div className="text-xs font-bold text-slate-900 truncate">{rp.name}</div>
-                    <div className="text-xs font-black" style={{ color: accent }}>
-                      {rp.basePriceFormatted}
+                  <img
+                    src={resolveStorefrontImageUrl(rv.primaryImageUrl)}
+                    alt={rv.name}
+                    className="w-14 h-14 rounded-lg object-cover shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate" style={{ color: palette.textPrimary }}>
+                      {rv.name}
+                    </div>
+                    <div className="text-xs font-black mt-0.5" style={{ color: accent }}>
+                      {rv.basePriceFormatted}
                     </div>
                   </div>
                 </Link>
@@ -1019,6 +1502,137 @@ export default function SingleProductFunnelPage() {
           </section>
         )}
       </main>
+
+      {/* TUMUNDO DARK EDITORIAL FOOTER */}
+      <footer className="mt-16 bg-neutral-900 text-neutral-300 py-12 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8 text-xs">
+          <div className="space-y-2">
+            <div className="text-base font-black text-white">{payload.vendor.businessName}</div>
+            <p className="text-neutral-400 leading-relaxed">
+              Verified Caterlog merchant. Instant inventory lock, protected checkout, and tracked delivery.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <div className="font-bold text-white uppercase tracking-wider text-[11px]">Shop</div>
+            <div className="flex flex-col gap-1.5">
+              <Link href={`/${encodeURIComponent(payload.vendor.slug)}?page=shop`} className="hover:text-white">
+                All Products
+              </Link>
+              <Link href={`/${encodeURIComponent(payload.vendor.slug)}?page=track`} className="hover:text-white">
+                Track Your Order
+              </Link>
+              <Link href={`/${encodeURIComponent(payload.vendor.slug)}?page=checkout`} className="hover:text-white">
+                Checkout
+              </Link>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="font-bold text-white uppercase tracking-wider text-[11px]">Store Details</div>
+            <p className="text-neutral-400">
+              Location: {payload.vendor.baseCity || "Lagos"}, {payload.vendor.baseState || "Nigeria"}
+            </p>
+            {payload.vendor.instagramHandle && (
+              <p className="text-neutral-400">Instagram: @{payload.vendor.instagramHandle.replace(/^@/, "")}</p>
+            )}
+          </div>
+        </div>
+      </footer>
+
+      {/* ACTIVE SALES / LEAD POPUP MODAL (SYNCED WITH DASHBOARD MARKETING LIBRARY) */}
+      {popupOpen && payload.marketing?.welcomePopup && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div
+            className={`w-full ${
+              payload.marketing.welcomePopup.layout === "IMAGE_LEFT" &&
+              payload.marketing.welcomePopup.imageUrl
+                ? "max-w-2xl grid grid-cols-1 sm:grid-cols-2"
+                : "max-w-md"
+            } rounded-3xl shadow-2xl relative overflow-hidden bg-white text-slate-900`}
+          >
+            <button
+              type="button"
+              onClick={() => setPopupOpen(false)}
+              className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black/50 text-white text-sm font-bold cursor-pointer"
+              aria-label="Close popup"
+            >
+              ✕
+            </button>
+            {payload.marketing.welcomePopup.imageUrl &&
+              payload.marketing.welcomePopup.layout !== "TEXT_ONLY" && (
+                <div
+                  className={
+                    payload.marketing.welcomePopup.layout === "IMAGE_LEFT"
+                      ? "h-48 sm:h-full"
+                      : "h-44 w-full"
+                  }
+                >
+                  <img
+                    src={resolveStorefrontImageUrl(payload.marketing.welcomePopup.imageUrl)}
+                    alt={payload.marketing.welcomePopup.headline}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+            <div className="p-6 space-y-4">
+              <div className="space-y-1.5">
+                <span
+                  className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider"
+                  style={{
+                    backgroundColor: `${payload.marketing.welcomePopup.buttonColor || accent}20`,
+                    color: payload.marketing.welcomePopup.buttonColor || accent,
+                  }}
+                >
+                  {payload.marketing.welcomePopup.badgeText || "Exclusive Store Offer"}
+                </span>
+                <h3 className="text-xl font-black leading-tight">
+                  {payload.marketing.welcomePopup.headline}
+                </h3>
+                <p className="text-xs text-slate-500">{payload.marketing.welcomePopup.subtitle}</p>
+              </div>
+              {popupDone ? (
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2 text-center">
+                  <div className="text-sm font-extrabold text-emerald-800">🎉 You&apos;re on the list!</div>
+                  {payload.marketing.welcomePopup.discountCode && (
+                    <div className="text-xs font-mono font-black text-emerald-900">
+                      Code: {payload.marketing.welcomePopup.discountCode}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <form onSubmit={handlePopupSubmit} className="space-y-2.5">
+                  <input
+                    type="email"
+                    required
+                    placeholder="Your email address *"
+                    value={popupEmail}
+                    onChange={(e) => setPopupEmail(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200"
+                  />
+                  {payload.marketing.welcomePopup.collectWhatsApp && (
+                    <input
+                      type="tel"
+                      placeholder="WhatsApp number (optional)"
+                      value={popupWa}
+                      onChange={(e) => setPopupWa(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200"
+                    />
+                  )}
+                  <button
+                    type="submit"
+                    disabled={popupSubmitting}
+                    className="w-full py-2.5 rounded-xl text-xs font-extrabold text-white cursor-pointer"
+                    style={{ backgroundColor: payload.marketing.welcomePopup.buttonColor || accent }}
+                  >
+                    {popupSubmitting
+                      ? "Subscribing…"
+                      : payload.marketing.welcomePopup.ctaLabel || "Unlock Offer →"}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

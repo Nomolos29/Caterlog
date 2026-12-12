@@ -36,13 +36,21 @@ export function StandbyLockOverlay({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [showForgotPinModal, setShowForgotPinModal] = useState(false);
   const [totpEnabled, setTotpEnabled] = useState(false);
+  const [liveHasPin, setLiveHasPin] = useState(hasSecurityPin);
   const pinInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setLiveHasPin(hasSecurityPin);
+  }, [hasSecurityPin]);
 
   useEffect(() => {
     pinInputRef.current?.focus();
     api
       .getSecurityPinStatus()
-      .then((st) => setTotpEnabled(Boolean(st.totpEnabled)))
+      .then((st) => {
+        setTotpEnabled(Boolean(st.totpEnabled));
+        setLiveHasPin(Boolean(st.hasPin));
+      })
       .catch(() => {});
   }, []);
 
@@ -79,7 +87,7 @@ export function StandbyLockOverlay({
       return;
     }
 
-    if (!hasSecurityPin) {
+    if (!liveHasPin) {
       if (!accountPassword) {
         setError("Enter your account password to create your 6-digit security passcode.");
         return;
@@ -94,7 +102,7 @@ export function StandbyLockOverlay({
     try {
       await api.unlockStandbySession({
         pin: cleanPin,
-        ...(hasSecurityPin ? {} : { password: accountPassword }),
+        ...(liveHasPin ? {} : { password: accountPassword }),
       });
       setPin("");
       setConfirmPin("");
@@ -125,7 +133,7 @@ export function StandbyLockOverlay({
             <span>{remainingStandbyLabel}</span>
           </div>
           <h2 className="text-xl font-black text-slate-900 tracking-tight">
-            {hasSecurityPin
+            {liveHasPin
               ? "Enter Your 6-Digit Passcode"
               : "Set Your 6-Digit Security Passcode"}
           </h2>
@@ -142,7 +150,7 @@ export function StandbyLockOverlay({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {!hasSecurityPin && (
+          {!liveHasPin && (
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                 Confirm Account Password (one-time setup)
@@ -161,7 +169,7 @@ export function StandbyLockOverlay({
 
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
-              {hasSecurityPin ? "6-Digit Security Passcode" : "Create 6-Digit Security Passcode"}
+              {liveHasPin ? "6-Digit Security Passcode" : "Create 6-Digit Security Passcode"}
             </label>
             <input
               ref={pinInputRef}
@@ -176,7 +184,7 @@ export function StandbyLockOverlay({
             />
           </div>
 
-          {!hasSecurityPin && (
+          {!liveHasPin && (
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                 Confirm 6-Digit Passcode
@@ -200,12 +208,12 @@ export function StandbyLockOverlay({
           >
             {submitting
               ? "Verifying..."
-              : hasSecurityPin
+              : liveHasPin
                 ? "Unlock Dashboard"
                 : "Activate 6-Digit Passcode & Unlock"}
           </button>
 
-          {hasSecurityPin && (
+          {liveHasPin && (
             <button
               type="button"
               onClick={() => setShowForgotPinModal(true)}

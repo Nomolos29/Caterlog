@@ -68,7 +68,17 @@ export function StorefrontView({
 
   const [syncState, setSyncState] = useState<"synced" | "syncing" | "saved">("synced");
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [vendorCategories, setVendorCategories] = useState<
+    Array<{ id: string; name: string; slug: string; parentId: string | null; description?: string }>
+  >([]);
   const isInitialMount = useRef(true);
+
+  useEffect(() => {
+    api
+      .getVendorCategories()
+      .then((res) => setVendorCategories(res.categories || []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setDraftConfig((prev: StorefrontConfig) => {
@@ -239,17 +249,19 @@ export function StorefrontView({
     </button>
   );
 
-  const sectionTree: Array<{
+  const allSectionTree: Array<{
     id: StudioSectionId;
     title: string;
     badge: string;
     visibilityKey?: keyof StorefrontConfig["visibility"];
     fullWebsiteOnly?: boolean;
+    pages: StorefrontActivePage[];
   }> = [
     {
       id: "header",
       title: "Navigation Header",
       badge: draftConfig.headerVariant,
+      pages: ["home", "shop", "collections", "about", "checkout", "track"],
     },
     ...(effectivePreviewConfig.mode === "FULL_WEBSITE"
       ? [
@@ -257,33 +269,38 @@ export function StorefrontView({
             id: "hero" as StudioSectionId,
             title: "Brand Hero Header",
             badge: draftConfig.heroVariant,
+            pages: ["home"] as StorefrontActivePage[],
           },
         ]
       : []),
     {
       id: "shop-banner",
-      title: "Catalog / Shop Banner",
+      title: "Shop / Catalog Banner",
       badge: draftConfig.shopBannerVariant,
+      pages: ["shop"],
     },
     {
       id: "catalog",
-      title: "Product Cards & Filters",
+      title: "Product Grid & Sidebar Filters",
       badge: draftConfig.productCardVariant,
+      pages: ["shop", "collections"],
     },
     {
       id: "trust-strip",
       title: "Trust & Value Strip",
       badge: draftConfig.trustStripVariant,
       visibilityKey: "showTrustStrip",
+      pages: ["home", "shop", "about"],
     },
     ...(effectivePreviewConfig.mode === "FULL_WEBSITE"
       ? [
           {
             id: "category-bento" as StudioSectionId,
-            title: "Category Bento Mosaic",
+            title: "Lookbook & Category Mosaic",
             badge: draftConfig.categoryBentoVariant,
             visibilityKey: "showCategoryBento" as const,
             fullWebsiteOnly: true,
+            pages: ["home", "collections"] as StorefrontActivePage[],
           },
           {
             id: "promo-deal" as StudioSectionId,
@@ -291,6 +308,7 @@ export function StorefrontView({
             badge: draftConfig.promoDealVariant,
             visibilityKey: "showPromoDeal" as const,
             fullWebsiteOnly: true,
+            pages: ["home"] as StorefrontActivePage[],
           },
           {
             id: "brand-story" as StudioSectionId,
@@ -298,6 +316,7 @@ export function StorefrontView({
             badge: "split-story",
             visibilityKey: "showBrandStory" as const,
             fullWebsiteOnly: true,
+            pages: ["home", "about"] as StorefrontActivePage[],
           },
           {
             id: "testimonials" as StudioSectionId,
@@ -305,6 +324,7 @@ export function StorefrontView({
             badge: draftConfig.testimonialsVariant,
             visibilityKey: "showTestimonials" as const,
             fullWebsiteOnly: true,
+            pages: ["home", "about"] as StorefrontActivePage[],
           },
         ]
       : []),
@@ -313,13 +333,40 @@ export function StorefrontView({
       title: "Instagram & Newsletter",
       badge: draftConfig.socialNewsletterVariant,
       visibilityKey: "showSocialNewsletter",
+      pages: ["home", "shop"],
     },
     {
       id: "footer",
       title: "Website Footer",
       badge: draftConfig.footerVariant,
+      pages: ["home", "shop", "collections", "about", "checkout", "track"],
     },
   ];
+
+  const sectionTree = allSectionTree.filter((sec) => sec.pages.includes(activePreviewPage));
+
+  const handleSelectPreviewPage = (pg: StorefrontActivePage) => {
+    setActivePreviewPage(pg);
+    setStudioTab("sections");
+    const defaultSectionByPage: Record<StorefrontActivePage, StudioSectionId> = {
+      home: effectivePreviewConfig.mode === "FULL_WEBSITE" ? "hero" : "shop-banner",
+      shop: "shop-banner",
+      collections: "category-bento",
+      about: "brand-story",
+      checkout: "header",
+      track: "header",
+    };
+    setActiveSection(defaultSectionByPage[pg] ?? "header");
+  };
+
+  const pageDisplayName: Record<StorefrontActivePage, string> = {
+    home: "Home Page",
+    shop: "Shop / Catalog Page",
+    collections: "Lookbook & Collections",
+    about: "Our Story & About",
+    checkout: "Checkout Page",
+    track: "Order Tracker",
+  };
 
   return (
     <div className="space-y-4 w-full max-w-full overflow-x-hidden">
@@ -466,8 +513,7 @@ export function StorefrontView({
                 key={pg.id}
                 type="button"
                 onClick={() => {
-                  setActivePreviewPage(pg.id);
-                  setMobileStudioPane("preview");
+                  handleSelectPreviewPage(pg.id);
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activePreviewPage === pg.id
@@ -564,8 +610,21 @@ export function StorefrontView({
                  ============================================================= */}
               {studioTab === "sections" && (
                 <div className="space-y-2.5">
+                  <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                        Active Page Sections
+                      </div>
+                      <div className="text-xs font-black text-emerald-950">
+                        {pageDisplayName[activePreviewPage]} ({sectionTree.length})
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-800 border border-emerald-200">
+                      Live
+                    </span>
+                  </div>
                   <p className="text-[11px] text-gray-500 px-1">
-                    Click any section below (or click directly on the live website preview) to switch its layout and edit its content.
+                    Showing all editable sections on <strong>{pageDisplayName[activePreviewPage]}</strong>. Switch pages above to edit Shop, Lookbook, or Story sections.
                   </p>
 
                   {sectionTree.map((sec) => {
@@ -959,6 +1018,60 @@ export function StorefrontView({
                                     }))
                                   }
                                 />
+
+                                <div className="pt-2 border-t border-gray-100 space-y-2.5">
+                                  <div>
+                                    <label className="block font-bold text-gray-700 mb-1">
+                                      Shop Banner Title
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={draftConfig.copy.shopBannerTitle ?? ""}
+                                      onChange={(e) =>
+                                        setDraftConfig((p: StorefrontConfig) => ({
+                                          ...p,
+                                          copy: { ...p.copy, shopBannerTitle: e.target.value },
+                                        }))
+                                      }
+                                      placeholder="e.g. Shop Categories"
+                                      className="w-full px-3 py-1.5 rounded-lg border border-gray-200 font-semibold"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block font-bold text-gray-700 mb-1">
+                                      Shop Banner Subtitle
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={draftConfig.copy.shopBannerSubtitle ?? ""}
+                                      onChange={(e) =>
+                                        setDraftConfig((p: StorefrontConfig) => ({
+                                          ...p,
+                                          copy: { ...p.copy, shopBannerSubtitle: e.target.value },
+                                        }))
+                                      }
+                                      placeholder="e.g. Curated essentials ready for dispatch"
+                                      className="w-full px-3 py-1.5 rounded-lg border border-gray-200"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block font-bold text-gray-700 mb-1">
+                                      Shop Banner Image URL
+                                    </label>
+                                    <input
+                                      type="url"
+                                      value={draftConfig.copy.shopBannerImageUrl ?? ""}
+                                      onChange={(e) =>
+                                        setDraftConfig((p: StorefrontConfig) => ({
+                                          ...p,
+                                          copy: { ...p.copy, shopBannerImageUrl: e.target.value },
+                                        }))
+                                      }
+                                      placeholder="https://... (leave blank to auto-use product photo)"
+                                      className="w-full px-3 py-1.5 rounded-lg border border-gray-200"
+                                    />
+                                  </div>
+                                </div>
                               </div>
                             )}
 
@@ -1077,6 +1190,51 @@ export function StorefrontView({
                                       }))
                                     }
                                   />
+                                </div>
+
+                                <div className="pt-2 border-t border-gray-100 space-y-2.5">
+                                  <div>
+                                    <label className="block font-bold text-gray-700 mb-1">
+                                      Desktop Product Grid Columns
+                                    </label>
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                      {([2, 3, 4] as const).map((cols) => (
+                                        <button
+                                          key={cols}
+                                          type="button"
+                                          onClick={() =>
+                                            setDraftConfig((p: StorefrontConfig) => ({
+                                              ...p,
+                                              gridColumns: cols,
+                                            }))
+                                          }
+                                          className={`py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                                            draftConfig.gridColumns === cols
+                                              ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                                              : "border-gray-200 text-gray-600"
+                                          }`}
+                                        >
+                                          {cols} Cols
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  <label className="flex items-center justify-between font-bold text-gray-700">
+                                    <span>Show Featured Products Strip</span>
+                                    <input
+                                      type="checkbox"
+                                      checked={draftConfig.visibility.showFeaturedCarousel}
+                                      onChange={(e) =>
+                                        setDraftConfig((p: StorefrontConfig) => ({
+                                          ...p,
+                                          visibility: {
+                                            ...p.visibility,
+                                            showFeaturedCarousel: e.target.checked,
+                                          },
+                                        }))
+                                      }
+                                    />
+                                  </label>
                                 </div>
                               </div>
                             )}
@@ -1200,6 +1358,42 @@ export function StorefrontView({
                                     }))
                                   }
                                 />
+                                <div className="pt-2 border-t border-gray-100 space-y-2">
+                                  <div>
+                                    <label className="block font-bold text-gray-700 mb-1">
+                                      Lookbook / Collections Headline
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={draftConfig.copy.lookbookHeadline ?? ""}
+                                      onChange={(e) =>
+                                        setDraftConfig((p: StorefrontConfig) => ({
+                                          ...p,
+                                          copy: { ...p.copy, lookbookHeadline: e.target.value },
+                                        }))
+                                      }
+                                      placeholder="e.g. Seasonal Lookbook Edit"
+                                      className="w-full px-3 py-1.5 rounded-lg border border-gray-200"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block font-bold text-gray-700 mb-1">
+                                      Lookbook Subtitle
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={draftConfig.copy.lookbookSubtitle ?? ""}
+                                      onChange={(e) =>
+                                        setDraftConfig((p: StorefrontConfig) => ({
+                                          ...p,
+                                          copy: { ...p.copy, lookbookSubtitle: e.target.value },
+                                        }))
+                                      }
+                                      placeholder="e.g. Tap any piece to inspect options or reserve immediately"
+                                      className="w-full px-3 py-1.5 rounded-lg border border-gray-200"
+                                    />
+                                  </div>
+                                </div>
                               </div>
                             )}
 
@@ -1317,6 +1511,23 @@ export function StorefrontView({
                                       className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200"
                                     />
                                   </div>
+                                </div>
+                                <div>
+                                  <label className="block font-bold text-gray-700 mb-1">
+                                    Brand Story Image URL
+                                  </label>
+                                  <input
+                                    type="url"
+                                    value={draftConfig.copy.storyImageUrl ?? ""}
+                                    onChange={(e) =>
+                                      setDraftConfig((p: StorefrontConfig) => ({
+                                        ...p,
+                                        copy: { ...p.copy, storyImageUrl: e.target.value },
+                                      }))
+                                    }
+                                    placeholder="https://... (founder or studio photo)"
+                                    className="w-full px-3 py-1.5 rounded-lg border border-gray-200"
+                                  />
                                 </div>
                               </div>
                             )}
@@ -1964,9 +2175,10 @@ export function StorefrontView({
                 products={state.products}
                 shippingZones={state.shippingZones}
                 discounts={state.discounts}
+                categories={vendorCategories}
                 config={effectivePreviewConfig}
                 activePageOverride={activePreviewPage}
-                onActivePageChange={setActivePreviewPage}
+                onActivePageChange={handleSelectPreviewPage}
                 isStudioMode
                 activeStudioSection={activeSection}
                 onSelectStudioSection={handleSelectSectionFromCanvas}

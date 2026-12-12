@@ -644,26 +644,9 @@ export function Dashboard() {
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
-    // Inactivity Dashboard Lock (15 minutes -> locks behind 6-digit security PIN)
-    const INACTIVITY_LOCK_MS = 15 * 60 * 1000;
-    let inactivityTimer: number | null = null;
-    const resetInactivity = () => {
-      if (inactivityTimer !== null) window.clearTimeout(inactivityTimer);
-      inactivityTimer = window.setTimeout(() => {
-        setDashboardLocked(true);
-      }, INACTIVITY_LOCK_MS);
-    };
-    resetInactivity();
-    const activityEvents = ["mousemove", "keydown", "mousedown", "touchstart", "scroll"] as const;
-    activityEvents.forEach((evt) =>
-      window.addEventListener(evt, resetInactivity, { passive: true })
-    );
-
     return () => {
       if (channel) channel.close();
       document.removeEventListener("visibilitychange", handleVisibility);
-      if (inactivityTimer !== null) window.clearTimeout(inactivityTimer);
-      activityEvents.forEach((evt) => window.removeEventListener(evt, resetInactivity));
     };
   }, [authSession, loadState]);
 
@@ -1954,91 +1937,6 @@ export function Dashboard() {
           notify.success("Order recorded and inventory updated.", "Order Created");
         }}
       />
-
-      {/* Inactivity Dashboard Lock Overlay (6-Digit Security PIN) */}
-      {dashboardLocked &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div className="fixed inset-0 z-[9995] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-sm w-full p-7 shadow-2xl border border-slate-200 text-center space-y-5">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center text-2xl mx-auto">
-                🔒
-              </div>
-              <div>
-                <h3 className="text-base font-black text-slate-900">Dashboard Locked</h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  Locked after 15 minutes of inactivity for{" "}
-                  <strong className="text-slate-700">{state.vendor.businessName}</strong>. Enter your
-                  6-digit security PIN to resume.
-                </p>
-              </div>
-              {lockError && (
-                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-                  {lockError}
-                </div>
-              )}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const clean = lockPinInput.replace(/\D/g, "");
-                  if (clean.length !== 6) {
-                    setLockError("Please enter your 6-digit security PIN.");
-                    return;
-                  }
-                  const configuredPin =
-                    typeof window !== "undefined"
-                      ? window.localStorage.getItem(`caterlog_pin_${state.vendor.slug}`)
-                      : null;
-                  if (configuredPin && configuredPin !== clean) {
-                    setLockError("Incorrect 6-digit PIN. Please try again.");
-                    return;
-                  }
-                  if (!configuredPin && typeof window !== "undefined") {
-                    window.localStorage.setItem(`caterlog_pin_${state.vendor.slug}`, clean);
-                  }
-                  setLockError(null);
-                  setLockPinInput("");
-                  setDashboardLocked(false);
-                }}
-                className="space-y-3"
-              >
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  autoFocus
-                  value={lockPinInput}
-                  onChange={(e) => {
-                    setLockPinInput(e.target.value.replace(/\D/g, "").slice(0, 6));
-                    setLockError(null);
-                  }}
-                  placeholder="• • • • • •"
-                  className="w-full px-4 py-3 text-center text-xl font-mono font-black tracking-[0.5em] rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-                />
-                <button
-                  type="submit"
-                  className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors cursor-pointer"
-                >
-                  Unlock Dashboard
-                </button>
-              </form>
-              <button
-                type="button"
-                onClick={() => {
-                  setDashboardLocked(false);
-                  void api.logoutAccount().catch(() => {});
-                  setAuthSession(null);
-                  setStoredSessionToken(null);
-                  if (typeof window !== "undefined") localStorage.removeItem("caterlog_auth");
-                }}
-                className="text-xs font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                Sign out instead
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
     </div>
   );
 }

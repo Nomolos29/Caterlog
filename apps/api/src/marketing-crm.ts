@@ -1,6 +1,48 @@
 import crypto from "node:crypto";
 import { prisma } from "@caterlog/database";
 
+export interface VendorCategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
+  description?: string;
+  createdAt: string;
+}
+
+export interface AnnouncementBannerItem {
+  id: string;
+  name: string;
+  text: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  bgColor: string;
+  textColor: string;
+  isActive: boolean;
+  scheduleStart?: string; // YYYY-MM-DD
+  scheduleEnd?: string; // YYYY-MM-DD
+  createdAt: string;
+}
+
+export interface MarketingPopupItem {
+  id: string;
+  name: string;
+  badgeText?: string;
+  headline: string;
+  subtitle: string;
+  ctaLabel?: string;
+  buttonColor?: string;
+  imageUrl?: string;
+  layout?: "IMAGE_TOP" | "IMAGE_LEFT" | "TEXT_ONLY";
+  discountCode?: string;
+  delaySeconds: number;
+  collectWhatsApp: boolean;
+  isActive: boolean;
+  scheduleStart?: string; // YYYY-MM-DD
+  scheduleEnd?: string; // YYYY-MM-DD
+  createdAt: string;
+}
+
 export interface MarketingSubscriber {
   id: string;
   email: string;
@@ -136,6 +178,8 @@ export interface VendorMarketingState {
   submissions: LeadFormSubmission[];
   announcementBar: AnnouncementBarConfig;
   welcomePopup: WelcomePopupConfig;
+  banners: AnnouncementBannerItem[];
+  popups: MarketingPopupItem[];
   campaigns: CampaignLinkItem[];
   broadcasts: MarketingBroadcastLog[];
   upsells: UpsellOfferItem[];
@@ -169,6 +213,8 @@ export function createDefaultMarketingState(): VendorMarketingState {
       delaySeconds: 4,
       collectWhatsApp: true,
     },
+    banners: [],
+    popups: [],
     campaigns: [],
     broadcasts: [],
     upsells: [],
@@ -189,18 +235,62 @@ export function extractMarketingStateFromConfig(
   const raw = (ext as Record<string, unknown>).marketing;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return defaults;
   const m = raw as Partial<VendorMarketingState>;
+  const legacyBar = {
+    ...defaults.announcementBar,
+    ...(m.announcementBar && typeof m.announcementBar === "object" ? m.announcementBar : {}),
+  };
+  const legacyPopup = {
+    ...defaults.welcomePopup,
+    ...(m.welcomePopup && typeof m.welcomePopup === "object" ? m.welcomePopup : {}),
+  };
+  const banners: AnnouncementBannerItem[] = Array.isArray(m.banners)
+    ? m.banners
+    : legacyBar.enabled && legacyBar.text
+    ? [
+        {
+          id: "bnr_migrated_default",
+          name: "Store Announcement",
+          text: legacyBar.text,
+          ctaLabel: legacyBar.ctaLabel,
+          ctaUrl: legacyBar.ctaUrl,
+          bgColor: legacyBar.bgColor,
+          textColor: legacyBar.textColor,
+          isActive: legacyBar.enabled,
+          createdAt: new Date().toISOString(),
+        },
+      ]
+    : [];
+  const popups: MarketingPopupItem[] = Array.isArray(m.popups)
+    ? m.popups
+    : legacyPopup.enabled && legacyPopup.headline
+    ? [
+        {
+          id: "pop_migrated_default",
+          name: legacyPopup.headline.slice(0, 36) || "Welcome Offer",
+          badgeText: legacyPopup.badgeText,
+          headline: legacyPopup.headline,
+          subtitle: legacyPopup.subtitle,
+          ctaLabel: legacyPopup.ctaLabel,
+          buttonColor: legacyPopup.buttonColor,
+          imageUrl: legacyPopup.imageUrl,
+          layout: legacyPopup.layout,
+          discountCode: legacyPopup.discountCode,
+          delaySeconds: legacyPopup.delaySeconds,
+          collectWhatsApp: legacyPopup.collectWhatsApp,
+          isActive: legacyPopup.enabled,
+          createdAt: new Date().toISOString(),
+        },
+      ]
+    : [];
+
   return {
     subscribers: Array.isArray(m.subscribers) ? m.subscribers : [],
     forms: Array.isArray(m.forms) ? m.forms : [],
     submissions: Array.isArray(m.submissions) ? m.submissions : [],
-    announcementBar: {
-      ...defaults.announcementBar,
-      ...(m.announcementBar && typeof m.announcementBar === "object" ? m.announcementBar : {}),
-    },
-    welcomePopup: {
-      ...defaults.welcomePopup,
-      ...(m.welcomePopup && typeof m.welcomePopup === "object" ? m.welcomePopup : {}),
-    },
+    announcementBar: legacyBar,
+    welcomePopup: legacyPopup,
+    banners,
+    popups,
     campaigns: Array.isArray(m.campaigns) ? m.campaigns : [],
     broadcasts: Array.isArray(m.broadcasts) ? m.broadcasts : [],
     upsells: Array.isArray(m.upsells) ? m.upsells : [],
@@ -817,6 +907,341 @@ export function computeMarketingCartDiscountKobo(
     discountKobo: bestDiscountKobo > subtotalKobo ? subtotalKobo : bestDiscountKobo,
     appliedLabel: bestLabel,
   };
+}
+
+function isWithinOptionalSchedule(start?: string, end?: string, nowDate = new Date()): boolean {
+  const today = nowDate.toISOString().slice(0, 10);
+  if (start && start.trim() && today < start.trim()) return false;
+  if (end && end.trim() && today > end.trim()) return false;
+  return true;
+}
+
+export function resolveActiveStorefrontBannerAndPopup(marketing: VendorMarketingState) {
+  const now = new Date();
+  const activeBanner =
+    marketing.banners.find(
+      (b) => b.isActive && isWithinOptionalSchedule(b.scheduleStart, b.scheduleEnd, now)
+    ) ?? null;
+  const activePopup =
+    marketing.popups.find(
+      (p) => p.isActive && isWithinOptionalSchedule(p.scheduleStart, p.scheduleEnd, now)
+    ) ?? null;
+
+  return {
+    announcementBar: activeBanner
+      ? {
+          id: activeBanner.id,
+          enabled: true,
+          text: activeBanner.text,
+          ctaLabel: activeBanner.ctaLabel,
+          ctaUrl: activeBanner.ctaUrl,
+          bgColor: activeBanner.bgColor,
+          textColor: activeBanner.textColor,
+        }
+      : { ...marketing.announcementBar, enabled: false },
+    welcomePopup: activePopup
+      ? {
+          id: activePopup.id,
+          enabled: true,
+          badgeText: activePopup.badgeText,
+          headline: activePopup.headline,
+          subtitle: activePopup.subtitle,
+          ctaLabel: activePopup.ctaLabel,
+          buttonColor: activePopup.buttonColor,
+          imageUrl: activePopup.imageUrl,
+          layout: activePopup.layout,
+          discountCode: activePopup.discountCode,
+          delaySeconds: activePopup.delaySeconds,
+          collectWhatsApp: activePopup.collectWhatsApp,
+        }
+      : { ...marketing.welcomePopup, enabled: false },
+  };
+}
+
+export async function upsertMarketingBanner(
+  vendorId: string,
+  input: Partial<AnnouncementBannerItem> & { name: string; text: string }
+): Promise<{ banner: AnnouncementBannerItem; state: VendorMarketingState }> {
+  const name = input.name?.trim();
+  const text = input.text?.trim();
+  if (!name || !text) {
+    throw Object.assign(new Error("Banner name and announcement text are required."), { status: 400 });
+  }
+  let saved!: AnnouncementBannerItem;
+  const state = await mutateVendorMarketingState(vendorId, (m) => {
+    const existing = input.id ? m.banners.find((b) => b.id === input.id) : undefined;
+    if (existing) {
+      existing.name = name;
+      existing.text = text;
+      existing.ctaLabel = input.ctaLabel?.trim() || "";
+      existing.ctaUrl = input.ctaUrl?.trim() || "";
+      existing.bgColor = input.bgColor || existing.bgColor || "#0d5c3a";
+      existing.textColor = input.textColor || existing.textColor || "#ffffff";
+      if (typeof input.isActive === "boolean") existing.isActive = input.isActive;
+      existing.scheduleStart = input.scheduleStart?.trim() || undefined;
+      existing.scheduleEnd = input.scheduleEnd?.trim() || undefined;
+      saved = existing;
+    } else {
+      saved = {
+        id: `bnr_${crypto.randomBytes(6).toString("hex")}`,
+        name,
+        text,
+        ctaLabel: input.ctaLabel?.trim() || "",
+        ctaUrl: input.ctaUrl?.trim() || "",
+        bgColor: input.bgColor || "#0d5c3a",
+        textColor: input.textColor || "#ffffff",
+        isActive: input.isActive ?? true,
+        scheduleStart: input.scheduleStart?.trim() || undefined,
+        scheduleEnd: input.scheduleEnd?.trim() || undefined,
+        createdAt: new Date().toISOString(),
+      };
+      m.banners.unshift(saved);
+    }
+  });
+  return { banner: saved, state };
+}
+
+export async function deleteMarketingBanner(
+  vendorId: string,
+  bannerId: string
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    m.banners = m.banners.filter((b) => b.id !== bannerId);
+  });
+}
+
+export async function upsertMarketingPopup(
+  vendorId: string,
+  input: Partial<MarketingPopupItem> & { name: string; headline: string }
+): Promise<{ popup: MarketingPopupItem; state: VendorMarketingState }> {
+  const name = input.name?.trim();
+  const headline = input.headline?.trim();
+  if (!name || !headline) {
+    throw Object.assign(new Error("Popup campaign name and headline are required."), { status: 400 });
+  }
+  let saved!: MarketingPopupItem;
+  const state = await mutateVendorMarketingState(vendorId, (m) => {
+    const existing = input.id ? m.popups.find((p) => p.id === input.id) : undefined;
+    if (existing) {
+      existing.name = name;
+      existing.badgeText = input.badgeText?.trim() || "";
+      existing.headline = headline;
+      existing.subtitle = input.subtitle?.trim() || "";
+      existing.ctaLabel = input.ctaLabel?.trim() || "Unlock Offer →";
+      existing.buttonColor = input.buttonColor || existing.buttonColor || "#0d5c3a";
+      existing.imageUrl = input.imageUrl?.trim() || "";
+      existing.layout = input.layout || existing.layout || "IMAGE_TOP";
+      existing.discountCode = input.discountCode?.trim() || "";
+      existing.delaySeconds = Math.max(0, Number(input.delaySeconds ?? existing.delaySeconds ?? 3));
+      existing.collectWhatsApp = input.collectWhatsApp ?? existing.collectWhatsApp ?? true;
+      if (typeof input.isActive === "boolean") existing.isActive = input.isActive;
+      existing.scheduleStart = input.scheduleStart?.trim() || undefined;
+      existing.scheduleEnd = input.scheduleEnd?.trim() || undefined;
+      saved = existing;
+    } else {
+      saved = {
+        id: `pop_${crypto.randomBytes(6).toString("hex")}`,
+        name,
+        badgeText: input.badgeText?.trim() || "Special Offer",
+        headline,
+        subtitle: input.subtitle?.trim() || "",
+        ctaLabel: input.ctaLabel?.trim() || "Unlock Offer →",
+        buttonColor: input.buttonColor || "#0d5c3a",
+        imageUrl: input.imageUrl?.trim() || "",
+        layout: input.layout || "IMAGE_TOP",
+        discountCode: input.discountCode?.trim() || "",
+        delaySeconds: Math.max(0, Number(input.delaySeconds ?? 3)),
+        collectWhatsApp: input.collectWhatsApp ?? true,
+        isActive: input.isActive ?? true,
+        scheduleStart: input.scheduleStart?.trim() || undefined,
+        scheduleEnd: input.scheduleEnd?.trim() || undefined,
+        createdAt: new Date().toISOString(),
+      };
+      m.popups.unshift(saved);
+    }
+  });
+  return { popup: saved, state };
+}
+
+export async function deleteMarketingPopup(
+  vendorId: string,
+  popupId: string
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    m.popups = m.popups.filter((p) => p.id !== popupId);
+  });
+}
+
+export async function toggleMarketingItemActive(
+  vendorId: string,
+  kind: "banners" | "popups" | "upsells" | "combos" | "quantityDiscounts" | "forms",
+  id: string,
+  active?: boolean
+): Promise<VendorMarketingState> {
+  return mutateVendorMarketingState(vendorId, (m) => {
+    if (kind === "banners") {
+      const item = m.banners.find((b) => b.id === id);
+      if (item) item.isActive = active !== undefined ? active : !item.isActive;
+    } else if (kind === "popups") {
+      const item = m.popups.find((p) => p.id === id);
+      if (item) item.isActive = active !== undefined ? active : !item.isActive;
+    } else if (kind === "upsells") {
+      const item = m.upsells.find((u) => u.id === id);
+      if (item) item.active = active !== undefined ? active : !item.active;
+    } else if (kind === "combos") {
+      const item = m.combos.find((c) => c.id === id);
+      if (item) item.active = active !== undefined ? active : !item.active;
+    } else if (kind === "quantityDiscounts") {
+      const item = m.quantityDiscounts.find((q) => q.id === id);
+      if (item) item.active = active !== undefined ? active : !item.active;
+    } else if (kind === "forms") {
+      const item = m.forms.find((f) => f.id === id);
+      if (item) item.active = active !== undefined ? active : !item.active;
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* WooCommerce-Style Hierarchical Vendor Categories (Parent & Child Tree)     */
+/* -------------------------------------------------------------------------- */
+
+export async function getVendorCategories(vendorId: string): Promise<VendorCategoryItem[]> {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: vendorId },
+    select: { storefrontConfig: true },
+  });
+  const cfg = vendor?.storefrontConfig;
+  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return [];
+  const ext = (cfg as Record<string, unknown>).__vendorExtendedState;
+  if (!ext || typeof ext !== "object" || Array.isArray(ext)) return [];
+  const cats = (ext as Record<string, unknown>).categories;
+  return Array.isArray(cats) ? (cats as VendorCategoryItem[]) : [];
+}
+
+export async function upsertVendorCategory(
+  vendorId: string,
+  input: {
+    id?: string;
+    name: string;
+    slug?: string;
+    parentId?: string | null;
+    description?: string;
+  }
+): Promise<{ category: VendorCategoryItem; categories: VendorCategoryItem[] }> {
+  const name = input.name?.trim();
+  if (!name) {
+    throw Object.assign(new Error("Category name is required."), { status: 400 });
+  }
+  const cleanSlug =
+    (input.slug || name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || `cat-${crypto.randomBytes(2).toString("hex")}`;
+
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: vendorId },
+    select: { storefrontConfig: true },
+  });
+  const existingCfg =
+    vendor?.storefrontConfig &&
+    typeof vendor.storefrontConfig === "object" &&
+    !Array.isArray(vendor.storefrontConfig)
+      ? { ...(vendor.storefrontConfig as Record<string, unknown>) }
+      : {};
+  const existingExt =
+    existingCfg.__vendorExtendedState &&
+    typeof existingCfg.__vendorExtendedState === "object" &&
+    !Array.isArray(existingCfg.__vendorExtendedState)
+      ? { ...(existingCfg.__vendorExtendedState as Record<string, unknown>) }
+      : {};
+
+  const categories: VendorCategoryItem[] = Array.isArray(existingExt.categories)
+    ? [...(existingExt.categories as VendorCategoryItem[])]
+    : [];
+
+  let saved!: VendorCategoryItem;
+  const existing = input.id ? categories.find((c) => c.id === input.id) : undefined;
+  const safeParentId =
+    input.parentId && input.parentId !== input.id && categories.some((c) => c.id === input.parentId)
+      ? input.parentId
+      : null;
+
+  if (existing) {
+    existing.name = name;
+    existing.slug = cleanSlug;
+    existing.parentId = safeParentId;
+    existing.description = input.description?.trim() || "";
+    saved = existing;
+  } else {
+    const uniqueSlug = categories.some((c) => c.slug === cleanSlug)
+      ? `${cleanSlug}-${crypto.randomBytes(2).toString("hex")}`
+      : cleanSlug;
+    saved = {
+      id: `cat_${crypto.randomBytes(6).toString("hex")}`,
+      name,
+      slug: uniqueSlug,
+      parentId: safeParentId,
+      description: input.description?.trim() || "",
+      createdAt: new Date().toISOString(),
+    };
+    categories.push(saved);
+  }
+
+  existingExt.categories = categories;
+  existingCfg.__vendorExtendedState = existingExt;
+  await prisma.vendor.update({
+    where: { id: vendorId },
+    data: {
+      storefrontConfig: existingCfg as unknown as Parameters<
+        typeof prisma.vendor.update
+      >[0]["data"]["storefrontConfig"],
+    },
+  });
+
+  return { category: saved, categories };
+}
+
+export async function deleteVendorCategory(
+  vendorId: string,
+  categoryId: string
+): Promise<VendorCategoryItem[]> {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: vendorId },
+    select: { storefrontConfig: true },
+  });
+  const existingCfg =
+    vendor?.storefrontConfig &&
+    typeof vendor.storefrontConfig === "object" &&
+    !Array.isArray(vendor.storefrontConfig)
+      ? { ...(vendor.storefrontConfig as Record<string, unknown>) }
+      : {};
+  const existingExt =
+    existingCfg.__vendorExtendedState &&
+    typeof existingCfg.__vendorExtendedState === "object" &&
+    !Array.isArray(existingCfg.__vendorExtendedState)
+      ? { ...(existingCfg.__vendorExtendedState as Record<string, unknown>) }
+      : {};
+
+  const prevCats: VendorCategoryItem[] = Array.isArray(existingExt.categories)
+    ? (existingExt.categories as VendorCategoryItem[])
+    : [];
+  const nextCats = prevCats
+    .filter((c) => c.id !== categoryId)
+    .map((c) => (c.parentId === categoryId ? { ...c, parentId: null } : c));
+
+  existingExt.categories = nextCats;
+  existingCfg.__vendorExtendedState = existingExt;
+  await prisma.vendor.update({
+    where: { id: vendorId },
+    data: {
+      storefrontConfig: existingCfg as unknown as Parameters<
+        typeof prisma.vendor.update
+      >[0]["data"]["storefrontConfig"],
+    },
+  });
+
+  return nextCats;
 }
 
 export async function saveUpsellOffer(

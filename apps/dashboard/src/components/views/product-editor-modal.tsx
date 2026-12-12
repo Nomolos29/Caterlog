@@ -20,24 +20,7 @@ interface CustomFieldItem {
   value: string;
 }
 
-export const PRESET_CATEGORIES = [
-  "Fashion & Apparel",
-  "Shoes, Bags & Footwear",
-  "Beauty, Skincare & Cosmetics",
-  "Hair, Wigs & Extensions",
-  "Jewelry, Watches & Accessories",
-  "Phones, Gadgets & Computers",
-  "Electronics & Home Appliances",
-  "Food, Groceries & Catering",
-  "Kitchenware & Cookware",
-  "Home, Living & Decor",
-  "Health, Fitness & Wellness",
-  "Baby, Kids & Toys",
-  "Perfumes & Fragrances",
-  "Books, Stationery & Crafts",
-  "Automotive & Tools",
-  "Other / Custom Category",
-];
+export const PRESET_CATEGORIES: string[] = [];
 
 export function resolveStructuredSkuPrefix(name: string, category?: string): string {
   const n = (name || "").toUpperCase();
@@ -195,13 +178,47 @@ export function ProductEditorModal({
 
   const [name, setName] = useState(product?.name || "");
   const [sku, setSku] = useState(
-    product?.skuCode || buildStructuredSku("", "Fashion & Apparel", existingProducts)
+    product?.skuCode || buildStructuredSku("", "", existingProducts)
   );
   const [autoGenerateSku, setAutoGenerateSku] = useState(!product);
-  const [category, setCategory] = useState(product?.category || "Fashion & Apparel");
-  const [isCustomCategory, setIsCustomCategory] = useState(false);
-  const [customCategoryText, setCustomCategoryText] = useState("");
+  const [category, setCategory] = useState(product?.category || "");
+  const [vendorCategories, setVendorCategories] = useState<
+    Array<{ id: string; name: string; slug: string; parentId: string | null }>
+  >([]);
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
+  const [quickCatName, setQuickCatName] = useState("");
+  const [quickCatParentId, setQuickCatParentId] = useState("");
+  const [addingQuickCat, setAddingQuickCat] = useState(false);
   const [description, setDescription] = useState(product?.description || "");
+
+  useEffect(() => {
+    if (!isOpen) return;
+    api
+      .getVendorCategories()
+      .then((res) => {
+        const list = Array.isArray(res.categories) ? res.categories : [];
+        setVendorCategories(list);
+        if (product) {
+          const cfIds = (product.customFields?.categoryIds || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (cfIds.length > 0) {
+            setSelectedCategoryIds(cfIds.filter((id) => list.some((c) => c.id === id)));
+          } else if (product.category) {
+            const matched = list.find(
+              (c) => c.name.toLowerCase() === product.category.toLowerCase()
+            );
+            setSelectedCategoryIds(matched ? [matched.id] : []);
+          } else {
+            setSelectedCategoryIds([]);
+          }
+        } else {
+          setSelectedCategoryIds([]);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, product]);
 
   // Custom Fields (Key-Value attributes like Color, Size, Brand, Material)
   const [customFields, setCustomFields] = useState<CustomFieldItem[]>([]);
@@ -455,16 +472,7 @@ export function ProductEditorModal({
     if (product) {
       setName(product.name);
       setSku(product.skuCode);
-      const isPreset = PRESET_CATEGORIES.includes(product.category);
-      if (isPreset && product.category !== "Other / Custom Category") {
-        setCategory(product.category);
-        setIsCustomCategory(false);
-        setCustomCategoryText("");
-      } else {
-        setCategory(product.category || "Other / Custom Category");
-        setIsCustomCategory(true);
-        setCustomCategoryText(product.category === "Other / Custom Category" ? "" : (product.category || ""));
-      }
+      setCategory(product.category || "");
       setDescription(product.description || "");
       setSellingPrice(product.basePriceNaira);
       setWholesaleCost(
@@ -541,10 +549,9 @@ export function ProductEditorModal({
     } else if (isOpen) {
       setName("");
       setAutoGenerateSku(true);
-      setSku(buildStructuredSku("", "Fashion & Apparel", existingProducts));
-      setCategory("Fashion & Apparel");
-      setIsCustomCategory(false);
-      setCustomCategoryText("");
+      setSku(buildStructuredSku("", "", existingProducts));
+      setCategory("");
+      setSelectedCategoryIds([]);
       setDescription("");
       setSellingPrice(10000);
       setWholesaleCost(7500);
@@ -566,15 +573,13 @@ export function ProductEditorModal({
   // Live structured SKU auto-generation when creating or auto-syncing a product
   useEffect(() => {
     if (!isOpen || !autoGenerateSku) return;
-    const effectiveCat = isCustomCategory
-      ? customCategoryText.trim() || "General"
-      : category;
+    const effectiveCat = category.trim() || "General";
     const otherProducts = product
       ? existingProducts.filter((p) => p.skuCode.toUpperCase() !== product.skuCode.toUpperCase())
       : existingProducts;
     const nextSku = buildStructuredSku(name, effectiveCat, otherProducts);
     setSku(nextSku);
-  }, [name, category, isCustomCategory, customCategoryText, autoGenerateSku, isOpen, existingProducts, product]);
+  }, [name, category, autoGenerateSku, isOpen, existingProducts, product]);
 
   // Keep variant SKUs structured (`<PARENT_SKU>-<VARIANT_TOKEN>`) whenever parent SKU changes
   useEffect(() => {
@@ -638,15 +643,19 @@ export function ProductEditorModal({
   };
 
   const handleSave = async () => {
-    const finalCategory = isCustomCategory
-      ? (customCategoryText.trim() || "General")
-      : category;
+    const selectedCats = vendorCategories.filter((c) => selectedCategoryIds.includes(c.id));
+    const finalCategory =
+      selectedCats[0]?.name || category.trim() || "Uncategorized";
 
     const customFieldsRecord: Record<string, string> = {};
     for (const cf of customFields) {
       if (cf.name.trim() && cf.value.trim()) {
         customFieldsRecord[cf.name.trim()] = cf.value.trim();
       }
+    }
+    if (selectedCats.length > 0) {
+      customFieldsRecord["categoryIds"] = selectedCats.map((c) => c.id).join(",");
+      customFieldsRecord["categoryNames"] = selectedCats.map((c) => c.name).join(",");
     }
 
     if (isBookable) {
@@ -877,39 +886,123 @@ export function ProductEditorModal({
 
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">
-              Category
+              Product Categories (Select all that apply)
             </label>
-            <select
-              value={isCustomCategory ? "Other / Custom Category" : category}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (val === "Other / Custom Category") {
-                  setIsCustomCategory(true);
-                  setCategory("Other / Custom Category");
-                } else {
-                  setIsCustomCategory(false);
-                  setCategory(val);
-                }
-              }}
-              className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs text-gray-900 font-medium focus:outline-none focus:border-emerald-500 cursor-pointer"
-            >
-              {PRESET_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-            {isCustomCategory && (
-              <div className="mt-2 animate-in fade-in">
+            <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-2">
+              {vendorCategories.length === 0 ? (
+                <p className="text-[11px] text-gray-400">
+                  No categories yet — add your first category below or in Products → Categories.
+                </p>
+              ) : (
+                <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                  {(() => {
+                    const ordered: Array<{ id: string; name: string; depth: number }> = [];
+                    const byParent = new Map<string | null, typeof vendorCategories>();
+                    for (const c of vendorCategories) {
+                      const pKey =
+                        c.parentId && vendorCategories.some((p) => p.id === c.parentId)
+                          ? c.parentId
+                          : null;
+                      const list = byParent.get(pKey) ?? [];
+                      list.push(c);
+                      byParent.set(pKey, list);
+                    }
+                    const walk = (p: string | null, d: number) => {
+                      for (const item of (byParent.get(p) ?? []).sort((a, b) =>
+                        a.name.localeCompare(b.name)
+                      )) {
+                        ordered.push({ id: item.id, name: item.name, depth: d });
+                        walk(item.id, d + 1);
+                      }
+                    };
+                    walk(null, 0);
+                    return ordered.map((cat) => {
+                      const checked = selectedCategoryIds.includes(cat.id);
+                      return (
+                        <label
+                          key={cat.id}
+                          className="flex items-center gap-2 text-xs text-gray-800 cursor-pointer hover:text-emerald-700"
+                          style={{ paddingLeft: `${cat.depth * 14}px` }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              const next = checked
+                                ? selectedCategoryIds.filter((id) => id !== cat.id)
+                                : [...selectedCategoryIds, cat.id];
+                              setSelectedCategoryIds(next);
+                              const first = vendorCategories.find((vc) => vc.id === next[0]);
+                              if (first) setCategory(first.name);
+                            }}
+                            className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span className={cat.depth === 0 ? "font-bold" : "font-medium"}>
+                            {cat.name}
+                          </span>
+                        </label>
+                      );
+                    });
+                  })()}
+                </div>
+              )}
+
+              {/* Inline Quick Add Category */}
+              <div className="pt-2 border-t border-gray-100 flex flex-wrap gap-1.5">
                 <input
                   type="text"
-                  placeholder="Enter custom category name (e.g. Traditional Fabrics, Beaded Bags)..."
-                  value={customCategoryText}
-                  onChange={(e) => setCustomCategoryText(e.target.value)}
-                  className="w-full bg-emerald-50/50 border border-emerald-300 rounded-xl px-3 py-2 text-xs text-gray-900 font-medium focus:outline-none focus:border-emerald-600 placeholder:text-gray-400"
+                  placeholder="Quick add category..."
+                  value={quickCatName}
+                  onChange={(e) => setQuickCatName(e.target.value)}
+                  className="flex-1 min-w-[110px] px-2.5 py-1.5 text-[11px] rounded-lg border border-gray-200 bg-gray-50 focus:bg-white focus:outline-none focus:border-emerald-500"
                 />
+                {vendorCategories.length > 0 && (
+                  <select
+                    value={quickCatParentId}
+                    onChange={(e) => setQuickCatParentId(e.target.value)}
+                    className="px-2 py-1.5 text-[11px] rounded-lg border border-gray-200 bg-white max-w-[110px]"
+                  >
+                    <option value="">Parent: None</option>
+                    {vendorCategories.map((vc) => (
+                      <option key={vc.id} value={vc.id}>
+                        Under: {vc.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  disabled={addingQuickCat || !quickCatName.trim()}
+                  onClick={async () => {
+                    if (!quickCatName.trim()) return;
+                    setAddingQuickCat(true);
+                    try {
+                      const res = (await api.saveVendorCategory({
+                        name: quickCatName.trim(),
+                        parentId: quickCatParentId || null,
+                      })) as {
+                        category?: { id: string; name: string };
+                        categories?: Array<{ id: string; name: string; slug: string; parentId: string | null }>;
+                      };
+                      if (Array.isArray(res.categories)) setVendorCategories(res.categories);
+                      if (res.category?.id) {
+                        setSelectedCategoryIds((prev) =>
+                          prev.includes(res.category!.id) ? prev : [...prev, res.category!.id]
+                        );
+                        setCategory(res.category.name);
+                      }
+                      setQuickCatName("");
+                      setQuickCatParentId("");
+                    } finally {
+                      setAddingQuickCat(false);
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#0d5c3a] text-white text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                >
+                  + Add
+                </button>
               </div>
-            )}
+            </div>
           </div>
 
           <div className="sm:col-span-2">

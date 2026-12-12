@@ -15,6 +15,7 @@ import type {
 import { isResellerRole, isVendorRole } from "@/lib/types";
 import { PlusIcon } from "../icons";
 import { ProductEditorModal, buildStructuredSku } from "./product-editor-modal";
+import { ProductCategoriesTab } from "./product-categories-tab";
 import { EmptyState } from "../ui/empty-state";
 import { TableActionMenu } from "../ui/table-action-menu";
 import { api, resolveImageUrl } from "@/lib/api";
@@ -130,10 +131,10 @@ export function ProductsView({
   const isVendor = isVendorRole(workspaceRole);
   const isReseller = isResellerRole(workspaceRole);
 
-  // Tabs: 'all' | 'my-inventory' | 'wholesale' | 'reselling' | 'exceptions' | 'mirror-wizard'
+  // Tabs: 'all' | 'my-inventory' | 'categories' | 'wholesale' | 'reselling' | 'exceptions' | 'mirror-wizard'
   const [activeTab, setActiveTab] = useState<
-    "all" | "my-inventory" | "wholesale" | "reselling" | "exceptions" | "mirror-wizard"
-  >(initialTab);
+    "all" | "my-inventory" | "categories" | "wholesale" | "reselling" | "exceptions" | "mirror-wizard"
+  >(initialTab as "all" | "my-inventory" | "categories" | "wholesale" | "reselling" | "exceptions" | "mirror-wizard");
   const [resellingList, setResellingList] =
     useState<ResellingItem[]>(INITIAL_RESELLING);
 
@@ -603,6 +604,29 @@ export function ProductsView({
   /* -------------------------------------------------------------------------- */
   /* Screen 5: Products · Mirror and set margins (Wizard)                        */
   /* -------------------------------------------------------------------------- */
+  if (activeTab === "categories") {
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-gray-900">Product Categories</h1>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Organize your catalog with parent &amp; child categories (WooCommerce-style). Assign multiple categories to any product.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("my-inventory")}
+            className="px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+          >
+            ← Back to Products
+          </button>
+        </div>
+        <ProductCategoriesTab products={products} />
+      </div>
+    );
+  }
+
   if (activeTab === "mirror-wizard") {
     return (
       <div className="space-y-6 max-w-6xl mx-auto pb-24">
@@ -1685,6 +1709,12 @@ export function ProductsView({
         >
           My inventory (
           {products.filter((p) => !p.customFields?.supplierSku).length})
+        </button>
+        <button
+          onClick={() => setActiveTab("categories")}
+          className="pb-2.5 text-gray-500 hover:text-gray-900 cursor-pointer"
+        >
+          Categories
         </button>
         {isVendor && (
           <button

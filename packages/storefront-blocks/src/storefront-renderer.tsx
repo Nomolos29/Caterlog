@@ -5,6 +5,7 @@ import { PlatformStateScreen } from "./platform-states";
 import type {
   PublicStorefrontMarketingConfig,
   StorefrontActivePage,
+  StorefrontCategoryNode,
   StorefrontDiscount,
   StorefrontOrderReceipt,
   StorefrontProduct,
@@ -54,6 +55,7 @@ export interface StorefrontRendererProps {
   activeStudioSection?: StudioSectionId | null;
   onSelectStudioSection?: (section: StudioSectionId) => void;
   onOrderCompleted?: () => void;
+  categories?: StorefrontCategoryNode[];
   marketing?: PublicStorefrontMarketingConfig;
 }
 
@@ -71,6 +73,7 @@ export function StorefrontRenderer({
   activeStudioSection,
   onSelectStudioSection,
   onOrderCompleted,
+  categories = [],
   marketing,
 }: StorefrontRendererProps) {
   const palette = resolveSurfacePalette(config.theme.surfaceMode);
@@ -178,15 +181,23 @@ export function StorefrontRenderer({
 
   useEffect(() => {
     if (isStudioMode || typeof window === "undefined" || !marketing?.welcomePopup?.enabled) return;
-    const seenKey = `caterlog_popup_seen_${vendor.slug}`;
+    const popupKey = marketing.welcomePopup.id || marketing.welcomePopup.headline || "default";
+    const seenKey = `caterlog_popup_seen_${vendor.slug}_${popupKey}`;
     if (window.sessionStorage.getItem(seenKey)) return;
-    const delayMs = Math.max(1, marketing.welcomePopup.delaySeconds || 4) * 1000;
+    const delayMs = Math.max(0.5, marketing.welcomePopup.delaySeconds ?? 3) * 1000;
     const timer = window.setTimeout(() => {
       window.sessionStorage.setItem(seenKey, "1");
       setShowWelcomePopup(true);
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [isStudioMode, marketing?.welcomePopup?.enabled, marketing?.welcomePopup?.delaySeconds, vendor.slug]);
+  }, [
+    isStudioMode,
+    marketing?.welcomePopup?.enabled,
+    marketing?.welcomePopup?.id,
+    marketing?.welcomePopup?.headline,
+    marketing?.welcomePopup?.delaySeconds,
+    vendor.slug,
+  ]);
 
   const handleNewsletterSubscribe = async (
     email: string,
@@ -890,9 +901,13 @@ export function StorefrontRenderer({
 
             <StudioWrapper id="catalog" label="Edit Catalog & Product Cards">
               <StorefrontCatalogSection
-                title="Seasonal Lookbook Edit"
-                subtitle="Tap any piece to inspect options or reserve immediately"
+                title={config.copy.lookbookHeadline || "Seasonal Lookbook Edit"}
+                subtitle={
+                  config.copy.lookbookSubtitle ||
+                  "Tap any piece to inspect options or reserve immediately"
+                }
                 products={products}
+                categories={categories}
                 filterLayout="centered-category-tabs"
                 productCardVariant={config.productCardVariant}
                 headingStyle={config.sectionHeadingStyle}
@@ -950,6 +965,7 @@ export function StorefrontRenderer({
               <div id="storefront-catalog-anchor">
                 <StorefrontCatalogSection
                   products={products}
+                  categories={categories}
                   filterLayout={config.filterLayoutVariant}
                   productCardVariant={config.productCardVariant}
                   headingStyle={config.sectionHeadingStyle}

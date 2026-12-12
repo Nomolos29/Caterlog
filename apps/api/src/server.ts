@@ -89,6 +89,15 @@ import {
   deleteProductCombo,
   saveAutoQuantityDiscount,
   deleteAutoQuantityDiscount,
+  resolveActiveStorefrontBannerAndPopup,
+  upsertMarketingBanner,
+  deleteMarketingBanner,
+  upsertMarketingPopup,
+  deleteMarketingPopup,
+  toggleMarketingItemActive,
+  getVendorCategories,
+  upsertVendorCategory,
+  deleteVendorCategory,
   type LeadPipelineStatus,
 } from "./marketing-crm.ts";
 import {
@@ -4270,14 +4279,18 @@ export function createCaterlogApiServer(
               quantityDiscounts?: unknown[];
             }
           | undefined;
+        let categoriesPayload: unknown[] = [];
         if (isDatabaseMode) {
-          const mState = await getVendorMarketingState(storefrontEngine.vendor.id).catch(
-            () => null,
-          );
+          const [mState, vendorCats] = await Promise.all([
+            getVendorMarketingState(storefrontEngine.vendor.id).catch(() => null),
+            getVendorCategories(storefrontEngine.vendor.id).catch(() => []),
+          ]);
+          categoriesPayload = vendorCats;
           if (mState) {
+            const resolved = resolveActiveStorefrontBannerAndPopup(mState);
             marketingPayload = {
-              announcementBar: mState.announcementBar,
-              welcomePopup: mState.welcomePopup,
+              announcementBar: resolved.announcementBar,
+              welcomePopup: resolved.welcomePopup,
               activeForms: mState.forms
                 .filter((f) => f.active)
                 .map((f) => ({
@@ -4293,6 +4306,7 @@ export function createCaterlogApiServer(
         }
         return sendJson(res, 200, {
           ...sfPayload,
+          categories: categoriesPayload,
           ...(marketingPayload ? { marketing: marketingPayload } : {}),
         });
       }
@@ -4712,6 +4726,99 @@ export function createCaterlogApiServer(
         const state = await deleteAutoQuantityDiscount(engine.vendor.id, id);
         tenantPool.invalidateSlug(engine.vendor.slug);
         return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt18. Multi-Banner Library (`POST /banners`, `DELETE /banners/:id`)
+      if (req.method === "POST" && path === "/api/v1/vendor/marketing/banners") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as Record<string, unknown>;
+        const result = await upsertMarketingBanner(engine.vendor.id, body as any);
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+      if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/marketing/banners/")) {
+        const id = decodeURIComponent(path.slice("/api/v1/vendor/marketing/banners/".length));
+        const state = await deleteMarketingBanner(engine.vendor.id, id);
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt19. Multi-Popup Library (`POST /popups`, `DELETE /popups/:id`)
+      if (req.method === "POST" && path === "/api/v1/vendor/marketing/popups") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as Record<string, unknown>;
+        const result = await upsertMarketingPopup(engine.vendor.id, body as any);
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+      if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/marketing/popups/")) {
+        const id = decodeURIComponent(path.slice("/api/v1/vendor/marketing/popups/".length));
+        const state = await deleteMarketingPopup(engine.vendor.id, id);
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-mkt20. Toggle Active/Inactive for Any Marketing Campaign (`PATCH /api/v1/vendor/marketing/:kind/:id/toggle`)
+      if (
+        req.method === "PATCH" &&
+        path.startsWith("/api/v1/vendor/marketing/") &&
+        path.endsWith("/toggle")
+      ) {
+        const rest = path.slice("/api/v1/vendor/marketing/".length).split("/");
+        const kindParam = rest[0] || "";
+        const itemId = decodeURIComponent(rest[1] || "");
+        const kindMap: Record<
+          string,
+          "banners" | "popups" | "upsells" | "combos" | "quantityDiscounts" | "forms"
+        > = {
+          banners: "banners",
+          popups: "popups",
+          upsells: "upsells",
+          combos: "combos",
+          "quantity-discounts": "quantityDiscounts",
+          forms: "forms",
+        };
+        const mappedKind = kindMap[kindParam];
+        if (!mappedKind || !itemId) {
+          throw new HttpError(400, "Invalid marketing item type or ID.");
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}") as { active?: boolean };
+        const state = await toggleMarketingItemActive(
+          engine.vendor.id,
+          mappedKind,
+          itemId,
+          body.active,
+        );
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 200, { ok: true, state });
+      }
+
+      // 15g-cat1. WooCommerce-Style Hierarchical Vendor Categories (`GET/POST/DELETE /api/v1/vendor/categories`)
+      if (req.method === "GET" && path === "/api/v1/vendor/categories") {
+        const categories = await getVendorCategories(engine.vendor.id);
+        return sendJson(res, 200, { categories });
+      }
+      if (req.method === "POST" && path === "/api/v1/vendor/categories") {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          id?: string;
+          name?: string;
+          slug?: string;
+          parentId?: string | null;
+          description?: string;
+        };
+        const result = await upsertVendorCategory(engine.vendor.id, {
+          id: body.id,
+          name: body.name || "",
+          slug: body.slug,
+          parentId: body.parentId ?? null,
+          description: body.description,
+        });
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+      if (req.method === "DELETE" && path.startsWith("/api/v1/vendor/categories/")) {
+        const id = decodeURIComponent(path.slice("/api/v1/vendor/categories/".length));
+        const categories = await deleteVendorCategory(engine.vendor.id, id);
+        tenantPool.invalidateSlug(engine.vendor.slug);
+        return sendJson(res, 200, { ok: true, categories });
       }
 
       // 15g-sf2. Public Storefront Instant Checkout (`POST /api/v1/public/storefront/checkout` & `POST /api/v1/public/storefront/:slug/checkout`)

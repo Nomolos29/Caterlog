@@ -122,8 +122,17 @@ export interface StorefrontVendorSummary {
   vacationModeEnabled?: boolean;
 }
 
+export interface StorefrontCategoryNode {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
+  description?: string;
+}
+
 export interface PublicStorefrontMarketingConfig {
   announcementBar?: {
+    id?: string;
     enabled: boolean;
     text: string;
     ctaLabel?: string;
@@ -132,6 +141,7 @@ export interface PublicStorefrontMarketingConfig {
     textColor: string;
   };
   welcomePopup?: {
+    id?: string;
     enabled: boolean;
     headline: string;
     subtitle: string;
@@ -185,5 +195,6 @@ export interface PublicStorefrontPayload {
   bestSellers?: StorefrontProduct[];
   shippingZones: StorefrontShippingZone[];
   discounts: StorefrontDiscount[];
+  categories?: StorefrontCategoryNode[];
   marketing?: PublicStorefrontMarketingConfig;
 }

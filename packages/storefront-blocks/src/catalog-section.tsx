@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { StorefrontProduct } from "./types";
+import { useEffect, useMemo, useState } from "react";
+import type { StorefrontCategoryNode, StorefrontProduct } from "./types";
 import {
   resolveRadiusClass,
   resolveSurfacePalette,
@@ -13,9 +13,24 @@ import {
 import {
   extractProductSizes,
   extractProductSwatches,
+  resolveStorefrontImageUrl,
   StorefrontSectionHeading,
 } from "./primitives";
 import { StorefrontProductCard } from "./product-card";
+
+function getProductCategoryTokens(p: StorefrontProduct): Set<string> {
+  const tokens = new Set<string>();
+  if (p.category?.trim()) tokens.add(p.category.trim().toLowerCase());
+  try {
+    const ids = JSON.parse(p.customFields?.categoryIds || "[]");
+    if (Array.isArray(ids)) ids.forEach((id) => tokens.add(String(id).trim().toLowerCase()));
+  } catch {}
+  try {
+    const names = JSON.parse(p.customFields?.categoryNames || "[]");
+    if (Array.isArray(names)) names.forEach((n) => tokens.add(String(n).trim().toLowerCase()));
+  } catch {}
+  return tokens;
+}
 
 export type CatalogSortOption = "newest" | "price-asc" | "price-desc" | "popular";
 
@@ -23,11 +38,12 @@ export interface StorefrontCatalogSectionProps {
   title?: string;
   subtitle?: string;
   products: StorefrontProduct[];
+  categories?: StorefrontCategoryNode[];
   filterLayout: FilterLayoutVariantId;
   productCardVariant: ProductCardVariantId;
   headingStyle: SectionHeadingStyleId;
   theme: StorefrontThemeTokens;
-  defaultColumns: 3 | 4;
+  defaultColumns: 2 | 3 | 4;
   selectedCategory: string;
   onSelectCategory: (cat: string) => void;
   searchQuery: string;
@@ -42,6 +58,7 @@ export function StorefrontCatalogSection({
   title,
   subtitle,
   products,
+  categories = [],
   filterLayout,
   productCardVariant,
   headingStyle,
@@ -62,51 +79,150 @@ export function StorefrontCatalogSection({
   const [sortBy, setSortBy] = useState<CatalogSortOption>("newest");
   const [columnsOverride, setColumnsOverride] = useState<2 | 3 | 4 | null>(null);
   const activeCols = columnsOverride ?? defaultColumns;
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 12;
 
   const [selectedColor, setSelectedColor] = useState<string>("ALL");
   const [selectedSize, setSelectedSize] = useState<string>("ALL");
   const [priceRange, setPriceRange] = useState<"ALL" | "UNDER_15K" | "15K_50K" | "OVER_50K">("ALL");
+  const [minPriceInput, setMinPriceInput] = useState("");
+  const [maxPriceInput, setMaxPriceInput] = useState("");
+  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [activePopover, setActivePopover] = useState<"color" | "price" | "size" | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  const categoriesWithCounts = useMemo(() => {
+  // Build WooCommerce-style hierarchical category tree from vendor categories (or fallback to product categories)
+  const categoryTree = useMemo(() => {
+    const productTokenSets = products.map((p) => getProductCategoryTokens(p));
+
+    if (categories.length > 0) {
+      const parents = categories.filter((c) => !c.parentId || !categories.some((p) => p.id === c.parentId));
+      return parents.map((parent) => {
+        const children = categories.filter((c) => c.parentId === parent.id);
+        const childNodes = children.map((child) => {
+          const idKey = child.id.toLowerCase();
+          const nameKey = child.name.toLowerCase();
+          const count = productTokenSets.filter((set) => set.has(idKey) || set.has(nameKey)).length;
+          return { id: child.id, name: child.name, slug: child.slug, count };
+        });
+        const parentKeys = new Set<string>([
+          parent.id.toLowerCase(),
+          parent.name.toLowerCase(),
+          ...children.flatMap((c) => [c.id.toLowerCase(), c.name.toLowerCase()]),
+        ]);
+        const count = productTokenSets.filter((set) => {
+          for (const k of parentKeys) {
+            if (set.has(k)) return true;
+          }
+          return false;
+        }).length;
+        return {
+          id: parent.id,
+          name: parent.name,
+          slug: parent.slug,
+          count,
+          children: childNodes,
+        };
+      });
+    }
+
     const counts = new Map<string, number>();
     for (const p of products) {
-      const cat = (p.category || "Collection").trim();
+      const cat = (p.category || "").trim();
+      if (!cat) continue;
       counts.set(cat, (counts.get(cat) ?? 0) + 1);
     }
-    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
-  }, [products]);
+    return Array.from(counts.entries()).map(([name, count]) => ({
+      id: name,
+      name,
+      slug: name.toLowerCase().replace(/\s+/g, "-"),
+      count,
+      children: [] as Array<{ id: string; name: string; slug: string; count: number }>,
+    }));
+  }, [categories, products]);
+
+  const categoriesWithCounts = useMemo(() => {
+    return categoryTree.flatMap((p) => [
+      { name: p.name, count: p.count },
+      ...p.children.map((ch) => ({ name: ch.name, count: ch.count })),
+    ]);
+  }, [categoryTree]);
 
   const allColors = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, { hex: string; count: number }>();
     products.forEach((p, idx) => {
+      const seen = new Set<string>();
       for (const s of extractProductSwatches(p, idx)) {
-        if (!map.has(s.label)) map.set(s.label, s.hex);
+        if (seen.has(s.label)) continue;
+        seen.add(s.label);
+        const prev = map.get(s.label);
+        map.set(s.label, { hex: s.hex, count: (prev?.count ?? 0) + 1 });
       }
     });
-    return Array.from(map.entries()).map(([label, hex]) => ({ label, hex }));
+    return Array.from(map.entries()).map(([label, meta]) => ({ label, hex: meta.hex, count: meta.count }));
   }, [products]);
 
   const allSizes = useMemo(() => {
-    const set = new Set<string>();
+    const counts = new Map<string, number>();
     for (const p of products) {
+      const seen = new Set<string>();
       for (const sz of extractProductSizes(p)) {
-        set.add(sz);
+        if (seen.has(sz)) continue;
+        seen.add(sz);
+        counts.set(sz, (counts.get(sz) ?? 0) + 1);
       }
     }
-    if (set.size === 0) {
-      return ["S", "M", "L", "XL", "38", "39", "40", "41", "42", "43", "44", "45"];
-    }
-    return Array.from(set).slice(0, 12);
+    return Array.from(counts.entries())
+      .slice(0, 12)
+      .map(([size, count]) => ({ size, count }));
   }, [products]);
 
   const filteredProducts = useMemo(() => {
+    const minP = minPriceInput.trim() ? Number(minPriceInput) : null;
+    const maxP = maxPriceInput.trim() ? Number(maxPriceInput) : null;
+
+    // Resolve matching category keys (parent includes its children)
+    const selectedCatLower = selectedCategory.trim().toLowerCase();
+    const matchingCatKeys = new Set<string>();
+    if (selectedCategory !== "ALL") {
+      matchingCatKeys.add(selectedCatLower);
+      const matchedParent = categoryTree.find(
+        (n) => n.name.toLowerCase() === selectedCatLower || n.id.toLowerCase() === selectedCatLower
+      );
+      if (matchedParent) {
+        matchingCatKeys.add(matchedParent.id.toLowerCase());
+        matchingCatKeys.add(matchedParent.name.toLowerCase());
+        matchedParent.children.forEach((ch) => {
+          matchingCatKeys.add(ch.id.toLowerCase());
+          matchingCatKeys.add(ch.name.toLowerCase());
+        });
+      } else {
+        for (const p of categoryTree) {
+          const ch = p.children.find(
+            (c) => c.name.toLowerCase() === selectedCatLower || c.id.toLowerCase() === selectedCatLower
+          );
+          if (ch) {
+            matchingCatKeys.add(ch.id.toLowerCase());
+            matchingCatKeys.add(ch.name.toLowerCase());
+          }
+        }
+      }
+    }
+
     return products
       .filter((p) => {
         if (selectedCategory !== "ALL") {
-          const cat = (p.category || "Collection").trim().toLowerCase();
-          if (cat !== selectedCategory.toLowerCase()) return false;
+          const tokens = getProductCategoryTokens(p);
+          let hit = false;
+          for (const key of matchingCatKeys) {
+            if (tokens.has(key)) {
+              hit = true;
+              break;
+            }
+          }
+          if (!hit) return false;
         }
         if (searchQuery.trim()) {
           const q = searchQuery.trim().toLowerCase();
@@ -117,6 +233,8 @@ export function StorefrontCatalogSection({
             (p.description || "").toLowerCase().includes(q);
           if (!match) return false;
         }
+        if (minP !== null && !Number.isNaN(minP) && p.basePriceNaira < minP) return false;
+        if (maxP !== null && !Number.isNaN(maxP) && p.basePriceNaira > maxP) return false;
         if (priceRange === "UNDER_15K" && p.basePriceNaira >= 15000) return false;
         if (priceRange === "15K_50K" && (p.basePriceNaira < 15000 || p.basePriceNaira > 50000)) {
           return false;
@@ -141,7 +259,30 @@ export function StorefrontCatalogSection({
         if (sortBy === "popular") return b.stockTotal - a.stockTotal;
         return 0;
       });
-  }, [products, selectedCategory, searchQuery, priceRange, selectedColor, selectedSize, sortBy]);
+  }, [
+    products,
+    categoryTree,
+    selectedCategory,
+    searchQuery,
+    priceRange,
+    minPriceInput,
+    maxPriceInput,
+    selectedColor,
+    selectedSize,
+    sortBy,
+  ]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCategory, searchQuery, priceRange, minPriceInput, maxPriceInput, selectedColor, selectedSize, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const paginatedProducts = filteredProducts.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+  const showingFrom = filteredProducts.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const showingTo = Math.min(currentPage * pageSize, filteredProducts.length);
 
   const gridColsClass =
     activeCols === 2
@@ -154,7 +295,7 @@ export function StorefrontCatalogSection({
     (selectedCategory !== "ALL" ? 1 : 0) +
     (selectedColor !== "ALL" ? 1 : 0) +
     (selectedSize !== "ALL" ? 1 : 0) +
-    (priceRange !== "ALL" ? 1 : 0) +
+    (priceRange !== "ALL" || minPriceInput.trim() || maxPriceInput.trim() ? 1 : 0) +
     (searchQuery.trim() ? 1 : 0);
 
   const hasActiveFilters = activeFilterCount > 0;
@@ -164,86 +305,170 @@ export function StorefrontCatalogSection({
     setSelectedColor("ALL");
     setSelectedSize("ALL");
     setPriceRange("ALL");
+    setMinPriceInput("");
+    setMaxPriceInput("");
     onSearchChange("");
   };
 
+  const featuredSidebarProducts = useMemo(() => products.slice(0, 4), [products]);
+
   const SidebarFilterPanels = () => (
-    <div className="space-y-4 @lg:space-y-6">
-      <div
-        className={`p-4 @sm:p-5 border ${cardRadius}`}
-        style={{
-          backgroundColor: palette.cardSurfaceBg,
-          borderColor: palette.borderSubtle,
-        }}
-      >
+    <div className="space-y-6">
+      {/* 1. Outstock + Futurelife Hierarchical Product Categories Accordion */}
+      <div className="pb-5 border-b" style={{ borderColor: palette.borderSubtle }}>
         <h3
-          className="text-xs font-extrabold uppercase tracking-wider mb-3"
+          className="text-xs font-extrabold uppercase tracking-wider mb-3.5"
           style={{ color: palette.textPrimary }}
         >
-          Categories
+          Product Categories
         </h3>
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <button
             type="button"
             onClick={() => onSelectCategory("ALL")}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+            className="w-full flex items-center justify-between py-1.5 text-xs transition-colors cursor-pointer"
             style={{
-              backgroundColor:
-                selectedCategory === "ALL" ? palette.sectionAltBg : "transparent",
               color: selectedCategory === "ALL" ? theme.accentColor : palette.textSecondary,
+              fontWeight: selectedCategory === "ALL" ? 700 : 500,
             }}
           >
             <span>All Products</span>
-            <span
-              className="px-2 py-0.5 rounded-full text-[10px] font-bold"
-              style={{
-                backgroundColor:
-                  selectedCategory === "ALL" ? theme.accentColor : palette.sectionAltBg,
-                color: selectedCategory === "ALL" ? "#FFFFFF" : palette.textMuted,
-              }}
-            >
-              {products.length}
+            <span className="text-[11px]" style={{ color: palette.textMuted }}>
+              ({products.length})
             </span>
           </button>
 
-          {categoriesWithCounts.map((c) => {
-            const isActive = selectedCategory.toLowerCase() === c.name.toLowerCase();
+          {categoryTree.map((parent) => {
+            const isActive =
+              selectedCategory.toLowerCase() === parent.name.toLowerCase() ||
+              selectedCategory.toLowerCase() === parent.id.toLowerCase();
+            const hasChildren = parent.children.length > 0;
+            const isExpanded =
+              expandedParents[parent.id] ??
+              (hasChildren &&
+                (isActive ||
+                  parent.children.some(
+                    (c) =>
+                      selectedCategory.toLowerCase() === c.name.toLowerCase() ||
+                      selectedCategory.toLowerCase() === c.id.toLowerCase()
+                  )));
+
             return (
-              <button
-                key={c.name}
-                type="button"
-                onClick={() => onSelectCategory(c.name)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer hover:opacity-80"
-                style={{
-                  backgroundColor: isActive ? palette.sectionAltBg : "transparent",
-                  color: isActive ? palette.textPrimary : palette.textSecondary,
-                  fontWeight: isActive ? 700 : 500,
-                }}
-              >
-                <span className="truncate">{c.name}</span>
-                <span className="text-[11px]" style={{ color: palette.textMuted }}>
-                  {c.count}
-                </span>
-              </button>
+              <div key={parent.id} className="space-y-0.5">
+                <div className="flex items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelectCategory(parent.name)}
+                    className="flex-1 flex items-center justify-between py-1.5 text-xs transition-colors cursor-pointer hover:opacity-80 text-left"
+                    style={{
+                      color: isActive ? theme.accentColor : palette.textSecondary,
+                      fontWeight: isActive ? 700 : 500,
+                    }}
+                  >
+                    <span className="truncate">{parent.name}</span>
+                    <span className="text-[11px] ml-2" style={{ color: palette.textMuted }}>
+                      ({parent.count})
+                    </span>
+                  </button>
+                  {hasChildren && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedParents((prev) => ({ ...prev, [parent.id]: !isExpanded }))
+                      }
+                      className="w-5 h-5 flex items-center justify-center text-xs font-bold cursor-pointer"
+                      style={{ color: palette.textMuted }}
+                      aria-label={`Toggle ${parent.name} subcategories`}
+                    >
+                      {isExpanded ? "−" : "+"}
+                    </button>
+                  )}
+                </div>
+
+                {hasChildren && isExpanded && (
+                  <div
+                    className="pl-3 ml-1 border-l space-y-1 py-0.5"
+                    style={{ borderColor: palette.borderSubtle }}
+                  >
+                    {parent.children.map((child) => {
+                      const childActive =
+                        selectedCategory.toLowerCase() === child.name.toLowerCase() ||
+                        selectedCategory.toLowerCase() === child.id.toLowerCase();
+                      return (
+                        <button
+                          key={child.id}
+                          type="button"
+                          onClick={() => onSelectCategory(child.name)}
+                          className="w-full flex items-center justify-between py-1 text-[11px] transition-colors cursor-pointer hover:opacity-80 text-left"
+                          style={{
+                            color: childActive ? theme.accentColor : palette.textMuted,
+                            fontWeight: childActive ? 700 : 500,
+                          }}
+                        >
+                          <span className="truncate">{child.name}</span>
+                          <span>({child.count})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
       </div>
 
-      <div
-        className={`p-4 @sm:p-5 border ${cardRadius}`}
-        style={{
-          backgroundColor: palette.cardSurfaceBg,
-          borderColor: palette.borderSubtle,
-        }}
-      >
-        <h3
-          className="text-xs font-extrabold uppercase tracking-wider mb-3"
-          style={{ color: palette.textPrimary }}
-        >
-          Price Range
-        </h3>
-        <div className="grid grid-cols-2 gap-2 text-xs">
+      {/* 2. Outstock + Futurelife Filter By Price */}
+      <div className="pb-5 border-b" style={{ borderColor: palette.borderSubtle }}>
+        <div className="flex items-center justify-between mb-3">
+          <h3
+            className="text-xs font-extrabold uppercase tracking-wider"
+            style={{ color: palette.textPrimary }}
+          >
+            Filter By Price
+          </h3>
+          {(minPriceInput || maxPriceInput || priceRange !== "ALL") && (
+            <button
+              type="button"
+              onClick={() => {
+                setMinPriceInput("");
+                setMaxPriceInput("");
+                setPriceRange("ALL");
+              }}
+              className="text-[10px] underline cursor-pointer"
+              style={{ color: palette.textMuted }}
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-2 mb-2.5">
+          <input
+            type="number"
+            min={0}
+            placeholder="Min ₦"
+            value={minPriceInput}
+            onChange={(e) => {
+              setMinPriceInput(e.target.value);
+              setPriceRange("ALL");
+            }}
+            className="w-full px-2.5 py-1.5 text-[11px] rounded-lg border bg-transparent"
+            style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+          />
+          <input
+            type="number"
+            min={0}
+            placeholder="Max ₦"
+            value={maxPriceInput}
+            onChange={(e) => {
+              setMaxPriceInput(e.target.value);
+              setPriceRange("ALL");
+            }}
+            className="w-full px-2.5 py-1.5 text-[11px] rounded-lg border bg-transparent"
+            style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 text-[11px]">
           {(
             [
               { id: "ALL", label: "All Prices" },
@@ -252,130 +477,168 @@ export function StorefrontCatalogSection({
               { id: "OVER_50K", label: "Over ₦50k" },
             ] as const
           ).map((tier) => {
-            const isSelected = priceRange === tier.id;
+            const isSelected = priceRange === tier.id && !minPriceInput && !maxPriceInput;
             return (
               <button
                 key={tier.id}
                 type="button"
-                onClick={() => setPriceRange(tier.id)}
-                className="flex items-center gap-1.5 py-1.5 px-2 rounded-md text-left cursor-pointer"
+                onClick={() => {
+                  setMinPriceInput("");
+                  setMaxPriceInput("");
+                  setPriceRange(tier.id);
+                }}
+                className="py-1.5 px-2 rounded-md border text-left cursor-pointer transition-colors"
                 style={{
-                  color: isSelected ? palette.textPrimary : palette.textSecondary,
-                  fontWeight: isSelected ? 700 : 400,
+                  borderColor: isSelected ? theme.accentColor : palette.borderSubtle,
+                  backgroundColor: isSelected ? `${theme.accentColor}12` : "transparent",
+                  color: isSelected ? theme.accentColor : palette.textSecondary,
+                  fontWeight: isSelected ? 700 : 500,
                 }}
               >
-                <span
-                  className="w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0"
+                {tier.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 3. Outstock "Any Size" Pill Buttons */}
+      {allSizes.length > 0 && (
+        <div className="pb-5 border-b" style={{ borderColor: palette.borderSubtle }}>
+          <div className="flex items-center justify-between mb-3">
+            <h3
+              className="text-xs font-extrabold uppercase tracking-wider"
+              style={{ color: palette.textPrimary }}
+            >
+              Any Size
+            </h3>
+            {selectedSize !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => setSelectedSize("ALL")}
+                className="text-[10px] underline cursor-pointer"
+                style={{ color: palette.textMuted }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {allSizes.map(({ size, count }) => {
+              const isSelected = selectedSize === size;
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => setSelectedSize(isSelected ? "ALL" : size)}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer"
                   style={{
                     borderColor: isSelected ? theme.accentColor : palette.borderSubtle,
                     backgroundColor: isSelected ? theme.accentColor : "transparent",
+                    color: isSelected ? "#FFFFFF" : palette.textSecondary,
                   }}
                 >
-                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                </span>
-                <span className="truncate text-[11px]">{tier.label}</span>
-              </button>
-            );
-          })}
+                  {size} <span className="opacity-65">({count})</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
-      <div
-        className={`p-4 @sm:p-5 border ${cardRadius}`}
-        style={{
-          backgroundColor: palette.cardSurfaceBg,
-          borderColor: palette.borderSubtle,
-        }}
-      >
-        <div className="flex items-center justify-between mb-3">
-          <h3
-            className="text-xs font-extrabold uppercase tracking-wider"
-            style={{ color: palette.textPrimary }}
-          >
-            Colors
-          </h3>
-          {selectedColor !== "ALL" && (
-            <button
-              type="button"
-              onClick={() => setSelectedColor("ALL")}
-              className="text-[10px] underline cursor-pointer"
-              style={{ color: palette.textMuted }}
+      {/* 4. Outstock + Futurelife "Choose Color" Swatches */}
+      {allColors.length > 0 && (
+        <div className="pb-5 border-b" style={{ borderColor: palette.borderSubtle }}>
+          <div className="flex items-center justify-between mb-3">
+            <h3
+              className="text-xs font-extrabold uppercase tracking-wider"
+              style={{ color: palette.textPrimary }}
             >
-              Clear
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          {allColors.map((c) => {
-            const isSelected = selectedColor === c.label;
-            return (
+              Choose Color
+            </h3>
+            {selectedColor !== "ALL" && (
               <button
-                key={c.label}
                 type="button"
-                title={c.label}
-                onClick={() => setSelectedColor(isSelected ? "ALL" : c.label)}
-                className={`w-6 h-6 rounded-full border transition-transform cursor-pointer ${
-                  isSelected ? "scale-115 ring-2 ring-offset-2 ring-gray-900" : "hover:scale-105"
-                }`}
-                style={{
-                  backgroundColor: c.hex,
-                  borderColor: "rgba(0,0,0,0.18)",
-                }}
-              />
-            );
-          })}
-        </div>
-      </div>
-
-      <div
-        className={`p-4 @sm:p-5 border ${cardRadius}`}
-        style={{
-          backgroundColor: palette.cardSurfaceBg,
-          borderColor: palette.borderSubtle,
-        }}
-      >
-        <div className="flex items-center justify-between mb-3">
-          <h3
-            className="text-xs font-extrabold uppercase tracking-wider"
-            style={{ color: palette.textPrimary }}
-          >
-            Size
-          </h3>
-          {selectedSize !== "ALL" && (
-            <button
-              type="button"
-              onClick={() => setSelectedSize("ALL")}
-              className="text-[10px] underline cursor-pointer"
-              style={{ color: palette.textMuted }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-        <div
-          className="grid grid-cols-4 border-t border-l"
-          style={{ borderColor: palette.borderSubtle }}
-        >
-          {allSizes.map((sz) => {
-            const isSelected = selectedSize === sz;
-            return (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => setSelectedSize(isSelected ? "ALL" : sz)}
-                className="py-2 text-[11px] font-semibold border-r border-b transition-colors cursor-pointer"
-                style={{
-                  borderColor: palette.borderSubtle,
-                  backgroundColor: isSelected ? theme.accentColor : "transparent",
-                  color: isSelected ? "#FFFFFF" : palette.textSecondary,
-                }}
+                onClick={() => setSelectedColor("ALL")}
+                className="text-[10px] underline cursor-pointer"
+                style={{ color: palette.textMuted }}
               >
-                {sz}
+                Clear
               </button>
-            );
-          })}
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            {allColors.map((c) => {
+              const isSelected = selectedColor === c.label;
+              return (
+                <button
+                  key={c.label}
+                  type="button"
+                  title={`${c.label} (${c.count})`}
+                  onClick={() => setSelectedColor(isSelected ? "ALL" : c.label)}
+                  className={`w-6 h-6 rounded-full border transition-transform cursor-pointer ${
+                    isSelected ? "scale-115 ring-2 ring-offset-2" : "hover:scale-105"
+                  }`}
+                  style={{
+                    backgroundColor: c.hex,
+                    borderColor: "rgba(0,0,0,0.2)",
+                  }}
+                />
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* 5. Outstock "Featured Products" Mini Sidebar List */}
+      {featuredSidebarProducts.length > 0 && (
+        <div>
+          <h3
+            className="text-xs font-extrabold uppercase tracking-wider mb-3.5"
+            style={{ color: palette.textPrimary }}
+          >
+            Featured Products
+          </h3>
+          <div className="space-y-3">
+            {featuredSidebarProducts.map((fp) => (
+              <button
+                key={`feat-${fp.id}`}
+                type="button"
+                onClick={() => onQuickView(fp)}
+                className="w-full flex items-center gap-3 text-left group cursor-pointer"
+              >
+                <div
+                  className="w-14 h-14 rounded-lg overflow-hidden border shrink-0 bg-gray-100"
+                  style={{ borderColor: palette.borderSubtle }}
+                >
+                  <img
+                    src={
+                      resolveStorefrontImageUrl(fp.primaryImageUrl) ||
+                      "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200&q=70"
+                    }
+                    alt={fp.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div
+                    className="text-xs font-semibold truncate group-hover:underline"
+                    style={{ color: palette.textPrimary }}
+                  >
+                    {fp.name}
+                  </div>
+                  <div
+                    className="text-xs font-bold mt-0.5"
+                    style={{ color: theme.accentColor }}
+                  >
+                    {fp.basePriceFormatted}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 
@@ -681,46 +944,92 @@ export function StorefrontCatalogSection({
 
       {/* MAIN CATALOG BODY */}
       <div className="grid grid-cols-1 @lg:grid-cols-12 gap-6 @lg:gap-8">
-        {filterLayout === "sidebar-full" && (
+        {filterLayout === "sidebar-full" && sidebarVisible && (
           <aside className="hidden @lg:block @lg:col-span-3">
             <SidebarFilterPanels />
           </aside>
         )}
 
-        <div className={filterLayout === "sidebar-full" ? "@lg:col-span-9" : "@lg:col-span-12"}>
+        <div
+          className={
+            filterLayout === "sidebar-full" && sidebarVisible
+              ? "@lg:col-span-9"
+              : "@lg:col-span-12"
+          }
+        >
           {filterLayout === "sidebar-full" && (
             <div
               className="hidden @lg:flex flex-wrap items-center justify-between gap-3 pb-4 mb-6 border-b text-xs"
               style={{ borderColor: palette.borderSubtle }}
             >
-              <p className="font-semibold" style={{ color: palette.textSecondary }}>
-                Showing <span style={{ color: palette.textPrimary }}>{filteredProducts.length}</span>{" "}
-                of {products.length} Products
-                {selectedCategory !== "ALL" ? ` in "${selectedCategory}"` : ""}
-              </p>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSidebarVisible((prev) => !prev)}
+                  className="px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer hover:opacity-80"
+                  style={{
+                    borderColor: palette.borderSubtle,
+                    color: palette.textPrimary,
+                  }}
+                >
+                  {sidebarVisible ? "◂ Hide Sidebar" : "▸ Show Sidebar"}
+                </button>
+                <p className="font-medium" style={{ color: palette.textSecondary }}>
+                  Showing{" "}
+                  <span className="font-bold" style={{ color: palette.textPrimary }}>
+                    {showingFrom}–{showingTo}
+                  </span>{" "}
+                  of {filteredProducts.length} results
+                  {selectedCategory !== "ALL" ? ` in "${selectedCategory}"` : ""}
+                </p>
+              </div>
 
-              <div className="flex items-center gap-4">
-                {(
-                  [
-                    { id: "newest", label: "Newest" },
-                    { id: "popular", label: "Highest Rated" },
-                    { id: "price-asc", label: "Low Price to High" },
-                    { id: "price-desc", label: "High Price to Low" },
-                  ] as const
-                ).map((opt) => (
+              <div className="flex items-center gap-3">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as CatalogSortOption)}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold bg-transparent focus:outline-none cursor-pointer"
+                  style={{
+                    borderColor: palette.borderSubtle,
+                    color: palette.textPrimary,
+                  }}
+                >
+                  <option value="newest">Default Sorting</option>
+                  <option value="popular">Highest Rated / Popular</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                </select>
+
+                {/* Outstock + Futurelife Grid / List Switcher */}
+                <div
+                  className="inline-flex items-center rounded-lg border overflow-hidden"
+                  style={{ borderColor: palette.borderSubtle }}
+                >
                   <button
-                    key={opt.id}
                     type="button"
-                    onClick={() => setSortBy(opt.id)}
-                    className="text-xs transition-colors cursor-pointer"
+                    onClick={() => setViewMode("grid")}
+                    title="Grid View"
+                    className="px-2.5 py-1.5 text-xs font-bold cursor-pointer"
                     style={{
-                      color: sortBy === opt.id ? theme.accentColor : palette.textMuted,
-                      fontWeight: sortBy === opt.id ? 700 : 500,
+                      backgroundColor: viewMode === "grid" ? theme.accentColor : "transparent",
+                      color: viewMode === "grid" ? "#FFFFFF" : palette.textMuted,
                     }}
                   >
-                    {opt.label}
+                    ⊞
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("list")}
+                    title="List View"
+                    className="px-2.5 py-1.5 text-xs font-bold cursor-pointer"
+                    style={{
+                      backgroundColor: viewMode === "list" ? theme.accentColor : "transparent",
+                      color: viewMode === "list" ? "#FFFFFF" : palette.textMuted,
+                    }}
+                  >
+                    ☰
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -748,9 +1057,80 @@ export function StorefrontCatalogSection({
                 Reset All Filters
               </button>
             </div>
+          ) : viewMode === "list" ? (
+            <div className="space-y-4">
+              {paginatedProducts.map((product) => (
+                <div
+                  key={product.id}
+                  className={`flex flex-col @sm:flex-row gap-4 p-4 border ${cardRadius} transition-shadow hover:shadow-md`}
+                  style={{
+                    backgroundColor: palette.cardSurfaceBg,
+                    borderColor: palette.borderSubtle,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onQuickView(product)}
+                    className="w-full @sm:w-44 h-44 rounded-lg overflow-hidden shrink-0 bg-gray-100 cursor-pointer"
+                  >
+                    <img
+                      src={
+                        resolveStorefrontImageUrl(product.primaryImageUrl) ||
+                        "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400&q=80"
+                      }
+                      alt={product.name}
+                      className="w-full h-full object-cover hover:scale-105 transition-transform"
+                    />
+                  </button>
+                  <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+                    <div>
+                      {product.category && (
+                        <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: palette.textMuted }}>
+                          {product.category}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onQuickView(product)}
+                        className="text-base font-bold text-left hover:underline cursor-pointer mt-0.5"
+                        style={{ color: palette.textPrimary }}
+                      >
+                        {product.name}
+                      </button>
+                      <div className="text-base font-black mt-1" style={{ color: theme.accentColor }}>
+                        {product.basePriceFormatted}
+                      </div>
+                      {product.description && (
+                        <p className="text-xs mt-2 line-clamp-2" style={{ color: palette.textSecondary }}>
+                          {product.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onAddToCart(product)}
+                        className="px-4 py-2 rounded-lg text-xs font-bold text-white cursor-pointer"
+                        style={{ backgroundColor: theme.accentColor }}
+                      >
+                        + Add to Cart
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onQuickView(product)}
+                        className="px-4 py-2 rounded-lg border text-xs font-bold cursor-pointer"
+                        style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+                      >
+                        View Details
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : (
             <div className={`grid ${gridColsClass} gap-3.5 @sm:gap-5 @lg:gap-6`}>
-              {filteredProducts.map((product, idx) => (
+              {paginatedProducts.map((product, idx) => (
                 <StorefrontProductCard
                   key={product.id}
                   product={product}
@@ -762,6 +1142,45 @@ export function StorefrontCatalogSection({
                   onQuickView={onQuickView}
                 />
               ))}
+            </div>
+          )}
+
+          {/* Outstock + Futurelife Pagination Bar */}
+          {totalPages > 1 && (
+            <div
+              className="mt-8 pt-5 border-t flex flex-wrap items-center justify-between gap-3 text-xs"
+              style={{ borderColor: palette.borderSubtle }}
+            >
+              <div className="flex items-center gap-1.5">
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pg) => (
+                  <button
+                    key={pg}
+                    type="button"
+                    onClick={() => setCurrentPage(pg)}
+                    className="w-8 h-8 rounded-md border font-bold transition-colors cursor-pointer"
+                    style={{
+                      borderColor: currentPage === pg ? theme.accentColor : palette.borderSubtle,
+                      backgroundColor: currentPage === pg ? theme.accentColor : "transparent",
+                      color: currentPage === pg ? "#FFFFFF" : palette.textSecondary,
+                    }}
+                  >
+                    {pg}
+                  </button>
+                ))}
+                {currentPage < totalPages && (
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    className="px-3 h-8 rounded-md border font-bold cursor-pointer"
+                    style={{ borderColor: palette.borderSubtle, color: palette.textPrimary }}
+                  >
+                    ›
+                  </button>
+                )}
+              </div>
+              <span style={{ color: palette.textMuted }}>
+                Showing {showingFrom}–{showingTo} of {filteredProducts.length} results
+              </span>
             </div>
           )}
         </div>

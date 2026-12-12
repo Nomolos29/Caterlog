@@ -35,6 +35,7 @@ export function LiveStorefrontPageClient({
     [],
   );
   const [discounts, setDiscounts] = useState<StorefrontDiscount[]>([]);
+  const [categories, setCategories] = useState<PublicStorefrontPayload["categories"]>([]);
   const [marketing, setMarketing] = useState<PublicStorefrontPayload["marketing"]>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -129,6 +130,13 @@ export function LiveStorefrontPageClient({
             ? prev
             : nextDiscounts,
         );
+        if (Array.isArray(data.categories)) {
+          setCategories((prev) =>
+            JSON.stringify(prev) === JSON.stringify(data.categories)
+              ? prev
+              : data.categories,
+          );
+        }
         if (data.marketing) {
           setMarketing((prev) =>
             JSON.stringify(prev) === JSON.stringify(data.marketing)
@@ -289,6 +297,7 @@ export function LiveStorefrontPageClient({
         products={products}
         shippingZones={shippingZones}
         discounts={discounts}
+        categories={categories}
         config={config}
         initialPage={initialPage}
         apiBaseUrl={getApiHost()}
