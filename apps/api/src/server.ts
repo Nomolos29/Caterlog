@@ -112,14 +112,30 @@ import {
   verifyNeonAuthToken,
 } from "./neon/services.ts";
 
-// Load a local `.env` when present so `npm run dev` / `npm start` pick up
-// WhatsApp & Monnify credentials without requiring a manual `export`.
-const envFile = ".env";
+// Load environment file cleanly:
+// - Explicit `ENV_FILE` always wins
+// - Development defaults to `.env.local` (isolated local PostgreSQL) when present
+// - Production (`NODE_ENV=production`) uses `.env` / platform env vars
+const isProductionEnv = process.env.NODE_ENV === "production";
+const envFile =
+  process.env.ENV_FILE ||
+  (!isProductionEnv && existsSync(".env.local") ? ".env.local" : ".env");
 if (existsSync(envFile) && typeof process.loadEnvFile === "function") {
   try {
     process.loadEnvFile(envFile);
   } catch (err) {
     console.warn(`Could not load ${envFile}:`, err);
+  }
+}
+if (process.env.DATABASE_URL) {
+  try {
+    const dbParsed = new URL(process.env.DATABASE_URL);
+    const isNeon = /neon\.tech/i.test(dbParsed.hostname);
+    console.log(
+      `[Caterlog API] env=${envFile} · target=${isNeon ? "PRODUCTION (Neon)" : "LOCAL DEV"} · db=${dbParsed.hostname}:${dbParsed.port || "5432"}${dbParsed.pathname}`
+    );
+  } catch {
+    // ignore malformed URL; check-env / Prisma will report it
   }
 }
 

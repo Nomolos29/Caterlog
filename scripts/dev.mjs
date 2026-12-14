@@ -1,12 +1,25 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const detached = process.platform !== "win32";
 
+const devEnvFile =
+  process.env.ENV_FILE || (existsSync(".env.local") ? ".env.local" : ".env");
+const childEnv = {
+  ...process.env,
+  NODE_ENV: "development",
+  ENV_FILE: devEnvFile,
+};
+
+console.log(
+  `🚀 Starting Caterlog local dev stack (ENV_FILE=${devEnvFile}${devEnvFile === ".env.local" ? " — isolated local PostgreSQL" : ""})`
+);
+
 const children = [
-  spawn(npm, ["run", "dev:api"], { stdio: "inherit", detached }),
-  spawn(npm, ["run", "dev:dashboard"], { stdio: "inherit", detached }),
-  spawn(npm, ["run", "dev:storefront"], { stdio: "inherit", detached }),
+  spawn(npm, ["run", "dev:api"], { stdio: "inherit", detached, env: childEnv }),
+  spawn(npm, ["run", "dev:dashboard"], { stdio: "inherit", detached, env: childEnv }),
+  spawn(npm, ["run", "dev:storefront"], { stdio: "inherit", detached, env: childEnv }),
 ];
 
 let shuttingDown = false;

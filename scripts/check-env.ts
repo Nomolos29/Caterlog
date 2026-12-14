@@ -13,7 +13,9 @@ import {
   validateIntegrationConfig,
 } from "../packages/integrations/src/config.ts";
 
-const envFile = process.env.ENV_FILE ?? ".env";
+const isProd = process.env.NODE_ENV === "production";
+const envFile =
+  process.env.ENV_FILE ?? (!isProd && existsSync(".env.local") ? ".env.local" : ".env");
 if (existsSync(envFile) && typeof process.loadEnvFile === "function") {
   try {
     process.loadEnvFile(envFile);
@@ -33,8 +35,21 @@ const databaseIssue =
     ? "DATA_MODE=database requires DATABASE_URL to be set."
     : null;
 
+let dbTarget = "(unset)";
+try {
+  if (process.env.DATABASE_URL) {
+    const parsed = new URL(process.env.DATABASE_URL);
+    const kind = /neon\.tech/i.test(parsed.hostname) ? "PRODUCTION (Neon)" : "LOCAL DEV";
+    dbTarget = `${kind} -> ${parsed.hostname}:${parsed.port || "5432"}${parsed.pathname}`;
+  }
+} catch {
+  dbTarget = "(invalid DATABASE_URL)";
+}
+
 console.log("Caterlog integration preflight");
 console.log("──────────────────────────────");
+console.log(`Env file         : ${envFile}`);
+console.log(`Database target  : ${dbTarget}`);
 console.log(`Data mode        : ${dataMode}`);
 console.log(`Monnify          : ${config.monnify.mode} (${config.monnify.baseUrl})`);
 console.log(`WhatsApp Cloud   : ${config.whatsapp.mode}`);

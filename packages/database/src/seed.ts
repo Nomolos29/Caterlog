@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import {
   prisma,
   CopilotMode,
@@ -7,6 +8,17 @@ import {
   OrderStatus,
   nairaToKobo,
 } from "./index.js";
+
+function hashSeedPassword(password: string): string {
+  const N = 32768;
+  const r = 8;
+  const p = 1;
+  const salt = crypto.randomBytes(32).toString("hex");
+  const derived = crypto
+    .scryptSync(password, salt, 64, { N, r, p, maxmem: 64 * 1024 * 1024 })
+    .toString("hex");
+  return `scrypt-v2$${N}$${r}$${p}$${salt}$${derived}`;
+}
 
 async function main() {
   console.log("🌱 Seeding Caterlog Stage 1 database...");
@@ -614,7 +626,38 @@ async function main() {
     },
   });
 
-  console.log("✅ Seeded all extended tables (Variants, Paid Order, Chat, Media, MarketBoost, Supplier Network, PaymentLinks, Payouts, KYC, Team, Notifications)");
+  // 15. Seed PlatformSetting ("default") & Local Dev AccountUser login (idempotent)
+  await prisma.platformSetting.upsert({
+    where: { id: "default" },
+    update: {},
+    create: {
+      id: "default",
+      maintenanceMode: false,
+      pauseNewSignups: false,
+      pausePayouts: false,
+      pauseWhatsappBot: false,
+      updatedAt: new Date(),
+    },
+  });
+
+  await prisma.accountUser.upsert({
+    where: { email: "amaka@caterlog.dev" },
+    update: {
+      primaryVendorId: vendor.id,
+      accountStatus: "ACTIVE",
+    },
+    create: {
+      email: "amaka@caterlog.dev",
+      passwordHash: hashSeedPassword("Caterlog2026!"),
+      fullName: "Amaka Nwosu",
+      phone: vendor.whatsappPhone ?? "+2348031234567",
+      primaryVendorId: vendor.id,
+      emailVerifiedAt: new Date(),
+      accountStatus: "ACTIVE",
+    },
+  });
+
+  console.log("✅ Seeded all extended tables (Variants, Paid Order, Chat, Media, MarketBoost, Supplier Network, PaymentLinks, Payouts, KYC, Team, Notifications, PlatformSetting & Dev AccountUser: amaka@caterlog.dev / Caterlog2026!)");
 }
 
 main()

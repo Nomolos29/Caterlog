@@ -2,17 +2,31 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { createNeonAuth } from "@neon/auth/next/server";
 
-// Ensure root .env is loaded when running inside apps/dashboard workspace
+// Ensure root env file is loaded when running inside apps/dashboard workspace
+// (prefers `.env.local` in development so local dev stays isolated from production)
 if (!process.env.NEON_AUTH_BASE_URL) {
-  const rootEnv = resolve(process.cwd(), "../../.env");
-  if (existsSync(rootEnv) && typeof process.loadEnvFile === "function") {
+  const isProd = process.env.NODE_ENV === "production";
+  const preferredEnv = resolve(
+    process.cwd(),
+    process.env.ENV_FILE
+      ? `../../${process.env.ENV_FILE}`
+      : !isProd && existsSync(resolve(process.cwd(), "../../.env.local"))
+        ? "../../.env.local"
+        : "../../.env",
+  );
+  if (existsSync(preferredEnv) && typeof process.loadEnvFile === "function") {
     try {
-      process.loadEnvFile(rootEnv);
+      process.loadEnvFile(preferredEnv);
     } catch {
       // ignore if already loaded
     }
   }
 }
+
+export const isNeonAuthConfigured = Boolean(
+  process.env.NEON_AUTH_BASE_URL?.trim() ||
+  process.env.NODE_ENV === "production",
+);
 
 export const auth = createNeonAuth({
   baseUrl:
