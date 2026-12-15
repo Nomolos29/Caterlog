@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { api, resolveImageUrl } from "@/lib/api";
-import { confirmAction } from "../ui/feedback-provider";
+import { confirmAction } from "../utility/feedback-provider";
 import type { ProductItem } from "@/lib/types";
 
 interface ProductVariant {
@@ -22,27 +22,88 @@ interface CustomFieldItem {
 
 export const PRESET_CATEGORIES: string[] = [];
 
-export function resolveStructuredSkuPrefix(name: string, category?: string): string {
+export function resolveStructuredSkuPrefix(
+  name: string,
+  category?: string,
+): string {
   const n = (name || "").toUpperCase();
   const c = (category || "").toUpperCase();
   const combined = `${n} ${c}`;
 
-  if (/\b(BAG|TOTE|HANDBAG|PURSE|BACKPACK|CLUTCH|WALLET|POUCH)\b/.test(n)) return "BAG";
-  if (/\b(HEEL|SHOE|BOOT|SNEAKER|SLIDE|SANDAL|LOAFER|MULE|SLIPPER|FOOTWEAR)\b/.test(n)) return "SHOE";
+  if (/\b(BAG|TOTE|HANDBAG|PURSE|BACKPACK|CLUTCH|WALLET|POUCH)\b/.test(n))
+    return "BAG";
+  if (
+    /\b(HEEL|SHOE|BOOT|SNEAKER|SLIDE|SANDAL|LOAFER|MULE|SLIPPER|FOOTWEAR)\b/.test(
+      n,
+    )
+  )
+    return "SHOE";
   if (/\b(FLASK|BOTTLE|TUMBLER|MUG|THERMOS)\b/.test(n)) return "FLASK";
-  if (/\b(WIG|FRONTAL|CLOSURE|BRAID|BUNDLE|HAIR EXTENSION)\b/.test(combined)) return "HAIR";
-  if (/\b(PERFUME|OUD|SCENT|FRAGRANCE|COLOGNE|DIFFUSER|BODY MIST)\b/.test(combined)) return "SCNT";
-  if (/\b(WATCH|NECKLACE|BRACELET|EARRING|RING|JEWELRY|SUNGLASS|EYEGLASS|CHAIN)\b/.test(combined)) return "JEWL";
-  if (/\b(PHONE|IPHONE|SAMSUNG|LAPTOP|MACBOOK|EARBUD|AIRPOD|POWERBANK|CHARGER|TABLET|GADGET)\b/.test(combined)) return "TECH";
-  if (/\b(TV|FRIDGE|FREEZER|FAN|IRON|SPEAKER|INVERTER|GENERATOR|APPLIANCE|MICROWAVE)\b/.test(combined)) return "ELEC";
-  if (/\b(POT|PAN|BLENDER|KETTLE|PLATE|CUTLERY|KITCHEN|COOKWARE|UTENSIL)\b/.test(combined)) return "KITCH";
-  if (/\b(FOOD|LUNCH|CAKE|SNACK|RICE|MEAL|CHOPS|PASTRY|HONEY|SPICE|GROCER|CATERING)\b/.test(combined)) return "FOOD";
-  if (/\b(COSMETIC|CREAM|LOTION|SERUM|SOAP|BUTTER|MAKEUP|BEAUTY|SKINCARE|GLOW|CLEANSER)\b/.test(combined)) return "GLOW";
-  if (/\b(DRESS|SHIRT|GOWN|HOODIE|TOP|PANTS|TROUSER|SUIT|JACKET|WEAR|CLOTH|ABAYA|ANKARA|KAFTAN|SKIRT|JEAN|APPAREL)\b/.test(combined)) return "WEAR";
-  if (/\b(BED|SHEET|DUVET|PILLOW|CURTAIN|RUG|LAMP|CHAIR|TABLE|DECOR|FURNITURE)\b/.test(combined)) return "HOME";
-  if (/\b(VITAMIN|SUPPLEMENT|GYM|TEA|HERB|FITNESS|WELLNESS|HEALTH)\b/.test(combined)) return "HLTH";
+  if (/\b(WIG|FRONTAL|CLOSURE|BRAID|BUNDLE|HAIR EXTENSION)\b/.test(combined))
+    return "HAIR";
+  if (
+    /\b(PERFUME|OUD|SCENT|FRAGRANCE|COLOGNE|DIFFUSER|BODY MIST)\b/.test(
+      combined,
+    )
+  )
+    return "SCNT";
+  if (
+    /\b(WATCH|NECKLACE|BRACELET|EARRING|RING|JEWELRY|SUNGLASS|EYEGLASS|CHAIN)\b/.test(
+      combined,
+    )
+  )
+    return "JEWL";
+  if (
+    /\b(PHONE|IPHONE|SAMSUNG|LAPTOP|MACBOOK|EARBUD|AIRPOD|POWERBANK|CHARGER|TABLET|GADGET)\b/.test(
+      combined,
+    )
+  )
+    return "TECH";
+  if (
+    /\b(TV|FRIDGE|FREEZER|FAN|IRON|SPEAKER|INVERTER|GENERATOR|APPLIANCE|MICROWAVE)\b/.test(
+      combined,
+    )
+  )
+    return "ELEC";
+  if (
+    /\b(POT|PAN|BLENDER|KETTLE|PLATE|CUTLERY|KITCHEN|COOKWARE|UTENSIL)\b/.test(
+      combined,
+    )
+  )
+    return "KITCH";
+  if (
+    /\b(FOOD|LUNCH|CAKE|SNACK|RICE|MEAL|CHOPS|PASTRY|HONEY|SPICE|GROCER|CATERING)\b/.test(
+      combined,
+    )
+  )
+    return "FOOD";
+  if (
+    /\b(COSMETIC|CREAM|LOTION|SERUM|SOAP|BUTTER|MAKEUP|BEAUTY|SKINCARE|GLOW|CLEANSER)\b/.test(
+      combined,
+    )
+  )
+    return "GLOW";
+  if (
+    /\b(DRESS|SHIRT|GOWN|HOODIE|TOP|PANTS|TROUSER|SUIT|JACKET|WEAR|CLOTH|ABAYA|ANKARA|KAFTAN|SKIRT|JEAN|APPAREL)\b/.test(
+      combined,
+    )
+  )
+    return "WEAR";
+  if (
+    /\b(BED|SHEET|DUVET|PILLOW|CURTAIN|RUG|LAMP|CHAIR|TABLE|DECOR|FURNITURE)\b/.test(
+      combined,
+    )
+  )
+    return "HOME";
+  if (
+    /\b(VITAMIN|SUPPLEMENT|GYM|TEA|HERB|FITNESS|WELLNESS|HEALTH)\b/.test(
+      combined,
+    )
+  )
+    return "HLTH";
   if (/\b(BABY|KID|TOY|DIAPER|STROLLER|INFANT)\b/.test(combined)) return "KIDS";
-  if (/\b(BOOK|JOURNAL|PLANNER|PEN|STATIONERY|CRAFT)\b/.test(combined)) return "BOOK";
+  if (/\b(BOOK|JOURNAL|PLANNER|PEN|STATIONERY|CRAFT)\b/.test(combined))
+    return "BOOK";
   if (/\b(CAR|AUTO|TIRE|BATTERY|TOOL|HELMET)\b/.test(combined)) return "AUTO";
 
   if (/SHOES|BAGS|FOOTWEAR/.test(c)) return "SHOE";
@@ -50,11 +111,20 @@ export function resolveStructuredSkuPrefix(name: string, category?: string): str
   if (/BEAUTY|SKINCARE|COSMETIC/.test(c)) return "GLOW";
 
   const catToken = c.replace(/[^A-Z0-9]/g, "").slice(0, 4);
-  if (catToken.length >= 3 && catToken !== "GENE" && catToken !== "CUST" && catToken !== "OTHE") {
+  if (
+    catToken.length >= 3 &&
+    catToken !== "GENE" &&
+    catToken !== "CUST" &&
+    catToken !== "OTHE"
+  ) {
     return catToken;
   }
 
-  const firstWord = n.trim().split(/\s+/)[0]?.replace(/[^A-Z0-9]/g, "") ?? "";
+  const firstWord =
+    n
+      .trim()
+      .split(/\s+/)[0]
+      ?.replace(/[^A-Z0-9]/g, "") ?? "";
   if (firstWord.length >= 3) {
     return firstWord.slice(0, 4);
   }
@@ -64,10 +134,12 @@ export function resolveStructuredSkuPrefix(name: string, category?: string): str
 export function buildStructuredSku(
   name: string,
   category?: string,
-  existingProducts: Array<{ skuCode: string }> = []
+  existingProducts: Array<{ skuCode: string }> = [],
 ): string {
   const prefix = resolveStructuredSkuPrefix(name, category);
-  const existingUpper = new Set(existingProducts.map((p) => p.skuCode.toUpperCase()));
+  const existingUpper = new Set(
+    existingProducts.map((p) => p.skuCode.toUpperCase()),
+  );
 
   let maxIndex = 0;
   const prefixRegex = new RegExp(`^${prefix}-(\\d+)$`, "i");
@@ -94,7 +166,7 @@ export function buildStructuredVariantSku(
   parentSku: string,
   variantName: string,
   index: number,
-  usedSkus: Set<string> = new Set()
+  usedSkus: Set<string> = new Set(),
 ): string {
   const cleanParent = parentSku.trim().toUpperCase();
   const raw = (variantName || "").toUpperCase();
@@ -117,7 +189,9 @@ export function buildStructuredVariantSku(
     [/\bNUDE\b/, "NUD"],
   ];
 
-  const sizeMatch = raw.match(/\b(\d{1,4}(?:ML|L|KG|G|IN|CM)?|XXXL|XXL|XL|XS|SM|MD|LG)\b/);
+  const sizeMatch = raw.match(
+    /\b(\d{1,4}(?:ML|L|KG|G|IN|CM)?|XXXL|XXL|XL|XS|SM|MD|LG)\b/,
+  );
   let colorCode = "";
   for (const [regex, abbr] of colorMap) {
     if (regex.test(raw)) {
@@ -178,7 +252,7 @@ export function ProductEditorModal({
 
   const [name, setName] = useState(product?.name || "");
   const [sku, setSku] = useState(
-    product?.skuCode || buildStructuredSku("", "", existingProducts)
+    product?.skuCode || buildStructuredSku("", "", existingProducts),
   );
   const [autoGenerateSku, setAutoGenerateSku] = useState(!product);
   const [category, setCategory] = useState(product?.category || "");
@@ -204,10 +278,12 @@ export function ProductEditorModal({
             .map((s) => s.trim())
             .filter(Boolean);
           if (cfIds.length > 0) {
-            setSelectedCategoryIds(cfIds.filter((id) => list.some((c) => c.id === id)));
+            setSelectedCategoryIds(
+              cfIds.filter((id) => list.some((c) => c.id === id)),
+            );
           } else if (product.category) {
             const matched = list.find(
-              (c) => c.name.toLowerCase() === product.category.toLowerCase()
+              (c) => c.name.toLowerCase() === product.category.toLowerCase(),
             );
             setSelectedCategoryIds(matched ? [matched.id] : []);
           } else {
@@ -224,16 +300,20 @@ export function ProductEditorModal({
   const [customFields, setCustomFields] = useState<CustomFieldItem[]>([]);
 
   // Pricing & Margins + Strike-Through Compare-At & Product Type (Physical vs Digital)
-  const [wholesaleCost, setWholesaleCost] = useState(product ? Math.round(product.basePriceNaira * 0.75) : 7500);
-  const [sellingPrice, setSellingPrice] = useState(product?.basePriceNaira || 10000);
+  const [wholesaleCost, setWholesaleCost] = useState(
+    product ? Math.round(product.basePriceNaira * 0.75) : 7500,
+  );
+  const [sellingPrice, setSellingPrice] = useState(
+    product?.basePriceNaira || 10000,
+  );
   const [compareAtPrice, setCompareAtPrice] = useState<string>(
-    product?.customFields?.compareAtPriceNaira || ""
+    product?.customFields?.compareAtPriceNaira || "",
   );
   const [productType, setProductType] = useState<"PHYSICAL" | "DIGITAL">(
-    product?.customFields?.productType === "DIGITAL" ? "DIGITAL" : "PHYSICAL"
+    product?.customFields?.productType === "DIGITAL" ? "DIGITAL" : "PHYSICAL",
   );
   const [digitalDownloadUrl, setDigitalDownloadUrl] = useState<string>(
-    product?.customFields?.digitalDownloadUrl || ""
+    product?.customFields?.digitalDownloadUrl || "",
   );
   const [stockTotal, setStockTotal] = useState(product?.stockTotal || 10);
   const [lowStockThreshold, setLowStockThreshold] = useState(5);
@@ -241,22 +321,33 @@ export function ProductEditorModal({
 
   // Wholesale & Advance Booking Settings (Product-Level)
   const [isBookable, setIsBookable] = useState(
-    product?.customFields?.isBookable === "true" || false
+    product?.customFields?.isBookable === "true" || false,
   );
   const [bookingMoq, setBookingMoq] = useState(
-    product?.customFields?.bookingMoq ? Number(product.customFields.bookingMoq) : 10
+    product?.customFields?.bookingMoq
+      ? Number(product.customFields.bookingMoq)
+      : 10,
   );
   const [bookingDepositPercent, setBookingDepositPercent] = useState(
-    product?.customFields?.bookingDepositPercent ? Number(product.customFields.bookingDepositPercent) : 30
+    product?.customFields?.bookingDepositPercent
+      ? Number(product.customFields.bookingDepositPercent)
+      : 30,
   );
   const [bookingLeadTimeDays, setBookingLeadTimeDays] = useState(
-    product?.customFields?.bookingLeadTimeDays ? Number(product.customFields.bookingLeadTimeDays) : 14
+    product?.customFields?.bookingLeadTimeDays
+      ? Number(product.customFields.bookingLeadTimeDays)
+      : 14,
   );
-  const [bookingAllowedTiers, setBookingAllowedTiers] = useState<string[]>(() => {
-    const raw = product?.customFields?.bookingAllowedTiers;
-    if (!raw || raw === "ALL") return ["ALL"];
-    return raw.split(",").map((s) => s.trim()).filter(Boolean);
-  });
+  const [bookingAllowedTiers, setBookingAllowedTiers] = useState<string[]>(
+    () => {
+      const raw = product?.customFields?.bookingAllowedTiers;
+      if (!raw || raw === "ALL") return ["ALL"];
+      return raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    },
+  );
 
   const BOOKING_TIER_OPTIONS = [
     { id: "ALL", label: "All Subscription Tiers" },
@@ -282,14 +373,19 @@ export function ProductEditorModal({
 
   // Images (Accepted: JPG, PNG, WEBP, GIF — max 5MB)
   const [images, setImages] = useState<string[]>(
-    product?.primaryImageUrl ? [product.primaryImageUrl] : []
+    product?.primaryImageUrl ? [product.primaryImageUrl] : [],
   );
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const [newImageUrl, setNewImageUrl] = useState("");
   const [showAddImage, setShowAddImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  const ACCEPTED_IMAGE_TYPES = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+  ];
 
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setImageUploadError(null);
@@ -335,7 +431,7 @@ export function ProductEditorModal({
 
     if (rejected.length > 0) {
       setImageUploadError(
-        `Skipped: ${rejected.join(", ")}. Accepted formats: JPG, PNG, WEBP, GIF (max 5MB each).`
+        `Skipped: ${rejected.join(", ")}. Accepted formats: JPG, PNG, WEBP, GIF (max 5MB each).`,
       );
     }
     e.target.value = "";
@@ -351,7 +447,9 @@ export function ProductEditorModal({
   };
 
   // Variants Matrix
-  const [hasVariants, setHasVariants] = useState(Boolean(product?.variants && product.variants.length > 0));
+  const [hasVariants, setHasVariants] = useState(
+    Boolean(product?.variants && product.variants.length > 0),
+  );
   const [variants, setVariants] = useState<ProductVariant[]>(
     product?.variants
       ? product.variants.map((v) => ({
@@ -361,7 +459,7 @@ export function ProductEditorModal({
           priceNaira: v.priceNaira ?? product.basePriceNaira,
           stock: v.stock,
         }))
-      : []
+      : [],
   );
 
   const [newVariantName, setNewVariantName] = useState("");
@@ -389,17 +487,32 @@ export function ProductEditorModal({
     { label: "Burgundy", hex: "#5B2333" },
     { label: "Blue", hex: "#2563EB" },
   ];
-  const PRESET_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "38", "39", "40", "41", "42", "43", "44", "45"];
+  const PRESET_SIZES = [
+    "XS",
+    "S",
+    "M",
+    "L",
+    "XL",
+    "XXL",
+    "38",
+    "39",
+    "40",
+    "41",
+    "42",
+    "43",
+    "44",
+    "45",
+  ];
 
   const toggleMatrixColor = (label: string) => {
     setMatrixColors((prev) =>
-      prev.includes(label) ? prev.filter((c) => c !== label) : [...prev, label]
+      prev.includes(label) ? prev.filter((c) => c !== label) : [...prev, label],
     );
   };
 
   const toggleMatrixSize = (label: string) => {
     setMatrixSizes((prev) =>
-      prev.includes(label) ? prev.filter((s) => s !== label) : [...prev, label]
+      prev.includes(label) ? prev.filter((s) => s !== label) : [...prev, label],
     );
   };
 
@@ -435,7 +548,9 @@ export function ProductEditorModal({
       combos.push(...uniqueSizes);
     }
 
-    const existingNames = new Set(variants.map((v) => v.name.trim().toLowerCase()));
+    const existingNames = new Set(
+      variants.map((v) => v.name.trim().toLowerCase()),
+    );
     const usedSkus = new Set(variants.map((v) => v.sku.toUpperCase()));
     const additions: ProductVariant[] = [];
     combos.forEach((comboName, idx) => {
@@ -444,7 +559,12 @@ export function ProductEditorModal({
       additions.push({
         id: `v-${Date.now()}-${idx}`,
         name: comboName,
-        sku: buildStructuredVariantSku(sku, comboName, variants.length + additions.length, usedSkus),
+        sku: buildStructuredVariantSku(
+          sku,
+          comboName,
+          variants.length + additions.length,
+          usedSkus,
+        ),
         priceNaira: Number(sellingPrice) || 0,
         stock: Math.max(0, Number(matrixDefaultStock) || 0),
       });
@@ -460,10 +580,12 @@ export function ProductEditorModal({
   const handleUpdateVariantField = (
     id: string,
     field: "priceNaira" | "stock",
-    value: number
+    value: number,
   ) => {
     setVariants((prev) =>
-      prev.map((v) => (v.id === id ? { ...v, [field]: Math.max(0, value) } : v))
+      prev.map((v) =>
+        v.id === id ? { ...v, [field]: Math.max(0, value) } : v,
+      ),
     );
   };
 
@@ -478,11 +600,13 @@ export function ProductEditorModal({
       setWholesaleCost(
         product.customFields?.wholesalePriceNaira
           ? Number(product.customFields.wholesalePriceNaira)
-          : Math.round(product.basePriceNaira * 0.75)
+          : Math.round(product.basePriceNaira * 0.75),
       );
       setCompareAtPrice(product.customFields?.compareAtPriceNaira || "");
       setProductType(
-        product.customFields?.productType === "DIGITAL" ? "DIGITAL" : "PHYSICAL"
+        product.customFields?.productType === "DIGITAL"
+          ? "DIGITAL"
+          : "PHYSICAL",
       );
       setDigitalDownloadUrl(product.customFields?.digitalDownloadUrl || "");
       setStockTotal(product.stockTotal);
@@ -505,7 +629,7 @@ export function ProductEditorModal({
             sku: v.sku,
             priceNaira: v.priceNaira ?? product.basePriceNaira,
             stock: v.stock,
-          }))
+          })),
         );
       } else {
         setHasVariants(false);
@@ -527,18 +651,30 @@ export function ProductEditorModal({
                   "flashSaleLabel",
                   "productType",
                   "digitalDownloadUrl",
-                ].includes(name)
+                ].includes(name),
             )
             .map(([name, value], i) => ({
               id: `cf-${i}-${Date.now()}`,
               name,
               value,
-            }))
+            })),
         );
         setIsBookable(product.customFields.isBookable === "true");
-        setBookingMoq(product.customFields.bookingMoq ? Number(product.customFields.bookingMoq) : 10);
-        setBookingDepositPercent(product.customFields.bookingDepositPercent ? Number(product.customFields.bookingDepositPercent) : 30);
-        setBookingLeadTimeDays(product.customFields.bookingLeadTimeDays ? Number(product.customFields.bookingLeadTimeDays) : 14);
+        setBookingMoq(
+          product.customFields.bookingMoq
+            ? Number(product.customFields.bookingMoq)
+            : 10,
+        );
+        setBookingDepositPercent(
+          product.customFields.bookingDepositPercent
+            ? Number(product.customFields.bookingDepositPercent)
+            : 30,
+        );
+        setBookingLeadTimeDays(
+          product.customFields.bookingLeadTimeDays
+            ? Number(product.customFields.bookingLeadTimeDays)
+            : 14,
+        );
       } else {
         setCustomFields([]);
         setIsBookable(false);
@@ -575,7 +711,9 @@ export function ProductEditorModal({
     if (!isOpen || !autoGenerateSku) return;
     const effectiveCat = category.trim() || "General";
     const otherProducts = product
-      ? existingProducts.filter((p) => p.skuCode.toUpperCase() !== product.skuCode.toUpperCase())
+      ? existingProducts.filter(
+          (p) => p.skuCode.toUpperCase() !== product.skuCode.toUpperCase(),
+        )
       : existingProducts;
     const nextSku = buildStructuredSku(name, effectiveCat, otherProducts);
     setSku(nextSku);
@@ -589,7 +727,7 @@ export function ProductEditorModal({
       prev.map((v, idx) => ({
         ...v,
         sku: buildStructuredVariantSku(sku, v.name, idx, used),
-      }))
+      })),
     );
   }, [sku]);
 
@@ -613,7 +751,12 @@ export function ProductEditorModal({
     const newV: ProductVariant = {
       id: `v-${Date.now()}`,
       name: newVariantName.trim(),
-      sku: buildStructuredVariantSku(sku, newVariantName.trim(), variants.length, used),
+      sku: buildStructuredVariantSku(
+        sku,
+        newVariantName.trim(),
+        variants.length,
+        used,
+      ),
       priceNaira: Number(newVariantPrice) || sellingPrice,
       stock: Number(newVariantStock) || 0,
     };
@@ -634,7 +777,7 @@ export function ProductEditorModal({
 
   const handleUpdateCustomField = (id: string, name: string, value: string) => {
     setCustomFields(
-      customFields.map((cf) => (cf.id === id ? { ...cf, name, value } : cf))
+      customFields.map((cf) => (cf.id === id ? { ...cf, name, value } : cf)),
     );
   };
 
@@ -643,7 +786,9 @@ export function ProductEditorModal({
   };
 
   const handleSave = async () => {
-    const selectedCats = vendorCategories.filter((c) => selectedCategoryIds.includes(c.id));
+    const selectedCats = vendorCategories.filter((c) =>
+      selectedCategoryIds.includes(c.id),
+    );
     const finalCategory =
       selectedCats[0]?.name || category.trim() || "Uncategorized";
 
@@ -654,16 +799,24 @@ export function ProductEditorModal({
       }
     }
     if (selectedCats.length > 0) {
-      customFieldsRecord["categoryIds"] = selectedCats.map((c) => c.id).join(",");
-      customFieldsRecord["categoryNames"] = selectedCats.map((c) => c.name).join(",");
+      customFieldsRecord["categoryIds"] = selectedCats
+        .map((c) => c.id)
+        .join(",");
+      customFieldsRecord["categoryNames"] = selectedCats
+        .map((c) => c.name)
+        .join(",");
     }
 
     if (isBookable) {
       customFieldsRecord["isBookable"] = "true";
       customFieldsRecord["bookingMoq"] = String(bookingMoq);
-      customFieldsRecord["bookingDepositPercent"] = String(bookingDepositPercent);
+      customFieldsRecord["bookingDepositPercent"] = String(
+        bookingDepositPercent,
+      );
       customFieldsRecord["bookingLeadTimeDays"] = String(bookingLeadTimeDays);
-      customFieldsRecord["bookingAllowedTiers"] = bookingAllowedTiers.includes("ALL")
+      customFieldsRecord["bookingAllowedTiers"] = bookingAllowedTiers.includes(
+        "ALL",
+      )
         ? "ALL"
         : bookingAllowedTiers.join(",");
     } else {
@@ -677,7 +830,9 @@ export function ProductEditorModal({
       customFieldsRecord["galleryUrls"] = JSON.stringify(images);
     }
     if (Number(compareAtPrice) > sellingPrice) {
-      customFieldsRecord["compareAtPriceNaira"] = String(Number(compareAtPrice));
+      customFieldsRecord["compareAtPriceNaira"] = String(
+        Number(compareAtPrice),
+      );
     }
     customFieldsRecord["productType"] = productType;
     if (productType === "DIGITAL" && digitalDownloadUrl.trim()) {
@@ -691,10 +846,15 @@ export function ProductEditorModal({
       description,
       priceNaira: sellingPrice,
       wholesaleCost,
-      stockTotal: hasVariants ? variants.reduce((acc, v) => acc + v.stock, 0) : stockTotal,
+      stockTotal: hasVariants
+        ? variants.reduce((acc, v) => acc + v.stock, 0)
+        : stockTotal,
       primaryImageUrl: images[0],
       variants: hasVariants ? variants : [],
-      customFields: Object.keys(customFieldsRecord).length > 0 ? customFieldsRecord : undefined,
+      customFields:
+        Object.keys(customFieldsRecord).length > 0
+          ? customFieldsRecord
+          : undefined,
       isPublished,
     });
     onClose();
@@ -714,7 +874,9 @@ export function ProductEditorModal({
               </span>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  isPublished ? "bg-emerald-100 text-emerald-800" : "bg-gray-100 text-gray-600"
+                  isPublished
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-gray-100 text-gray-600"
                 }`}
               >
                 {isPublished ? "Active · Listed" : "Draft · Unpublished"}
@@ -724,10 +886,14 @@ export function ProductEditorModal({
               {isEditing ? product?.name : "Add New Product & Variants"}
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Set retail margins, variant attributes, and sync to WhatsApp Catalog.
+              Set retail margins, variant attributes, and sync to WhatsApp
+              Catalog.
             </p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer">
+          <button
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
+          >
             ✕
           </button>
         </div>
@@ -742,10 +908,16 @@ export function ProductEditorModal({
               <div
                 key={idx}
                 className={`relative group rounded-2xl overflow-hidden border aspect-square bg-gray-50 flex items-center justify-center ${
-                  idx === 0 ? "border-emerald-600 ring-2 ring-emerald-500/30" : "border-gray-200"
+                  idx === 0
+                    ? "border-emerald-600 ring-2 ring-emerald-500/30"
+                    : "border-gray-200"
                 }`}
               >
-                <img src={img} alt={`Product ${idx + 1}`} className="w-full h-full object-cover" />
+                <img
+                  src={img}
+                  alt={`Product ${idx + 1}`}
+                  className="w-full h-full object-cover"
+                />
                 {idx === 0 ? (
                   <span className="absolute top-2 left-2 bg-[#0d5c3a] text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">
                     ★ Cover
@@ -785,9 +957,13 @@ export function ProductEditorModal({
               onClick={() => fileInputRef.current?.click()}
               className="rounded-2xl border-2 border-dashed border-emerald-300 hover:border-emerald-600 hover:bg-emerald-50/50 aspect-square flex flex-col items-center justify-center text-emerald-700 transition-all cursor-pointer p-4 text-center group"
             >
-              <span className="text-xl font-bold group-hover:scale-110 transition-transform">📷</span>
+              <span className="text-xl font-bold group-hover:scale-110 transition-transform">
+                📷
+              </span>
               <span className="text-[11px] font-bold mt-1">Upload Photos</span>
-              <span className="text-[9px] text-gray-400 mt-0.5">Select multiple · JPG, PNG, WEBP, GIF</span>
+              <span className="text-[9px] text-gray-400 mt-0.5">
+                Select multiple · JPG, PNG, WEBP, GIF
+              </span>
             </button>
             <button
               type="button"
@@ -891,16 +1067,25 @@ export function ProductEditorModal({
             <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-2">
               {vendorCategories.length === 0 ? (
                 <p className="text-[11px] text-gray-400">
-                  No categories yet — add your first category below or in Products → Categories.
+                  No categories yet — add your first category below or in
+                  Products → Categories.
                 </p>
               ) : (
                 <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
                   {(() => {
-                    const ordered: Array<{ id: string; name: string; depth: number }> = [];
-                    const byParent = new Map<string | null, typeof vendorCategories>();
+                    const ordered: Array<{
+                      id: string;
+                      name: string;
+                      depth: number;
+                    }> = [];
+                    const byParent = new Map<
+                      string | null,
+                      typeof vendorCategories
+                    >();
                     for (const c of vendorCategories) {
                       const pKey =
-                        c.parentId && vendorCategories.some((p) => p.id === c.parentId)
+                        c.parentId &&
+                        vendorCategories.some((p) => p.id === c.parentId)
                           ? c.parentId
                           : null;
                       const list = byParent.get(pKey) ?? [];
@@ -909,9 +1094,13 @@ export function ProductEditorModal({
                     }
                     const walk = (p: string | null, d: number) => {
                       for (const item of (byParent.get(p) ?? []).sort((a, b) =>
-                        a.name.localeCompare(b.name)
+                        a.name.localeCompare(b.name),
                       )) {
-                        ordered.push({ id: item.id, name: item.name, depth: d });
+                        ordered.push({
+                          id: item.id,
+                          name: item.name,
+                          depth: d,
+                        });
                         walk(item.id, d + 1);
                       }
                     };
@@ -929,15 +1118,23 @@ export function ProductEditorModal({
                             checked={checked}
                             onChange={() => {
                               const next = checked
-                                ? selectedCategoryIds.filter((id) => id !== cat.id)
+                                ? selectedCategoryIds.filter(
+                                    (id) => id !== cat.id,
+                                  )
                                 : [...selectedCategoryIds, cat.id];
                               setSelectedCategoryIds(next);
-                              const first = vendorCategories.find((vc) => vc.id === next[0]);
+                              const first = vendorCategories.find(
+                                (vc) => vc.id === next[0],
+                              );
                               if (first) setCategory(first.name);
                             }}
                             className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
                           />
-                          <span className={cat.depth === 0 ? "font-bold" : "font-medium"}>
+                          <span
+                            className={
+                              cat.depth === 0 ? "font-bold" : "font-medium"
+                            }
+                          >
                             {cat.name}
                           </span>
                         </label>
@@ -982,12 +1179,20 @@ export function ProductEditorModal({
                         parentId: quickCatParentId || null,
                       })) as {
                         category?: { id: string; name: string };
-                        categories?: Array<{ id: string; name: string; slug: string; parentId: string | null }>;
+                        categories?: Array<{
+                          id: string;
+                          name: string;
+                          slug: string;
+                          parentId: string | null;
+                        }>;
                       };
-                      if (Array.isArray(res.categories)) setVendorCategories(res.categories);
+                      if (Array.isArray(res.categories))
+                        setVendorCategories(res.categories);
                       if (res.category?.id) {
                         setSelectedCategoryIds((prev) =>
-                          prev.includes(res.category!.id) ? prev : [...prev, res.category!.id]
+                          prev.includes(res.category!.id)
+                            ? prev
+                            : [...prev, res.category!.id],
                         );
                         setCategory(res.category.name);
                       }
@@ -1027,7 +1232,8 @@ export function ProductEditorModal({
                 <span>Custom Attributes & Specifications</span>
               </div>
               <p className="text-[11px] text-gray-500 mt-0.5">
-                Add custom fields (e.g. Color, Material, Size, Brand, Gender, Warranty) for buyers and your AI Co-Pilot.
+                Add custom fields (e.g. Color, Material, Size, Brand, Gender,
+                Warranty) for buyers and your AI Co-Pilot.
               </p>
             </div>
             <button
@@ -1041,24 +1247,33 @@ export function ProductEditorModal({
 
           {customFields.length === 0 ? (
             <div className="text-center py-4 border border-dashed border-gray-200 rounded-xl text-xs text-gray-400">
-              No custom fields added yet. Tap <strong>+ Add Custom Field</strong> to add attributes like Color, Size, or Material.
+              No custom fields added yet. Tap{" "}
+              <strong>+ Add Custom Field</strong> to add attributes like Color,
+              Size, or Material.
             </div>
           ) : (
             <div className="space-y-2">
               {customFields.map((cf) => (
-                <div key={cf.id} className="flex items-center gap-2 animate-in fade-in">
+                <div
+                  key={cf.id}
+                  className="flex items-center gap-2 animate-in fade-in"
+                >
                   <input
                     type="text"
                     placeholder="Field name (e.g. Color, Brand, Material)"
                     value={cf.name}
-                    onChange={(e) => handleUpdateCustomField(cf.id, e.target.value, cf.value)}
+                    onChange={(e) =>
+                      handleUpdateCustomField(cf.id, e.target.value, cf.value)
+                    }
                     className="w-1/3 bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 font-semibold focus:outline-none focus:border-emerald-500"
                   />
                   <input
                     type="text"
                     placeholder="Value (e.g. Burgundy, Nike, Genuine Leather)"
                     value={cf.value}
-                    onChange={(e) => handleUpdateCustomField(cf.id, cf.name, e.target.value)}
+                    onChange={(e) =>
+                      handleUpdateCustomField(cf.id, cf.name, e.target.value)
+                    }
                     className="flex-1 bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 focus:outline-none focus:border-emerald-500"
                   />
                   <button
@@ -1082,7 +1297,9 @@ export function ProductEditorModal({
               Pricing, Cost & Profit Margins
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-gray-500">Gross Margin:</span>
+              <span className="text-[10px] font-bold text-gray-500">
+                Gross Margin:
+              </span>
               <span className="text-xs font-black text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
                 {marginPercent}% (₦{grossProfit.toLocaleString()} profit/unit)
               </span>
@@ -1095,11 +1312,15 @@ export function ProductEditorModal({
                 Wholesale Cost (NGN)
               </label>
               <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 text-xs font-bold">₦</span>
+                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 text-xs font-bold">
+                  ₦
+                </span>
                 <input
                   type="number"
                   value={wholesaleCost}
-                  onChange={(e) => setWholesaleCost(Number(e.target.value) || 0)}
+                  onChange={(e) =>
+                    setWholesaleCost(Number(e.target.value) || 0)
+                  }
                   className="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-3 py-2 text-xs text-gray-900 font-semibold focus:outline-none focus:border-emerald-500"
                 />
               </div>
@@ -1110,7 +1331,9 @@ export function ProductEditorModal({
                 Selling Retail Price (NGN) *
               </label>
               <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 text-xs font-bold">₦</span>
+                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 text-xs font-bold">
+                  ₦
+                </span>
                 <input
                   type="number"
                   value={sellingPrice}
@@ -1125,7 +1348,9 @@ export function ProductEditorModal({
                 Strike-Through Original (₦)
               </label>
               <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 text-xs font-bold">₦</span>
+                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 text-xs font-bold">
+                  ₦
+                </span>
                 <input
                   type="number"
                   placeholder="Optional e.g. 15000"
@@ -1142,7 +1367,9 @@ export function ProductEditorModal({
               </label>
               <select
                 value={productType}
-                onChange={(e) => setProductType(e.target.value as "PHYSICAL" | "DIGITAL")}
+                onChange={(e) =>
+                  setProductType(e.target.value as "PHYSICAL" | "DIGITAL")
+                }
                 className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 font-semibold focus:outline-none focus:border-emerald-500"
               >
                 <option value="PHYSICAL">📦 Physical Merchandise</option>
@@ -1154,7 +1381,8 @@ export function ProductEditorModal({
           {productType === "DIGITAL" && (
             <div className="pt-2">
               <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-800 mb-1">
-                Digital Delivery URL / Access Link (Sent automatically after payment)
+                Digital Delivery URL / Access Link (Sent automatically after
+                payment)
               </label>
               <input
                 type="url"
@@ -1171,8 +1399,12 @@ export function ProductEditorModal({
         <div className="space-y-4 border-t border-gray-100 pt-5">
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs font-bold text-gray-900">Variants & Options Matrix</div>
-              <div className="text-[11px] text-gray-500">Allow customers to choose size, color, or capacity.</div>
+              <div className="text-xs font-bold text-gray-900">
+                Variants & Options Matrix
+              </div>
+              <div className="text-[11px] text-gray-500">
+                Allow customers to choose size, color, or capacity.
+              </div>
             </div>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -1181,7 +1413,9 @@ export function ProductEditorModal({
                 onChange={(e) => setHasVariants(e.target.checked)}
                 className="rounded text-emerald-600 cursor-pointer"
               />
-              <span className="text-xs font-semibold text-gray-700">Enable Variants</span>
+              <span className="text-xs font-semibold text-gray-700">
+                Enable Variants
+              </span>
             </label>
           </div>
 
@@ -1195,12 +1429,15 @@ export function ProductEditorModal({
                   type="number"
                   min={0}
                   value={stockTotal}
-                  onChange={(e) => setStockTotal(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(e) =>
+                    setStockTotal(Math.max(0, Number(e.target.value) || 0))
+                  }
                   placeholder="e.g. 25"
                   className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2 text-xs font-bold text-gray-900 focus:outline-none focus:border-emerald-500"
                 />
                 <p className="text-[10px] text-gray-500 mt-1">
-                  Synced directly with live inventory reservations &amp; storefront checkout.
+                  Synced directly with live inventory reservations &amp;
+                  storefront checkout.
                 </p>
               </div>
               <div>
@@ -1211,7 +1448,11 @@ export function ProductEditorModal({
                   type="number"
                   min={0}
                   value={lowStockThreshold}
-                  onChange={(e) => setLowStockThreshold(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(e) =>
+                    setLowStockThreshold(
+                      Math.max(0, Number(e.target.value) || 0),
+                    )
+                  }
                   className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:border-emerald-500"
                 />
               </div>
@@ -1228,7 +1469,9 @@ export function ProductEditorModal({
                       🎨 Color &amp; Size Matrix Generator
                     </div>
                     <p className="text-[11px] text-gray-500">
-                      Select colors and/or sizes to automatically generate structured combinations with live swatches on your storefront.
+                      Select colors and/or sizes to automatically generate
+                      structured combinations with live swatches on your
+                      storefront.
                     </p>
                   </div>
                 </div>
@@ -1305,12 +1548,18 @@ export function ProductEditorModal({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="flex items-center gap-2 text-[11px]">
-                    <span className="font-semibold text-gray-600">Default stock per variant:</span>
+                    <span className="font-semibold text-gray-600">
+                      Default stock per variant:
+                    </span>
                     <input
                       type="number"
                       min={0}
                       value={matrixDefaultStock}
-                      onChange={(e) => setMatrixDefaultStock(Math.max(0, Number(e.target.value) || 0))}
+                      onChange={(e) =>
+                        setMatrixDefaultStock(
+                          Math.max(0, Number(e.target.value) || 0),
+                        )
+                      }
                       className="w-20 bg-white border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-900"
                     />
                   </div>
@@ -1339,15 +1588,23 @@ export function ProductEditorModal({
                   <tbody className="divide-y divide-gray-100">
                     {variants.map((v) => (
                       <tr key={v.id} className="hover:bg-gray-50/60">
-                        <td className="py-2.5 px-4 font-semibold text-gray-900">{v.name}</td>
-                        <td className="py-2.5 px-4 font-mono text-[11px] text-gray-500">{v.sku}</td>
+                        <td className="py-2.5 px-4 font-semibold text-gray-900">
+                          {v.name}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-gray-500">
+                          {v.sku}
+                        </td>
                         <td className="py-2.5 px-4">
                           <input
                             type="number"
                             min={0}
                             value={v.priceNaira}
                             onChange={(e) =>
-                              handleUpdateVariantField(v.id, "priceNaira", Number(e.target.value) || 0)
+                              handleUpdateVariantField(
+                                v.id,
+                                "priceNaira",
+                                Number(e.target.value) || 0,
+                              )
                             }
                             className="w-28 bg-white border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-900 focus:outline-none focus:border-emerald-500"
                           />
@@ -1358,10 +1615,16 @@ export function ProductEditorModal({
                             min={0}
                             value={v.stock}
                             onChange={(e) =>
-                              handleUpdateVariantField(v.id, "stock", Number(e.target.value) || 0)
+                              handleUpdateVariantField(
+                                v.id,
+                                "stock",
+                                Number(e.target.value) || 0,
+                              )
                             }
                             className={`w-20 bg-white border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-bold focus:outline-none focus:border-emerald-500 ${
-                              v.stock <= lowStockThreshold ? "text-rose-600" : "text-gray-900"
+                              v.stock <= lowStockThreshold
+                                ? "text-rose-600"
+                                : "text-gray-900"
                             }`}
                           />
                         </td>
@@ -1423,7 +1686,8 @@ export function ProductEditorModal({
                 <span>Wholesale &amp; Advance Booking Rules</span>
               </div>
               <p className="text-[11px] text-gray-500 mt-0.5 max-w-lg">
-                Allow bulk wholesale buyers and reseller networks to reserve inventory in advance with an upfront escrow deposit.
+                Allow bulk wholesale buyers and reseller networks to reserve
+                inventory in advance with an upfront escrow deposit.
               </p>
             </div>
             <label className="flex items-center gap-2 cursor-pointer shrink-0">
@@ -1441,86 +1705,100 @@ export function ProductEditorModal({
 
           {isBookable && (
             <div className="space-y-4 pt-2 border-t border-gray-200/60 animate-in fade-in">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                  Minimum Order Quantity (MOQ)
-                </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min={1}
-                    value={bookingMoq}
-                    onChange={(e) => setBookingMoq(Number(e.target.value) || 1)}
-                    className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 font-bold focus:outline-none focus:border-emerald-500"
-                  />
-                  <span className="absolute right-3 top-2 text-[10px] text-gray-400">units min.</span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                    Minimum Order Quantity (MOQ)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={1}
+                      value={bookingMoq}
+                      onChange={(e) =>
+                        setBookingMoq(Number(e.target.value) || 1)
+                      }
+                      className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 font-bold focus:outline-none focus:border-emerald-500"
+                    />
+                    <span className="absolute right-3 top-2 text-[10px] text-gray-400">
+                      units min.
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                    Required Escrow Deposit %
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={10}
+                      max={100}
+                      value={bookingDepositPercent}
+                      onChange={(e) =>
+                        setBookingDepositPercent(Number(e.target.value) || 30)
+                      }
+                      className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 font-bold focus:outline-none focus:border-emerald-500"
+                    />
+                    <span className="absolute right-3 top-2 text-[10px] text-gray-400">
+                      % escrow
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                    Lead Time (Days to Dispatch)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={1}
+                      value={bookingLeadTimeDays}
+                      onChange={(e) =>
+                        setBookingLeadTimeDays(Number(e.target.value) || 14)
+                      }
+                      className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 font-bold focus:outline-none focus:border-emerald-500"
+                    />
+                    <span className="absolute right-3 top-2 text-[10px] text-gray-400">
+                      days
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                  Required Escrow Deposit %
+              {/* Eligible Subscription Tiers for Booking */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-gray-700">
+                  Eligible Subscription Tiers Allowed to Book
                 </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min={10}
-                    max={100}
-                    value={bookingDepositPercent}
-                    onChange={(e) => setBookingDepositPercent(Number(e.target.value) || 30)}
-                    className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 font-bold focus:outline-none focus:border-emerald-500"
-                  />
-                  <span className="absolute right-3 top-2 text-[10px] text-gray-400">% escrow</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {BOOKING_TIER_OPTIONS.map((tier) => {
+                    const active = bookingAllowedTiers.includes(tier.id);
+                    return (
+                      <button
+                        key={tier.id}
+                        type="button"
+                        onClick={() => toggleBookingTier(tier.id)}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#0d5c3a] text-white border-[#0d5c3a] shadow-2xs"
+                            : "bg-white text-gray-700 border-gray-200 hover:border-gray-300"
+                        }`}
+                      >
+                        {active ? "✓ " : ""}
+                        {tier.label}
+                      </button>
+                    );
+                  })}
                 </div>
+                <p className="text-[10px] text-gray-500">
+                  Only merchants on the selected subscription tier(s) can place
+                  advance bookings for this product, and must pay the required
+                  deposit upfront.
+                </p>
               </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                  Lead Time (Days to Dispatch)
-                </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min={1}
-                    value={bookingLeadTimeDays}
-                    onChange={(e) => setBookingLeadTimeDays(Number(e.target.value) || 14)}
-                    className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 font-bold focus:outline-none focus:border-emerald-500"
-                  />
-                  <span className="absolute right-3 top-2 text-[10px] text-gray-400">days</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Eligible Subscription Tiers for Booking */}
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-gray-700">
-                Eligible Subscription Tiers Allowed to Book
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {BOOKING_TIER_OPTIONS.map((tier) => {
-                  const active = bookingAllowedTiers.includes(tier.id);
-                  return (
-                    <button
-                      key={tier.id}
-                      type="button"
-                      onClick={() => toggleBookingTier(tier.id)}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                        active
-                          ? "bg-[#0d5c3a] text-white border-[#0d5c3a] shadow-2xs"
-                          : "bg-white text-gray-700 border-gray-200 hover:border-gray-300"
-                      }`}
-                    >
-                      {active ? "✓ " : ""}
-                      {tier.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[10px] text-gray-500">
-                Only merchants on the selected subscription tier(s) can place advance bookings for this product, and must pay the required deposit upfront.
-              </p>
-            </div>
             </div>
           )}
         </div>
@@ -1546,7 +1824,9 @@ export function ProductEditorModal({
                   if (!product) return;
                   let warningBanner: string | undefined;
                   try {
-                    const impact = await api.getProductCartImpact(product.skuCode);
+                    const impact = await api.getProductCartImpact(
+                      product.skuCode,
+                    );
                     if (impact.activeCartCount > 0) {
                       warningBanner = `This item is currently in ${impact.activeCartCount} customer cart${impact.activeCartCount === 1 ? "" : "s"} (${impact.totalUnitsHeld} unit${impact.totalUnitsHeld === 1 ? "" : "s"}) across storefronts & socials. Deleting it will immediately remove it from those carts and reject any unpaid checkout for this item.`;
                     }
@@ -1556,7 +1836,8 @@ export function ProductEditorModal({
                   const confirmed = await confirmAction({
                     title: `Delete "${product.name}"?`,
                     itemSubtitle: `SKU: ${product.skuCode}`,
-                    imageUrl: resolveImageUrl(product.primaryImageUrl) || undefined,
+                    imageUrl:
+                      resolveImageUrl(product.primaryImageUrl) || undefined,
                     message:
                       "This product will be permanently removed from your Caterlog store, reseller storefronts, and linked catalogs. Already-paid orders will remain intact.",
                     warningBanner,
@@ -1595,7 +1876,6 @@ export function ProductEditorModal({
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }
-

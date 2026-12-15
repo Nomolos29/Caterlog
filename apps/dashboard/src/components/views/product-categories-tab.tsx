@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { notify } from "../ui/feedback-provider";
+import { notify } from "../utility/feedback-provider";
 import type { ProductItem } from "@/lib/types";
 
 export interface VendorCategoryNode {
@@ -41,7 +41,9 @@ export function ProductCategoriesTab({
       setCategories(list);
       onCategoriesChanged?.(list);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not load categories.");
+      notify.error(
+        err instanceof Error ? err.message : "Could not load categories.",
+      );
     } finally {
       setLoading(false);
     }
@@ -84,13 +86,18 @@ export function ProductCategoriesTab({
     const out: Array<{ cat: VendorCategoryNode; depth: number }> = [];
     const byParent = new Map<string | null, VendorCategoryNode[]>();
     for (const c of categories) {
-      const key = c.parentId && categories.some((p) => p.id === c.parentId) ? c.parentId : null;
+      const key =
+        c.parentId && categories.some((p) => p.id === c.parentId)
+          ? c.parentId
+          : null;
       const list = byParent.get(key) ?? [];
       list.push(c);
       byParent.set(key, list);
     }
     const visit = (parent: string | null, depth: number) => {
-      const children = (byParent.get(parent) ?? []).sort((a, b) => a.name.localeCompare(b.name));
+      const children = (byParent.get(parent) ?? []).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      );
       for (const child of children) {
         if (
           !q ||
@@ -126,7 +133,9 @@ export function ProductCategoriesTab({
       setDescription("");
       await loadCategories();
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not save category.");
+      notify.error(
+        err instanceof Error ? err.message : "Could not save category.",
+      );
     } finally {
       setBusy(false);
     }
@@ -145,7 +154,8 @@ export function ProductCategoriesTab({
               {editingId ? "Edit Category" : "Add New Category"}
             </h3>
             <p className="text-[11px] text-slate-500">
-              Create parent &amp; child categories so shoppers can browse your store cleanly.
+              Create parent &amp; child categories so shoppers can browse your
+              store cleanly.
             </p>
           </div>
           {editingId && (
@@ -231,7 +241,11 @@ export function ProductCategoriesTab({
           disabled={busy || !name.trim()}
           className="w-full py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-40 text-white text-xs font-extrabold cursor-pointer"
         >
-          {busy ? "Saving..." : editingId ? "Update Category" : "+ Add Category"}
+          {busy
+            ? "Saving..."
+            : editingId
+              ? "Update Category"
+              : "+ Add Category"}
         </button>
       </form>
 
@@ -243,7 +257,8 @@ export function ProductCategoriesTab({
               Store Categories ({categories.length})
             </h3>
             <p className="text-[11px] text-slate-500">
-              Assign multiple categories to any product in the Product Editor. Reflected live on your Storefront Shop sidebar.
+              Assign multiple categories to any product in the Product Editor.
+              Reflected live on your Storefront Shop sidebar.
             </p>
           </div>
           <input
@@ -256,13 +271,19 @@ export function ProductCategoriesTab({
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-xs text-slate-400">Loading categories…</div>
+          <div className="p-8 text-center text-xs text-slate-400">
+            Loading categories…
+          </div>
         ) : hierarchicalRows.length === 0 ? (
           <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 space-y-1.5">
             <div className="text-2xl">🗂️</div>
-            <div className="text-xs font-bold text-slate-900">No Categories Created Yet</div>
+            <div className="text-xs font-bold text-slate-900">
+              No Categories Created Yet
+            </div>
             <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
-              Add your own parent and child categories on the left (e.g. Women → Bags, Shoes, Dresses) so shoppers can filter your store exactly how you sell.
+              Add your own parent and child categories on the left (e.g. Women →
+              Bags, Shoes, Dresses) so shoppers can filter your store exactly
+              how you sell.
             </p>
           </div>
         ) : (
@@ -280,7 +301,9 @@ export function ProductCategoriesTab({
                 {hierarchicalRows.map(({ cat, depth }) => (
                   <tr key={cat.id} className="hover:bg-slate-50/70">
                     <td className="py-2.5 px-3 font-bold text-slate-900">
-                      <span className="text-slate-300 mr-1">{"— ".repeat(depth)}</span>
+                      <span className="text-slate-300 mr-1">
+                        {"— ".repeat(depth)}
+                      </span>
                       {cat.name}
                     </td>
                     <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">

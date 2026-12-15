@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { api, buildStorefrontUrl, getApiBaseUrl } from "@/lib/api";
-import { notify } from "../ui/feedback-provider";
+import { notify } from "../utility/feedback-provider";
 import type {
   DiscountItem,
   PlatformRole,

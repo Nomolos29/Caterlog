@@ -3,8 +3,11 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { notify } from "@/components/ui/feedback-provider";
-import type { PublicOrderReceipt, ShipbubbleCourierQuoteItem } from "@/lib/types";
+import { notify } from "@/components/utility/feedback-provider";
+import type {
+  PublicOrderReceipt,
+  ShipbubbleCourierQuoteItem,
+} from "@/lib/types";
 
 export default function PublicOrderTrackerPage() {
   const params = useParams<{ code: string }>();
@@ -19,25 +22,41 @@ export default function PublicOrderTrackerPage() {
   const [deliveryLandmark, setDeliveryLandmark] = useState("");
   const [alternatePhone, setAlternatePhone] = useState("");
   const [savingDelivery, setSavingDelivery] = useState(false);
-  const [deliverySavedBanner, setDeliverySavedBanner] = useState<string | null>(null);
+  const [deliverySavedBanner, setDeliverySavedBanner] = useState<string | null>(
+    null,
+  );
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
   // Live Storefront Shipbubble Rate Shopping state
-  const [liveCouriers, setLiveCouriers] = useState<ShipbubbleCourierQuoteItem[]>([]);
+  const [liveCouriers, setLiveCouriers] = useState<
+    ShipbubbleCourierQuoteItem[]
+  >([]);
   const [liveRequestToken, setLiveRequestToken] = useState<string>("");
   const [loadingLiveRates, setLoadingLiveRates] = useState(false);
-  const [selectingCourierId, setSelectingCourierId] = useState<string | null>(null);
+  const [selectingCourierId, setSelectingCourierId] = useState<string | null>(
+    null,
+  );
 
   const handleFetchLiveCourierRates = async () => {
     if (!receipt) return;
     setLoadingLiveRates(true);
     try {
-      const addr = deliveryAddress.trim() || receipt.deliveryAddress || `${receipt.shippingZoneName}, Lagos, Nigeria`;
-      const res = await api.fetchPublicOrderShipbubbleRates(receipt.shortCode, addr);
+      const addr =
+        deliveryAddress.trim() ||
+        receipt.deliveryAddress ||
+        `${receipt.shippingZoneName}, Lagos, Nigeria`;
+      const res = await api.fetchPublicOrderShipbubbleRates(
+        receipt.shortCode,
+        addr,
+      );
       setLiveCouriers(res.couriers);
       setLiveRequestToken(res.requestToken);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Failed to fetch live courier quotes.");
+      notify.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to fetch live courier quotes.",
+      );
     } finally {
       setLoadingLiveRates(false);
     }
@@ -57,32 +76,39 @@ export default function PublicOrderTrackerPage() {
       });
       setReceipt(res.receipt);
       setDeliverySavedBanner(
-        `✓ Selected ${c.courier_name} (₦${Math.round(c.total).toLocaleString()}). Order total updated!`
+        `✓ Selected ${c.courier_name} (₦${Math.round(c.total).toLocaleString()}). Order total updated!`,
       );
       setTimeout(() => setDeliverySavedBanner(null), 5000);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Failed to apply courier rate.");
+      notify.error(
+        err instanceof Error ? err.message : "Failed to apply courier rate.",
+      );
     } finally {
       setSelectingCourierId(null);
     }
   };
 
-  const loadReceipt = useCallback(async (showSpinner = false) => {
-    if (!rawCode) return;
-    if (showSpinner) setLoading(true);
-    try {
-      const { receipt: data } = await api.getPublicOrderReceipt(rawCode);
-      setReceipt(data);
-      setError(null);
-      setDeliveryAddress((prev) => prev || data.deliveryAddress || "");
-      setDeliveryLandmark((prev) => prev || data.deliveryLandmark || "");
-      setAlternatePhone((prev) => prev || data.alternatePhone || "");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Order receipt not found");
-    } finally {
-      if (showSpinner) setLoading(false);
-    }
-  }, [rawCode]);
+  const loadReceipt = useCallback(
+    async (showSpinner = false) => {
+      if (!rawCode) return;
+      if (showSpinner) setLoading(true);
+      try {
+        const { receipt: data } = await api.getPublicOrderReceipt(rawCode);
+        setReceipt(data);
+        setError(null);
+        setDeliveryAddress((prev) => prev || data.deliveryAddress || "");
+        setDeliveryLandmark((prev) => prev || data.deliveryLandmark || "");
+        setAlternatePhone((prev) => prev || data.alternatePhone || "");
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Order receipt not found",
+        );
+      } finally {
+        if (showSpinner) setLoading(false);
+      }
+    },
+    [rawCode],
+  );
 
   useEffect(() => {
     void loadReceipt(true);
@@ -104,7 +130,9 @@ export default function PublicOrderTrackerPage() {
         alternatePhone: alternatePhone.trim() || undefined,
       });
       setReceipt(res.receipt);
-      setDeliverySavedBanner("Delivery landmark & contact details synced to vendor and dispatch rider!");
+      setDeliverySavedBanner(
+        "Delivery landmark & contact details synced to vendor and dispatch rider!",
+      );
       setTimeout(() => setDeliverySavedBanner(null), 5000);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : String(err));
@@ -127,8 +155,12 @@ export default function PublicOrderTrackerPage() {
         <div className="w-12 h-12 rounded-2xl bg-emerald-700 text-white flex items-center justify-center font-black text-xl animate-pulse shadow-md">
           C
         </div>
-        <p className="text-sm font-bold text-gray-900 mt-4">Loading Official Order Receipt...</p>
-        <p className="text-xs text-gray-500 mt-1">Verifying payment & live dispatch status for {rawCode}</p>
+        <p className="text-sm font-bold text-gray-900 mt-4">
+          Loading Official Order Receipt...
+        </p>
+        <p className="text-xs text-gray-500 mt-1">
+          Verifying payment & live dispatch status for {rawCode}
+        </p>
       </div>
     );
   }
@@ -140,9 +172,13 @@ export default function PublicOrderTrackerPage() {
           <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-2xl mx-auto">
             🔍
           </div>
-          <h1 className="text-lg font-bold text-gray-900">Order Receipt Not Found</h1>
+          <h1 className="text-lg font-bold text-gray-900">
+            Order Receipt Not Found
+          </h1>
           <p className="text-xs text-gray-500 leading-relaxed">
-            We couldn&apos;t find an order matching <span className="font-mono font-bold text-gray-800">{rawCode}</span>. Please check the link in your WhatsApp receipt.
+            We couldn&apos;t find an order matching{" "}
+            <span className="font-mono font-bold text-gray-800">{rawCode}</span>
+            . Please check the link in your WhatsApp receipt.
           </p>
           <a
             href="/"
@@ -176,7 +212,9 @@ export default function PublicOrderTrackerPage() {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-sm text-gray-900">{receipt.vendor.businessName}</span>
+                <span className="font-bold text-sm text-gray-900">
+                  {receipt.vendor.businessName}
+                </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
                   ✓ Verified Store
                 </span>
@@ -188,7 +226,7 @@ export default function PublicOrderTrackerPage() {
           </div>
           <a
             href={`https://wa.me/${receipt.vendor.whatsappPhone.replace(/\D/g, "")}?text=${encodeURIComponent(
-              `Hello ${receipt.vendor.businessName}, I am checking my Order #${receipt.shortCode}`
+              `Hello ${receipt.vendor.businessName}, I am checking my Order #${receipt.shortCode}`,
             )}`}
             target="_blank"
             rel="noreferrer"
@@ -204,8 +242,8 @@ export default function PublicOrderTrackerPage() {
             isRefunded
               ? "bg-rose-50/90 border-rose-200 text-rose-950"
               : isPaidOrBeyond
-              ? "bg-emerald-900 border-emerald-800 text-white"
-              : "bg-amber-50 border-amber-200 text-amber-950"
+                ? "bg-emerald-900 border-emerald-800 text-white"
+                : "bg-amber-50 border-amber-200 text-amber-950"
           }`}
         >
           <div className="flex items-start justify-between gap-3">
@@ -215,15 +253,15 @@ export default function PublicOrderTrackerPage() {
                   isRefunded
                     ? "bg-rose-200 text-rose-900"
                     : isPaidOrBeyond
-                    ? "bg-emerald-700 text-emerald-100 border border-emerald-600"
-                    : "bg-amber-200 text-amber-900"
+                      ? "bg-emerald-700 text-emerald-100 border border-emerald-600"
+                      : "bg-amber-200 text-amber-900"
                 }`}
               >
                 {isRefunded
                   ? "↩️ Instant Refund Issued"
                   : isPaidOrBeyond
-                  ? "✅ Verified Bank Transfer Receipt"
-                  : "⏳ Awaiting Bank Transfer"}
+                    ? "✅ Verified Bank Transfer Receipt"
+                    : "⏳ Awaiting Bank Transfer"}
               </span>
               <h1 className="text-xl font-black tracking-tight mt-2">
                 Order #{receipt.shortCode}
@@ -238,7 +276,9 @@ export default function PublicOrderTrackerPage() {
             </div>
             <div className="text-right">
               <div className="text-xs opacity-80">Total Amount</div>
-              <div className="text-xl font-black">{receipt.totalAmountFormatted}</div>
+              <div className="text-xl font-black">
+                {receipt.totalAmountFormatted}
+              </div>
             </div>
           </div>
 
@@ -250,7 +290,9 @@ export default function PublicOrderTrackerPage() {
               <div className="flex flex-wrap justify-between gap-2 text-[11px] text-emerald-100 pt-0.5">
                 <span>Amount Paid: {receipt.amountPaidFormatted}</span>
                 {receipt.paymentTransactionRef && (
-                  <span className="font-mono">Ref: {receipt.paymentTransactionRef}</span>
+                  <span className="font-mono">
+                    Ref: {receipt.paymentTransactionRef}
+                  </span>
                 )}
               </div>
             </div>
@@ -259,13 +301,18 @@ export default function PublicOrderTrackerPage() {
           {isRefunded && (
             <div className="p-3 rounded-xl bg-white/80 border border-rose-200 space-y-1 text-xs text-rose-900">
               <div className="font-bold">
-                Refunded: {receipt.refundedAmountFormatted || receipt.amountPaidFormatted}
+                Refunded:{" "}
+                {receipt.refundedAmountFormatted || receipt.amountPaidFormatted}
               </div>
               {receipt.refundReference && (
-                <div className="font-mono text-[11px]">Refund Ref: {receipt.refundReference}</div>
+                <div className="font-mono text-[11px]">
+                  Refund Ref: {receipt.refundReference}
+                </div>
               )}
               {receipt.refundReason && (
-                <div className="text-[11px] text-rose-700">Reason: {receipt.refundReason}</div>
+                <div className="text-[11px] text-rose-700">
+                  Reason: {receipt.refundReason}
+                </div>
               )}
             </div>
           )}
@@ -277,7 +324,9 @@ export default function PublicOrderTrackerPage() {
               </div>
               <div className="flex items-center justify-between bg-gray-50 p-2.5 rounded-lg border border-gray-200">
                 <div>
-                  <div className="text-[11px] text-gray-500">{receipt.bankName}</div>
+                  <div className="text-[11px] text-gray-500">
+                    {receipt.bankName}
+                  </div>
                   <div className="font-mono text-base font-black text-gray-900 tracking-wider">
                     {receipt.accountNumber}
                   </div>
@@ -291,7 +340,9 @@ export default function PublicOrderTrackerPage() {
                 </button>
               </div>
               <p className="text-[11px] text-gray-500">
-                As soon as your bank transfer goes through, this page and your WhatsApp chat will automatically update to <strong>PAID</strong>.
+                As soon as your bank transfer goes through, this page and your
+                WhatsApp chat will automatically update to <strong>PAID</strong>
+                .
               </p>
             </div>
           )}
@@ -300,7 +351,9 @@ export default function PublicOrderTrackerPage() {
         {/* Live 4-Step Order Timeline */}
         <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-2xs space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-gray-900">Live Fulfillment Progress</h2>
+            <h2 className="text-sm font-bold text-gray-900">
+              Live Fulfillment Progress
+            </h2>
             <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700">
               {receipt.status.replace(/_/g, " ")}
             </span>
@@ -326,20 +379,29 @@ export default function PublicOrderTrackerPage() {
             {/* Step 2 */}
             <div>
               <div className="font-bold text-gray-900 flex items-center gap-2">
-                <span className={isPaidOrBeyond ? "text-emerald-600 font-black" : "text-amber-500"}>
+                <span
+                  className={
+                    isPaidOrBeyond
+                      ? "text-emerald-600 font-black"
+                      : "text-amber-500"
+                  }
+                >
                   {isPaidOrBeyond ? "✓" : "●"}
                 </span>
                 <span>2. Bank Transfer Verified</span>
               </div>
               <p className="text-[11px] text-gray-500 mt-0.5">
                 {receipt.paidAt
-                  ? `Confirmed at ${new Date(receipt.paidAt).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })} (${receipt.amountPaidFormatted})`
+                  ? `Confirmed at ${new Date(receipt.paidAt).toLocaleTimeString(
+                      [],
+                      {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      },
+                    )} (${receipt.amountPaidFormatted})`
                   : isPaidOrBeyond
-                  ? `Confirmed (${receipt.amountPaidFormatted})`
-                  : "Waiting for transfer to dedicated NUBAN"}
+                    ? `Confirmed (${receipt.amountPaidFormatted})`
+                    : "Waiting for transfer to dedicated NUBAN"}
               </p>
             </div>
 
@@ -350,7 +412,13 @@ export default function PublicOrderTrackerPage() {
                   isDispatchedOrBeyond ? "text-blue-800" : "text-gray-500"
                 }`}
               >
-                <span className={isDispatchedOrBeyond ? "text-emerald-600 font-black" : "text-gray-400"}>
+                <span
+                  className={
+                    isDispatchedOrBeyond
+                      ? "text-emerald-600 font-black"
+                      : "text-gray-400"
+                  }
+                >
                   {isDispatchedOrBeyond ? "✓" : "○"}
                 </span>
                 <span>3. Dispatched / Out for Delivery</span>
@@ -361,7 +429,9 @@ export default function PublicOrderTrackerPage() {
                     <p>
                       Package handed over to dispatch rider
                       {receipt.dispatchedAt
-                        ? ` at ${new Date(receipt.dispatchedAt).toLocaleTimeString([], {
+                        ? ` at ${new Date(
+                            receipt.dispatchedAt,
+                          ).toLocaleTimeString([], {
                             hour: "2-digit",
                             minute: "2-digit",
                           })}`
@@ -373,7 +443,9 @@ export default function PublicOrderTrackerPage() {
                         href={`tel:${receipt.riderPhone}`}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-semibold text-xs transition-all"
                       >
-                        <span>🛵 Call Dispatch Rider ({receipt.riderPhone})</span>
+                        <span>
+                          🛵 Call Dispatch Rider ({receipt.riderPhone})
+                        </span>
                       </a>
                     )}
                   </>
@@ -394,7 +466,9 @@ export default function PublicOrderTrackerPage() {
                 <span>4. Delivered</span>
               </div>
               <p className="text-[11px] text-gray-500 mt-0.5">
-                {isFulfilled ? "Order completed and delivered" : "Pending rider arrival"}
+                {isFulfilled
+                  ? "Order completed and delivered"
+                  : "Pending rider arrival"}
               </p>
             </div>
           </div>
@@ -416,7 +490,9 @@ export default function PublicOrderTrackerPage() {
                 </span>
               </div>
               <p className="text-[11px] text-gray-500 mt-0.5">
-                Help the dispatch rider find you faster without endless phone calls. Any update here is sent straight to the store and rider waybill.
+                Help the dispatch rider find you faster without endless phone
+                calls. Any update here is sent straight to the store and rider
+                waybill.
               </p>
             </div>
 
@@ -429,7 +505,8 @@ export default function PublicOrderTrackerPage() {
             <div className="space-y-3 text-xs">
               <div>
                 <label className="block font-semibold text-gray-700 mb-1">
-                  Street Delivery Address ({receipt.shippingZoneName || "Delivery Zone"})
+                  Street Delivery Address (
+                  {receipt.shippingZoneName || "Delivery Zone"})
                 </label>
                 <input
                   type="text"
@@ -472,7 +549,9 @@ export default function PublicOrderTrackerPage() {
               disabled={savingDelivery}
               className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-semibold rounded-xl shadow-2xs transition-all cursor-pointer active:scale-95"
             >
-              {savingDelivery ? "Saving to Rider Waybill..." : "Save Delivery Landmark & Directions"}
+              {savingDelivery
+                ? "Saving to Rider Waybill..."
+                : "Save Delivery Landmark & Directions"}
             </button>
           </form>
         )}
@@ -516,14 +595,26 @@ export default function PublicOrderTrackerPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
-                <div className="text-[10px] font-bold uppercase text-gray-400">Ship From</div>
-                <div className="font-bold text-gray-900">{receipt.courierShipment.shipFrom.name}</div>
-                <div className="text-[11px] text-gray-600">{receipt.courierShipment.shipFrom.address}</div>
+                <div className="text-[10px] font-bold uppercase text-gray-400">
+                  Ship From
+                </div>
+                <div className="font-bold text-gray-900">
+                  {receipt.courierShipment.shipFrom.name}
+                </div>
+                <div className="text-[11px] text-gray-600">
+                  {receipt.courierShipment.shipFrom.address}
+                </div>
               </div>
               <div className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200">
-                <div className="text-[10px] font-bold uppercase text-emerald-700">Deliver To</div>
-                <div className="font-bold text-gray-900">{receipt.courierShipment.shipTo.name}</div>
-                <div className="text-[11px] text-gray-700">{receipt.courierShipment.shipTo.address}</div>
+                <div className="text-[10px] font-bold uppercase text-emerald-700">
+                  Deliver To
+                </div>
+                <div className="font-bold text-gray-900">
+                  {receipt.courierShipment.shipTo.name}
+                </div>
+                <div className="text-[11px] text-gray-700">
+                  {receipt.courierShipment.shipTo.address}
+                </div>
               </div>
             </div>
 
@@ -531,7 +622,8 @@ export default function PublicOrderTrackerPage() {
               <span>
                 Package:{" "}
                 <strong className="text-gray-900">
-                  {receipt.courierShipment.packageWeightKg} kg ({receipt.courierShipment.boxName || "Small Box"})
+                  {receipt.courierShipment.packageWeightKg} kg (
+                  {receipt.courierShipment.boxName || "Small Box"})
                 </strong>
               </span>
               <span>
@@ -563,7 +655,8 @@ export default function PublicOrderTrackerPage() {
                     🚚 Select Your Preferred Delivery Courier (Live Rates)
                   </h2>
                   <p className="text-[11px] text-gray-500">
-                    Compare live Shipbubble courier quotes for your address and choose your preferred carrier.
+                    Compare live Shipbubble courier quotes for your address and
+                    choose your preferred carrier.
                   </p>
                 </div>
                 <button
@@ -572,7 +665,9 @@ export default function PublicOrderTrackerPage() {
                   onClick={handleFetchLiveCourierRates}
                   className="px-3.5 py-2 bg-gray-900 hover:bg-gray-800 disabled:opacity-50 text-white text-xs font-semibold rounded-xl cursor-pointer"
                 >
-                  {loadingLiveRates ? "Loading Live Rates..." : "Compare Live Courier Rates"}
+                  {loadingLiveRates
+                    ? "Loading Live Rates..."
+                    : "Compare Live Courier Rates"}
                 </button>
               </div>
 
@@ -584,7 +679,9 @@ export default function PublicOrderTrackerPage() {
                       className="p-3 rounded-xl border border-gray-200 hover:border-emerald-500 flex items-center justify-between gap-3 bg-gray-50/60"
                     >
                       <div>
-                        <div className="font-bold text-gray-900">{c.courier_name}</div>
+                        <div className="font-bold text-gray-900">
+                          {c.courier_name}
+                        </div>
                         <div className="text-[11px] text-gray-500">
                           ETA: {c.delivery_eta} · {c.service_type.toUpperCase()}
                         </div>
@@ -599,7 +696,9 @@ export default function PublicOrderTrackerPage() {
                           onClick={() => void handleSelectLiveCourierRate(c)}
                           className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-[11px] font-bold rounded-lg cursor-pointer"
                         >
-                          {selectingCourierId === c.courier_id ? "Applying..." : "Select"}
+                          {selectingCourierId === c.courier_id
+                            ? "Applying..."
+                            : "Select"}
                         </button>
                       </div>
                     </div>
@@ -615,16 +714,23 @@ export default function PublicOrderTrackerPage() {
 
           <div className="divide-y divide-gray-100">
             {(receipt.items ?? []).map((item, idx) => (
-              <div key={idx} className="py-2.5 flex items-center justify-between gap-3">
+              <div
+                key={idx}
+                className="py-2.5 flex items-center justify-between gap-3"
+              >
                 <div>
                   <div className="font-semibold text-gray-900">
                     {item.productName} × {item.quantity}
                   </div>
                   {item.variantName && (
-                    <div className="text-[11px] text-emerald-700 font-medium">{item.variantName}</div>
+                    <div className="text-[11px] text-emerald-700 font-medium">
+                      {item.variantName}
+                    </div>
                   )}
                 </div>
-                <div className="font-bold text-gray-900">{item.subtotalFormatted}</div>
+                <div className="font-bold text-gray-900">
+                  {item.subtotalFormatted}
+                </div>
               </div>
             ))}
           </div>
@@ -632,16 +738,22 @@ export default function PublicOrderTrackerPage() {
           <div className="border-t border-gray-100 pt-2.5 space-y-1.5">
             <div className="flex justify-between text-gray-500">
               <span>Items Subtotal</span>
-              <span className="font-semibold text-gray-900">{receipt.subtotalFormatted}</span>
+              <span className="font-semibold text-gray-900">
+                {receipt.subtotalFormatted}
+              </span>
             </div>
             <div className="flex justify-between text-gray-500">
               <span>Delivery ({receipt.shippingZoneName || "Standard"})</span>
-              <span className="font-semibold text-gray-900">{receipt.shippingFeeFormatted}</span>
+              <span className="font-semibold text-gray-900">
+                {receipt.shippingFeeFormatted}
+              </span>
             </div>
             {receipt.discountAmountFormatted !== "₦0" && (
               <div className="flex justify-between text-emerald-700">
                 <span>Discount</span>
-                <span className="font-semibold">-{receipt.discountAmountFormatted}</span>
+                <span className="font-semibold">
+                  -{receipt.discountAmountFormatted}
+                </span>
               </div>
             )}
             <div className="flex justify-between text-sm font-black text-gray-900 pt-1 border-t border-gray-100">
@@ -664,8 +776,10 @@ export default function PublicOrderTrackerPage() {
             type="button"
             onClick={() =>
               handleCopy(
-                typeof window !== "undefined" ? window.location.href : receipt.shortCode,
-                "link"
+                typeof window !== "undefined"
+                  ? window.location.href
+                  : receipt.shortCode,
+                "link",
               )
             }
             className="flex-1 py-2.5 bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 text-xs font-semibold rounded-xl shadow-2xs cursor-pointer"

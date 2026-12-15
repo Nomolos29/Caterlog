@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { confirmAction } from "../ui/feedback-provider";
+import { confirmAction } from "../utility/feedback-provider";
 import type {
   BookingCatalogRules,
   DiscountItem,
@@ -16,11 +16,12 @@ import { isResellerRole, isVendorRole } from "@/lib/types";
 import { PlusIcon } from "../icons";
 import { ProductEditorModal, buildStructuredSku } from "./product-editor-modal";
 import { ProductCategoriesTab } from "./product-categories-tab";
-import { EmptyState } from "../ui/empty-state";
-import { TableActionMenu } from "../ui/table-action-menu";
+import { EmptyState } from "../utility/empty-state";
+import { TableActionMenu } from "../utility/table-action-menu";
 import { api, resolveImageUrl } from "@/lib/api";
 import { PromotionsStudioModal } from "../modals/promotions-studio-modal";
 import { SocialFlyerQrModal } from "../modals/social-flyer-qr-modal";
+import { ViewTitleHeading } from "../utility";
 
 interface ProductsViewProps {
   products: ProductItem[];
@@ -133,25 +134,41 @@ export function ProductsView({
 
   // Tabs: 'all' | 'my-inventory' | 'categories' | 'wholesale' | 'reselling' | 'exceptions' | 'mirror-wizard'
   const [activeTab, setActiveTab] = useState<
-    "all" | "my-inventory" | "categories" | "wholesale" | "reselling" | "exceptions" | "mirror-wizard"
-  >(initialTab as "all" | "my-inventory" | "categories" | "wholesale" | "reselling" | "exceptions" | "mirror-wizard");
+    | "all"
+    | "my-inventory"
+    | "categories"
+    | "wholesale"
+    | "reselling"
+    | "exceptions"
+    | "mirror-wizard"
+  >(
+    initialTab as
+      | "all"
+      | "my-inventory"
+      | "categories"
+      | "wholesale"
+      | "reselling"
+      | "exceptions"
+      | "mirror-wizard",
+  );
   const [resellingList, setResellingList] =
     useState<ResellingItem[]>(INITIAL_RESELLING);
 
   // Promotions & Flyer Modals + CSV Import Ref
   const [showPromotionsModal, setShowPromotionsModal] = useState(false);
   const [showFlyerModal, setShowFlyerModal] = useState(false);
-  const [flyerTargetProduct, setFlyerTargetProduct] = useState<ProductItem | null>(null);
+  const [flyerTargetProduct, setFlyerTargetProduct] =
+    useState<ProductItem | null>(null);
   const [importingCsv, setImportingCsv] = useState(false);
   const csvFileInputRef = useRef<HTMLInputElement>(null);
 
   // Wholesale Catalog & Category Rules State (Hydrated from PostgreSQL)
   const [allCatalogBookable, setAllCatalogBookable] = useState(
-    bookingCatalogRules?.allCatalogBookable ?? false
+    bookingCatalogRules?.allCatalogBookable ?? false,
   );
-  const [selectedBookableCategories, setSelectedBookableCategories] = useState<string[]>(
-    bookingCatalogRules?.selectedBookableCategories ?? []
-  );
+  const [selectedBookableCategories, setSelectedBookableCategories] = useState<
+    string[]
+  >(bookingCatalogRules?.selectedBookableCategories ?? []);
   const [bookableProductOverrides, setBookableProductOverrides] = useState<
     Record<string, { isBookable: boolean; moq: number; depositPercent: number }>
   >({});
@@ -159,7 +176,9 @@ export function ProductsView({
   useEffect(() => {
     if (bookingCatalogRules) {
       setAllCatalogBookable(bookingCatalogRules.allCatalogBookable);
-      setSelectedBookableCategories(bookingCatalogRules.selectedBookableCategories ?? []);
+      setSelectedBookableCategories(
+        bookingCatalogRules.selectedBookableCategories ?? [],
+      );
     }
   }, [bookingCatalogRules]);
 
@@ -174,7 +193,9 @@ export function ProductsView({
 
   const toggleCategoryBookable = (cat: string) => {
     setSelectedBookableCategories((prev) => {
-      const next = prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat];
+      const next = prev.includes(cat)
+        ? prev.filter((c) => c !== cat)
+        : [...prev, cat];
       void api
         .updateBookingCatalogRules({ selectedBookableCategories: next })
         .then((res) => onStateChange?.(res.state))
@@ -241,7 +262,9 @@ export function ProductsView({
     document.body.removeChild(link);
   };
 
-  const handleImportCatalogCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportCatalogCsv = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setImportingCsv(true);
@@ -253,11 +276,20 @@ export function ProductsView({
         .filter(Boolean);
       if (lines.length < 2) return;
       for (let i = 1; i < lines.length; i++) {
-        const cols = lines[i]!
-          .split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/)
-          .map((c) => c.replace(/^"|"$/g, "").trim());
-        const [skuCol, nameCol, catCol, priceCol, compareCol, stockCol, typeCol, imgCol, descCol] =
-          cols;
+        const cols = lines[i]!.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map((c) =>
+          c.replace(/^"|"$/g, "").trim(),
+        );
+        const [
+          skuCol,
+          nameCol,
+          catCol,
+          priceCol,
+          compareCol,
+          stockCol,
+          typeCol,
+          imgCol,
+          descCol,
+        ] = cols;
         if (!nameCol || !priceCol) continue;
         const customFields: Record<string, string> = {};
         if (compareCol && Number(compareCol) > Number(priceCol)) {
@@ -274,7 +306,8 @@ export function ProductsView({
           stockTotal: Number(stockCol) || 10,
           primaryImageUrl: imgCol || undefined,
           description: descCol || undefined,
-          customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
+          customFields:
+            Object.keys(customFields).length > 0 ? customFields : undefined,
         });
       }
     } finally {
@@ -406,7 +439,9 @@ export function ProductsView({
   const [catalogStockFilter, setCatalogStockFilter] = useState<
     "ALL" | "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK"
   >("ALL");
-  const [selectedCatalogSkus, setSelectedCatalogSkus] = useState<Set<string>>(new Set());
+  const [selectedCatalogSkus, setSelectedCatalogSkus] = useState<Set<string>>(
+    new Set(),
+  );
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Mirror & Set Margins Wizard state
@@ -608,12 +643,13 @@ export function ProductsView({
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Product Categories</h1>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Organize your catalog with parent &amp; child categories (WooCommerce-style). Assign multiple categories to any product.
-            </p>
-          </div>
+          <ViewTitleHeading
+            size="lg"
+            titleHeading={"Product Categories"}
+            description={
+              "Organize your catalog with parent & child categories (WooCommerce-style). Assign multiple categories to any product."
+            }
+          />
           <button
             type="button"
             onClick={() => setActiveTab("my-inventory")}
@@ -681,13 +717,13 @@ export function ProductsView({
           <div className="text-xs text-gray-500 mb-1">
             Products / Reselling / Selling exceptions
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-            Selling exceptions
-          </h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Resolve stock and margin changes that affect linked listings,
-            checkout and automated selling.
-          </p>
+          <ViewTitleHeading
+            size="lg"
+            titleHeading={"Selling exceptions"}
+            description={
+              "Resolve stock and margin changes that affect linked listings, checkout and automated selling."
+            }
+          />
         </div>
 
         {/* Tab Strip */}
@@ -881,15 +917,12 @@ export function ProductsView({
       <div className="space-y-6 max-w-7xl mx-auto w-full pb-16">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-h-[52px]">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-              Reselling
-            </h1>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Your retail prices, wholesale supplier inventory, and live margin
-              tracking.
-            </p>
-          </div>
+          <ViewTitleHeading
+            size="lg"
+            titleHeading="Reselling"
+            description="Your retail prices, wholesale supplier inventory, and live margin
+              tracking."
+          />
           <div className="flex items-center gap-2 self-start sm:self-center">
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50/80 border border-emerald-200/60 rounded-lg text-emerald-800 text-[11px] font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -1051,11 +1084,21 @@ export function ProductsView({
                   <thead className="bg-gray-50/70 border-b border-gray-100 text-[11px] font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">
                     <tr>
                       <th className="px-5 py-3 whitespace-nowrap">Listing</th>
-                      <th className="px-4 py-3 whitespace-nowrap">Source / Stock</th>
-                      <th className="px-4 py-3 whitespace-nowrap">Wholesale Cost</th>
-                      <th className="px-4 py-3 whitespace-nowrap">Your Price</th>
-                      <th className="px-4 py-3 whitespace-nowrap">Profit / Unit</th>
-                      <th className="px-5 py-3 text-right whitespace-nowrap">Actions</th>
+                      <th className="px-4 py-3 whitespace-nowrap">
+                        Source / Stock
+                      </th>
+                      <th className="px-4 py-3 whitespace-nowrap">
+                        Wholesale Cost
+                      </th>
+                      <th className="px-4 py-3 whitespace-nowrap">
+                        Your Price
+                      </th>
+                      <th className="px-4 py-3 whitespace-nowrap">
+                        Profit / Unit
+                      </th>
+                      <th className="px-5 py-3 text-right whitespace-nowrap">
+                        Actions
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 text-gray-700 whitespace-nowrap">
@@ -1131,13 +1174,19 @@ export function ProductsView({
                                   variant: "emerald",
                                   onClick: () => {
                                     setEditingResellItem(item);
-                                    setEditingResellPrice(String(item.sellingPrice));
+                                    setEditingResellPrice(
+                                      String(item.sellingPrice),
+                                    );
                                   },
                                 },
                                 {
-                                  label: item.status === "Paused" ? "Resume Listing" : "Pause Listing",
+                                  label:
+                                    item.status === "Paused"
+                                      ? "Resume Listing"
+                                      : "Pause Listing",
                                   icon: item.status === "Paused" ? "▶️" : "⏸️",
-                                  onClick: () => handleToggleListingPause(item.sku),
+                                  onClick: () =>
+                                    handleToggleListingPause(item.sku),
                                 },
                               ]}
                             />
@@ -1370,12 +1419,11 @@ export function ProductsView({
             <div className="text-xs text-gray-500 mb-1">
               Products / Wholesale &amp; Advance Booking Rules
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-              Wholesale &amp; Pre-Order Rules
-            </h1>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Set minimum order quantities (MOQ), required escrow deposits, and open categories for wholesale network reservations.
-            </p>
+            <ViewTitleHeading
+              size="lg"
+              titleHeading="Wholesale & Pre-Order Rules"
+              description="Set minimum order quantities (MOQ), required escrow deposits, and open categories for wholesale network reservations."
+            />
           </div>
           <div className="flex items-center gap-2">
             {onNavigateToBookings && (
@@ -1452,12 +1500,13 @@ export function ProductsView({
                 </span>
               )}
             </div>
-            <h2 className="text-base font-bold text-gray-900">
-              Make Entire Catalog Bookable for Wholesalers
-            </h2>
-            <p className="text-xs text-gray-500 max-w-xl">
-              When enabled, all published products in your catalog can be booked in advance by verified wholesale buyers and reseller networks, subject to your default MOQ and deposit rules.
-            </p>
+            <ViewTitleHeading
+              size="md"
+              titleHeading={"Make Entire Catalog Bookable for Wholesalers"}
+              description={
+                "When enabled, all published products in your catalog can be booked in advance by verified wholesale buyers and reseller networks, subject to your default MOQ and deposit rules."
+              }
+            />
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -1478,7 +1527,9 @@ export function ProductsView({
                   : "bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-300"
               }`}
             >
-              {allCatalogBookable ? "✓ Entire Catalog Bookable" : "Enable Entire Catalog"}
+              {allCatalogBookable
+                ? "✓ Entire Catalog Bookable"
+                : "Enable Entire Catalog"}
             </button>
           </div>
         </div>
@@ -1486,20 +1537,24 @@ export function ProductsView({
         {/* Category-Level Bookability */}
         <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200/80 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-gray-900">Bookable Product Categories</h3>
-              <p className="text-xs text-gray-500">
-                Select which product categories wholesalers can place pre-orders and advance reservations on.
-              </p>
-            </div>
+            <ViewTitleHeading
+              size="sm"
+              titleHeading={"Bookable Product Categories"}
+              description={
+                "Select which product categories wholesalers can place pre-orders and advance reservations on."
+              }
+            />
             <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full w-fit border border-emerald-200">
-              {allCatalogBookable ? "All categories open" : `${selectedBookableCategories.length} categories active`}
+              {allCatalogBookable
+                ? "All categories open"
+                : `${selectedBookableCategories.length} categories active`}
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 pt-2">
             {allCategories.map((cat) => {
-              const isSelected = allCatalogBookable || selectedBookableCategories.includes(cat);
+              const isSelected =
+                allCatalogBookable || selectedBookableCategories.includes(cat);
               const count = products.filter((p) => p.category === cat).length;
               return (
                 <div
@@ -1513,7 +1568,9 @@ export function ProductsView({
                 >
                   <div>
                     <div className="text-xs font-bold text-gray-900">{cat}</div>
-                    <div className="text-[11px] text-gray-500">{count} products</div>
+                    <div className="text-[11px] text-gray-500">
+                      {count} products
+                    </div>
                   </div>
                   <span
                     className={`text-xs px-2.5 py-0.5 rounded-md font-bold ${
@@ -1533,12 +1590,13 @@ export function ProductsView({
         {/* SKU-Level Granular Overrides Table */}
         <div className="bg-white rounded-2xl border border-gray-200/80 shadow-2xs overflow-hidden">
           <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-gray-900">Product Wholesale &amp; Advance Booking Rules</h3>
-              <p className="text-xs text-gray-500">
-                Override booking status, set specific Minimum Order Quantities (MOQ), and custom escrow deposit % per SKU.
-              </p>
-            </div>
+            <ViewTitleHeading
+              size="sm"
+              titleHeading={"Product Wholesale &amp; Advance Booking Rules"}
+              description={
+                "Override booking status, set specific Minimum Order Quantities (MOQ), and custom escrow deposit % per SKU."
+              }
+            />
             <span className="text-xs text-gray-500">
               {products.length} products listed
             </span>
@@ -1548,28 +1606,55 @@ export function ProductsView({
             <table className="w-full text-left text-xs min-w-[740px]">
               <thead>
                 <tr className="bg-gray-50/80 text-gray-500 font-semibold border-b border-gray-100 whitespace-nowrap">
-                  <th className="py-3 px-5 whitespace-nowrap">Product &amp; SKU</th>
+                  <th className="py-3 px-5 whitespace-nowrap">
+                    Product &amp; SKU
+                  </th>
                   <th className="py-3 px-4 whitespace-nowrap">Category</th>
                   <th className="py-3 px-4 whitespace-nowrap">Retail Price</th>
                   <th className="py-3 px-4 whitespace-nowrap">Wholesale MOQ</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Escrow Deposit</th>
+                  <th className="py-3 px-4 whitespace-nowrap">
+                    Escrow Deposit
+                  </th>
                   <th className="py-3 px-4 whitespace-nowrap">Bookability</th>
-                  <th className="py-3 px-5 text-right whitespace-nowrap">Actions</th>
+                  <th className="py-3 px-5 text-right whitespace-nowrap">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 whitespace-nowrap">
                 {products.map((p) => {
                   const override = bookableProductOverrides[p.skuCode];
-                  const explicitBookable = p.customFields?.isBookable === "true";
-                  const isBookable = allCatalogBookable || (p.category && selectedBookableCategories.includes(p.category)) || explicitBookable || Boolean(override?.isBookable);
-                  const moq = override?.moq || (p.customFields?.bookingMoq ? Number(p.customFields.bookingMoq) : 10);
-                  const dep = override?.depositPercent || (p.customFields?.bookingDepositPercent ? Number(p.customFields.bookingDepositPercent) : 30);
+                  const explicitBookable =
+                    p.customFields?.isBookable === "true";
+                  const isBookable =
+                    allCatalogBookable ||
+                    (p.category &&
+                      selectedBookableCategories.includes(p.category)) ||
+                    explicitBookable ||
+                    Boolean(override?.isBookable);
+                  const moq =
+                    override?.moq ||
+                    (p.customFields?.bookingMoq
+                      ? Number(p.customFields.bookingMoq)
+                      : 10);
+                  const dep =
+                    override?.depositPercent ||
+                    (p.customFields?.bookingDepositPercent
+                      ? Number(p.customFields.bookingDepositPercent)
+                      : 30);
 
                   return (
-                    <tr key={p.id} className="hover:bg-gray-50/50 transition-colors whitespace-nowrap">
+                    <tr
+                      key={p.id}
+                      className="hover:bg-gray-50/50 transition-colors whitespace-nowrap"
+                    >
                       <td className="py-3.5 px-5 whitespace-nowrap">
-                        <div className="font-bold text-gray-900 whitespace-nowrap">{p.name}</div>
-                        <div className="text-[10px] text-gray-400 font-mono whitespace-nowrap">{p.skuCode}</div>
+                        <div className="font-bold text-gray-900 whitespace-nowrap">
+                          {p.name}
+                        </div>
+                        <div className="text-[10px] text-gray-400 font-mono whitespace-nowrap">
+                          {p.skuCode}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-gray-600 whitespace-nowrap">
                         {p.category || "General"}
@@ -1598,7 +1683,9 @@ export function ProductsView({
                         <TableActionMenu
                           items={[
                             {
-                              label: isBookable ? "Disable Wholesale Booking" : "Enable Wholesale Booking",
+                              label: isBookable
+                                ? "Disable Wholesale Booking"
+                                : "Enable Wholesale Booking",
                               icon: isBookable ? "🚫" : "✅",
                               variant: "emerald",
                               onClick: () => toggleProductBookable(p.skuCode),
@@ -1632,14 +1719,13 @@ export function ProductsView({
     <div className="space-y-6 max-w-7xl mx-auto w-full pb-16">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-h-[52px]">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-            Products
-          </h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Manage your digital inventory and live WhatsApp catalog.
-          </p>
-        </div>
+        <ViewTitleHeading
+          size="lg"
+          titleHeading={"Products"}
+          description={
+            "Manage your digital inventory and live WhatsApp catalog."
+          }
+        />
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
           <input
             type="file"
@@ -1836,7 +1922,11 @@ export function ProductsView({
             value={catalogStockFilter}
             onChange={(e) =>
               setCatalogStockFilter(
-                e.target.value as "ALL" | "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK"
+                e.target.value as
+                  | "ALL"
+                  | "IN_STOCK"
+                  | "LOW_STOCK"
+                  | "OUT_OF_STOCK",
               )
             }
             className="text-xs px-3.5 py-2 bg-white border border-gray-200 rounded-xl sm:w-44"
@@ -1853,7 +1943,8 @@ export function ProductsView({
       {selectedCatalogSkus.size > 0 && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-bold text-emerald-950">
-            {selectedCatalogSkus.size} product{selectedCatalogSkus.size === 1 ? "" : "s"} selected
+            {selectedCatalogSkus.size} product
+            {selectedCatalogSkus.size === 1 ? "" : "s"} selected
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -1882,7 +1973,9 @@ export function ProductsView({
               }}
               className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold cursor-pointer"
             >
-              {bulkDeleting ? "Deleting..." : `🗑️ Delete Selected (${selectedCatalogSkus.size})`}
+              {bulkDeleting
+                ? "Deleting..."
+                : `🗑️ Delete Selected (${selectedCatalogSkus.size})`}
             </button>
             <button
               type="button"
@@ -1917,14 +2010,16 @@ export function ProductsView({
           ) {
             return false;
           }
-          if (catalogStockFilter === "IN_STOCK" && p.availableStock <= 5) return false;
+          if (catalogStockFilter === "IN_STOCK" && p.availableStock <= 5)
+            return false;
           if (
             catalogStockFilter === "LOW_STOCK" &&
             (p.availableStock <= 0 || p.availableStock > 5)
           ) {
             return false;
           }
-          if (catalogStockFilter === "OUT_OF_STOCK" && p.availableStock > 0) return false;
+          if (catalogStockFilter === "OUT_OF_STOCK" && p.availableStock > 0)
+            return false;
           return true;
         });
 
@@ -1990,16 +2085,22 @@ export function ProductsView({
                   type="checkbox"
                   checked={
                     displayedProducts.length > 0 &&
-                    displayedProducts.every((p) => selectedCatalogSkus.has(p.skuCode))
+                    displayedProducts.every((p) =>
+                      selectedCatalogSkus.has(p.skuCode),
+                    )
                   }
                   onChange={() => {
                     if (
                       displayedProducts.length > 0 &&
-                      displayedProducts.every((p) => selectedCatalogSkus.has(p.skuCode))
+                      displayedProducts.every((p) =>
+                        selectedCatalogSkus.has(p.skuCode),
+                      )
                     ) {
                       setSelectedCatalogSkus(new Set());
                     } else {
-                      setSelectedCatalogSkus(new Set(displayedProducts.map((p) => p.skuCode)));
+                      setSelectedCatalogSkus(
+                        new Set(displayedProducts.map((p) => p.skuCode)),
+                      );
                     }
                   }}
                   className="rounded text-emerald-600 cursor-pointer"
@@ -2007,189 +2108,201 @@ export function ProductsView({
                 <span>Select all ({displayedProducts.length})</span>
               </label>
             </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {displayedProducts.map((p) => (
-              <div
-                key={p.id}
-                onClick={() => {
-                  setEditingProduct(p);
-                  setEditorModalOpen(true);
-                }}
-                className="bg-white rounded-2xl border border-gray-100 hover:border-gray-300 overflow-hidden shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
-              >
-                <div className="h-44 bg-gray-50 flex items-center justify-center border-b border-gray-100 overflow-hidden relative">
-                  <div
-                    className="absolute top-2.5 left-2.5 z-10"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedCatalogSkus.has(p.skuCode)}
-                      onChange={() => {
-                        setSelectedCatalogSkus((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(p.skuCode)) next.delete(p.skuCode);
-                          else next.add(p.skuCode);
-                          return next;
-                        });
-                      }}
-                      className="w-4 h-4 rounded text-emerald-600 bg-white/90 border-gray-300 shadow-xs cursor-pointer"
-                      title="Select product for bulk actions"
-                    />
-                  </div>
-                  {(() => {
-                    let cardImg = p.primaryImageUrl || "";
-                    if (!cardImg || cardImg.includes("/api/v1/media/")) {
-                      try {
-                        const gallery = p.customFields?.galleryUrls
-                          ? (JSON.parse(p.customFields.galleryUrls) as string[])
-                          : [];
-                        if (Array.isArray(gallery) && gallery[0]) {
-                          cardImg = gallery[0];
-                        }
-                      } catch {}
-                    }
-                    return cardImg ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={resolveImageUrl(cardImg)}
-                        alt={p.name}
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).style.display = "none";
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {displayedProducts.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => {
+                    setEditingProduct(p);
+                    setEditorModalOpen(true);
+                  }}
+                  className="bg-white rounded-2xl border border-gray-100 hover:border-gray-300 overflow-hidden shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
+                >
+                  <div className="h-44 bg-gray-50 flex items-center justify-center border-b border-gray-100 overflow-hidden relative">
+                    <div
+                      className="absolute top-2.5 left-2.5 z-10"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedCatalogSkus.has(p.skuCode)}
+                        onChange={() => {
+                          setSelectedCatalogSkus((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(p.skuCode)) next.delete(p.skuCode);
+                            else next.add(p.skuCode);
+                            return next;
+                          });
                         }}
-                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        className="w-4 h-4 rounded text-emerald-600 bg-white/90 border-gray-300 shadow-xs cursor-pointer"
+                        title="Select product for bulk actions"
                       />
-                    ) : (
-                      <div className="text-3xl">📦</div>
-                    );
-                  })()}
-                  {p.customFields?.supplierSku && (
-                    <span className="absolute top-2.5 right-2.5 bg-emerald-900/85 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
-                      Mirrored · {p.customFields.supplierName || "Supplier"}
-                    </span>
-                  )}
-                  {p.customFields?.isBookable === "true" && !p.customFields?.supplierSku && (
-                    <span className="absolute top-2.5 right-2.5 bg-amber-500/95 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
-                      📅 Bookable
-                    </span>
-                  )}
-                  {p.variants && p.variants.length > 0 && (
-                    <span className="absolute top-2.5 left-2.5 bg-gray-900/85 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs flex items-center gap-1">
-                      <span>🎛️</span>
-                      <span>{p.variants.length} Variants</span>
-                    </span>
-                  )}
-                </div>
-                <div className="p-5 space-y-3">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h3 className="font-bold text-gray-900 text-sm group-hover:text-emerald-700 transition-colors">
-                        {p.name}
-                      </h3>
-                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                        <span className="text-[11px] font-mono text-gray-400">
-                          {p.skuCode}
+                    </div>
+                    {(() => {
+                      let cardImg = p.primaryImageUrl || "";
+                      if (!cardImg || cardImg.includes("/api/v1/media/")) {
+                        try {
+                          const gallery = p.customFields?.galleryUrls
+                            ? (JSON.parse(
+                                p.customFields.galleryUrls,
+                              ) as string[])
+                            : [];
+                          if (Array.isArray(gallery) && gallery[0]) {
+                            cardImg = gallery[0];
+                          }
+                        } catch {}
+                      }
+                      return cardImg ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={resolveImageUrl(cardImg)}
+                          alt={p.name}
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display =
+                              "none";
+                          }}
+                          className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        />
+                      ) : (
+                        <div className="text-3xl">📦</div>
+                      );
+                    })()}
+                    {p.customFields?.supplierSku && (
+                      <span className="absolute top-2.5 right-2.5 bg-emerald-900/85 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                        Mirrored · {p.customFields.supplierName || "Supplier"}
+                      </span>
+                    )}
+                    {p.customFields?.isBookable === "true" &&
+                      !p.customFields?.supplierSku && (
+                        <span className="absolute top-2.5 right-2.5 bg-amber-500/95 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                          📅 Bookable
                         </span>
-                        {p.category && (
-                          <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                            {p.category}
+                      )}
+                    {p.variants && p.variants.length > 0 && (
+                      <span className="absolute top-2.5 left-2.5 bg-gray-900/85 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs flex items-center gap-1">
+                        <span>🎛️</span>
+                        <span>{p.variants.length} Variants</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="p-5 space-y-3">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h3 className="font-bold text-gray-900 text-sm group-hover:text-emerald-700 transition-colors">
+                          {p.name}
+                        </h3>
+                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                          <span className="text-[11px] font-mono text-gray-400">
+                            {p.skuCode}
                           </span>
+                          {p.category && (
+                            <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
+                              {p.category}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <div className="text-right">
+                          {p.customFields?.compareAtPriceNaira &&
+                            Number(p.customFields.compareAtPriceNaira) >
+                              p.basePriceNaira && (
+                              <div className="text-[10px] line-through text-gray-400">
+                                ₦
+                                {Number(
+                                  p.customFields.compareAtPriceNaira,
+                                ).toLocaleString()}
+                              </div>
+                            )}
+                          <div className="font-bold text-emerald-800 text-sm">
+                            {(() => {
+                              const variantPrices =
+                                p.variants
+                                  ?.map((v) => v.priceNaira)
+                                  .filter(
+                                    (pr): pr is number =>
+                                      typeof pr === "number" && pr > 0,
+                                  ) || [];
+                              if (variantPrices.length > 0) {
+                                const minP = Math.min(...variantPrices);
+                                const maxP = Math.max(...variantPrices);
+                                if (minP !== maxP) {
+                                  return `₦${minP.toLocaleString()} - ₦${maxP.toLocaleString()}`;
+                                }
+                              }
+                              return (
+                                p.basePriceFormatted ||
+                                `₦${p.basePriceNaira.toLocaleString()}`
+                              );
+                            })()}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          title="Generate Social Flyer & QR Card"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFlyerTargetProduct(p);
+                            setShowFlyerModal(true);
+                          }}
+                          className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1 hover:bg-emerald-50 rounded-lg text-emerald-700 transition-all cursor-pointer text-xs"
+                        >
+                          🎨
+                        </button>
+                        {onDeleteProduct && (
+                          <button
+                            type="button"
+                            title="Delete product"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              let warningBanner: string | undefined;
+                              try {
+                                const impact = await api.getProductCartImpact(
+                                  p.skuCode,
+                                );
+                                if (impact.activeCartCount > 0) {
+                                  warningBanner = `This item is currently in ${impact.activeCartCount} customer cart${impact.activeCartCount === 1 ? "" : "s"} (${impact.totalUnitsHeld} unit${impact.totalUnitsHeld === 1 ? "" : "s"}) across storefronts & socials. Deleting it will immediately remove it from those carts and reject any unpaid checkout for this item.`;
+                                }
+                              } catch {
+                                // Non-fatal if impact check fails
+                              }
+                              const confirmed = await confirmAction({
+                                title: `Delete "${p.name}"?`,
+                                itemSubtitle: `SKU: ${p.skuCode}`,
+                                imageUrl:
+                                  resolveImageUrl(p.primaryImageUrl) ||
+                                  undefined,
+                                message:
+                                  "This product will be permanently removed from your Caterlog store, reseller storefronts, and linked catalogs. Already-paid orders will remain intact.",
+                                warningBanner,
+                                confirmLabel: "Delete Product",
+                                cancelLabel: "Cancel",
+                                tone: "danger",
+                              });
+                              if (confirmed) {
+                                void onDeleteProduct(p.skuCode);
+                              }
+                            }}
+                            className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1 hover:bg-rose-50 rounded-lg text-rose-500 hover:text-rose-700 transition-all cursor-pointer"
+                          >
+                            🗑️
+                          </button>
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <div className="text-right">
-                        {p.customFields?.compareAtPriceNaira &&
-                          Number(p.customFields.compareAtPriceNaira) > p.basePriceNaira && (
-                            <div className="text-[10px] line-through text-gray-400">
-                              ₦{Number(p.customFields.compareAtPriceNaira).toLocaleString()}
-                            </div>
-                          )}
-                        <div className="font-bold text-emerald-800 text-sm">
-                          {(() => {
-                            const variantPrices =
-                              p.variants
-                                ?.map((v) => v.priceNaira)
-                                .filter(
-                                  (pr): pr is number =>
-                                    typeof pr === "number" && pr > 0,
-                                ) || [];
-                            if (variantPrices.length > 0) {
-                              const minP = Math.min(...variantPrices);
-                              const maxP = Math.max(...variantPrices);
-                              if (minP !== maxP) {
-                                return `₦${minP.toLocaleString()} - ₦${maxP.toLocaleString()}`;
-                              }
-                            }
-                            return (
-                              p.basePriceFormatted ||
-                              `₦${p.basePriceNaira.toLocaleString()}`
-                            );
-                          })()}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        title="Generate Social Flyer & QR Card"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFlyerTargetProduct(p);
-                          setShowFlyerModal(true);
-                        }}
-                        className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1 hover:bg-emerald-50 rounded-lg text-emerald-700 transition-all cursor-pointer text-xs"
-                      >
-                        🎨
-                      </button>
-                      {onDeleteProduct && (
-                        <button
-                          type="button"
-                          title="Delete product"
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            let warningBanner: string | undefined;
-                            try {
-                              const impact = await api.getProductCartImpact(p.skuCode);
-                              if (impact.activeCartCount > 0) {
-                                warningBanner = `This item is currently in ${impact.activeCartCount} customer cart${impact.activeCartCount === 1 ? "" : "s"} (${impact.totalUnitsHeld} unit${impact.totalUnitsHeld === 1 ? "" : "s"}) across storefronts & socials. Deleting it will immediately remove it from those carts and reject any unpaid checkout for this item.`;
-                              }
-                            } catch {
-                              // Non-fatal if impact check fails
-                            }
-                            const confirmed = await confirmAction({
-                              title: `Delete "${p.name}"?`,
-                              itemSubtitle: `SKU: ${p.skuCode}`,
-                              imageUrl: resolveImageUrl(p.primaryImageUrl) || undefined,
-                              message:
-                                "This product will be permanently removed from your Caterlog store, reseller storefronts, and linked catalogs. Already-paid orders will remain intact.",
-                              warningBanner,
-                              confirmLabel: "Delete Product",
-                              cancelLabel: "Cancel",
-                              tone: "danger",
-                            });
-                            if (confirmed) {
-                              void onDeleteProduct(p.skuCode);
-                            }
-                          }}
-                          className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1 hover:bg-rose-50 rounded-lg text-rose-500 hover:text-rose-700 transition-all cursor-pointer"
-                        >
-                          🗑️
-                        </button>
-                      )}
+
+                    <div className="flex items-center justify-between pt-2 border-t border-gray-50 text-xs">
+                      <span className="text-gray-500">
+                        Total stock available:
+                      </span>
+                      <span className="font-bold text-gray-900">
+                        {p.availableStock} units
+                      </span>
                     </div>
                   </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-gray-50 text-xs">
-                    <span className="text-gray-500">
-                      Total stock available:
-                    </span>
-                    <span className="font-bold text-gray-900">
-                      {p.availableStock} units
-                    </span>
-                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
           </div>
         );
       })()}
@@ -2238,13 +2351,22 @@ export function ProductsView({
                 customFields: data.customFields,
               });
               if (ok) {
-                showProductToast("success", `✓ "${data.name}" updated and saved to PostgreSQL.`);
+                showProductToast(
+                  "success",
+                  `✓ "${data.name}" updated and saved to PostgreSQL.`,
+                );
               } else {
-                showProductToast("error", `Failed to update "${data.name}". Please try again.`);
+                showProductToast(
+                  "error",
+                  `Failed to update "${data.name}". Please try again.`,
+                );
               }
             } else if (editingProduct) {
               await onUpdateStock(editingProduct.skuCode, data.stockTotal);
-              showProductToast("success", `✓ Stock updated for "${data.name}".`);
+              showProductToast(
+                "success",
+                `✓ Stock updated for "${data.name}".`,
+              );
             } else {
               const ok = await onAddProduct({
                 name: data.name,
@@ -2258,16 +2380,22 @@ export function ProductsView({
                 customFields: data.customFields,
               });
               if (ok) {
-                showProductToast("success", `✓ "${data.name}" created and synced to your Storefront & PostgreSQL!`);
+                showProductToast(
+                  "success",
+                  `✓ "${data.name}" created and synced to your Storefront & PostgreSQL!`,
+                );
               } else {
-                showProductToast("error", `Could not create "${data.name}". Please check your inputs and retry.`);
+                showProductToast(
+                  "error",
+                  `Could not create "${data.name}". Please check your inputs and retry.`,
+                );
               }
             }
             return true;
           } catch (err) {
             showProductToast(
               "error",
-              err instanceof Error ? err.message : "Failed to save product."
+              err instanceof Error ? err.message : "Failed to save product.",
             );
             return false;
           }

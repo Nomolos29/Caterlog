@@ -1,11 +1,15 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
-import type { TeamMemberItem, CommerceEventItem, PlatformRole } from "@/lib/types";
+import type {
+  TeamMemberItem,
+  CommerceEventItem,
+  PlatformRole,
+} from "@/lib/types";
 import { api } from "@/lib/api";
 import { FilterIcon, ExportIcon, PlusIcon } from "../icons";
-import { TableActionMenu } from "../ui/table-action-menu";
-import { notify } from "../ui/feedback-provider";
+import { TableActionMenu } from "../utility/table-action-menu";
+import { notify } from "../utility/feedback-provider";
 
 export type StaffRole =
   | "Owner"
@@ -132,7 +136,8 @@ export function TeamView({
   // Invite Form State
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
-  const [inviteRole, setInviteRole] = useState<TeamMember["role"]>("Store Attendant");
+  const [inviteRole, setInviteRole] =
+    useState<TeamMember["role"]>("Store Attendant");
   const [invitePerms, setInvitePerms] = useState({
     canManageOrders: true,
     canManageInventory: true,
@@ -140,7 +145,9 @@ export function TeamView({
     canProcessRefunds: false,
     canOverrideCopilot: true,
   });
-  const [inviteSuccessToast, setInviteSuccessToast] = useState<string | null>(null);
+  const [inviteSuccessToast, setInviteSuccessToast] = useState<string | null>(
+    null,
+  );
 
   // Audit Filters
   const [auditSearch, setAuditSearch] = useState("");
@@ -176,7 +183,10 @@ export function TeamView({
           role: (tm.role as TeamMember["role"]) || "Store Attendant",
           status: tm.status === "Invited" ? "Invited" : "Active",
           lastActive: tm.lastActiveAt
-            ? new Date(tm.lastActiveAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            ? new Date(tm.lastActiveAt).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
             : "Now",
           permissions: {
             canManageOrders: tm.canManageOrders,
@@ -185,11 +195,13 @@ export function TeamView({
             canProcessRefunds: tm.canProcessRefunds,
             canOverrideCopilot: tm.canOverrideCopilot,
           },
-        }))
+        })),
       );
     } else if (vendorName) {
       setMembers((prev) =>
-        prev.map((m) => (m.id === "mem-owner" ? { ...m, name: vendorName } : m))
+        prev.map((m) =>
+          m.id === "mem-owner" ? { ...m, name: vendorName } : m,
+        ),
       );
     }
   }, [teamMembers, vendorName]);
@@ -224,12 +236,14 @@ export function TeamView({
               : "SETTINGS",
         timestamp: new Date(ev.createdAt).toLocaleString(),
         details: JSON.stringify(ev.payload || {}),
-      }))
+      })),
     );
   }, [commerceEvents, vendorName]);
 
   // Handle Team Member Invitation
-  const [activeStaffEmail, setActiveStaffEmail] = useState<string>("owner@caterlog.store");
+  const [activeStaffEmail, setActiveStaffEmail] = useState<string>(
+    "owner@caterlog.store",
+  );
   const [activeStaffRole, setActiveStaffRole] = useState<string>("Owner");
 
   useEffect(() => {
@@ -249,7 +263,9 @@ export function TeamView({
       const res = await api.staffLogin(member.email);
       setActiveStaffEmail(res.session.email || member.email);
       setActiveStaffRole(res.session.staffRole || member.role);
-      setInviteSuccessToast(`Switched active session to ${member.name} (${member.role})`);
+      setInviteSuccessToast(
+        `Switched active session to ${member.name} (${member.role})`,
+      );
       setTimeout(() => setInviteSuccessToast(null), 3500);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : String(err));
@@ -308,15 +324,25 @@ export function TeamView({
         log.actor.toLowerCase().includes(auditSearch.toLowerCase()) ||
         log.action.toLowerCase().includes(auditSearch.toLowerCase()) ||
         log.target.toLowerCase().includes(auditSearch.toLowerCase());
-      const matchesActor = actorFilter === "ALL" || log.actorType === actorFilter;
-      const matchesCategory = categoryFilter === "ALL" || log.category === categoryFilter;
+      const matchesActor =
+        actorFilter === "ALL" || log.actorType === actorFilter;
+      const matchesCategory =
+        categoryFilter === "ALL" || log.category === categoryFilter;
       return matchesSearch && matchesActor && matchesCategory;
     });
   }, [auditLogs, auditSearch, actorFilter, categoryFilter]);
 
   // Export Audit CSV
   const handleExportAudit = () => {
-    const headers = ["Timestamp", "Actor", "Actor Type", "Action", "Target", "Category", "Details"];
+    const headers = [
+      "Timestamp",
+      "Actor",
+      "Actor Type",
+      "Action",
+      "Target",
+      "Category",
+      "Details",
+    ];
     const rows = filteredAudit.map((e) => [
       `"${e.timestamp}"`,
       `"${e.actor}"`,
@@ -326,7 +352,9 @@ export function TeamView({
       e.category,
       `"${e.details || ""}"`,
     ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
@@ -353,7 +381,8 @@ export function TeamView({
             Team & Activity Log
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-            Manage staff roles, operational permissions, and monitor the chronological audit log.
+            Manage staff roles, operational permissions, and monitor the
+            chronological audit log.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -398,7 +427,11 @@ export function TeamView({
                 }`}
               >
                 <PlusIcon className="w-3.5 h-3.5" />
-                <span>{isGrowth && members.length >= 4 ? "Upgrade for More Seats" : "Invite Team Member"}</span>
+                <span>
+                  {isGrowth && members.length >= 4
+                    ? "Upgrade for More Seats"
+                    : "Invite Team Member"}
+                </span>
               </button>
             </div>
           )}
@@ -436,9 +469,12 @@ export function TeamView({
           {isGrowth && (
             <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
               <div>
-                <span className="font-bold text-emerald-950">Growth Plan Team Capacity:</span>{" "}
+                <span className="font-bold text-emerald-950">
+                  Growth Plan Team Capacity:
+                </span>{" "}
                 <span className="text-emerald-800">
-                  Currently using <strong>{members.length} / 5</strong> team seats. Full activity &amp; audit logging is enabled.
+                  Currently using <strong>{members.length} / 5</strong> team
+                  seats. Full activity &amp; audit logging is enabled.
                 </span>
               </div>
               {members.length >= 5 ? (
@@ -461,7 +497,9 @@ export function TeamView({
                   <span>🎭</span> Store Owner Role Impersonation &amp; Preview
                 </div>
                 <p className="text-indigo-800 text-[11px] mt-0.5">
-                  Click any role below to preview the exact dashboard view, visible menus, and RBAC endpoint restrictions experienced by that staff member.
+                  Click any role below to preview the exact dashboard view,
+                  visible menus, and RBAC endpoint restrictions experienced by
+                  that staff member.
                 </p>
               </div>
               {activeImpersonatedRole && (
@@ -478,17 +516,31 @@ export function TeamView({
                 [
                   { role: "Owner" as const, label: "👑 Owner (Full)" },
                   { role: "Store Manager" as const, label: "👔 Store Manager" },
-                  { role: "Store Attendant" as const, label: "🛎️ Store Attendant" },
-                  { role: "Dispatch Coordinator" as const, label: "🚚 Dispatch Coordinator" },
-                  { role: "Catalog Editor" as const, label: "📦 Catalog Editor" },
+                  {
+                    role: "Store Attendant" as const,
+                    label: "🛎️ Store Attendant",
+                  },
+                  {
+                    role: "Dispatch Coordinator" as const,
+                    label: "🚚 Dispatch Coordinator",
+                  },
+                  {
+                    role: "Catalog Editor" as const,
+                    label: "📦 Catalog Editor",
+                  },
                   { role: "Accountant" as const, label: "💰 Accountant" },
                 ] as const
               ).map((item) => (
                 <button
                   key={item.role}
-                  onClick={() => onImpersonateRole?.(item.role === "Owner" ? null : item.role)}
+                  onClick={() =>
+                    onImpersonateRole?.(
+                      item.role === "Owner" ? null : item.role,
+                    )
+                  }
                   className={`px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all cursor-pointer ${
-                    (activeImpersonatedRole === item.role || (!activeImpersonatedRole && item.role === "Owner"))
+                    activeImpersonatedRole === item.role ||
+                    (!activeImpersonatedRole && item.role === "Owner")
                       ? "bg-indigo-700 text-white border-indigo-700 shadow-xs"
                       : "bg-white text-gray-700 border-indigo-200 hover:bg-indigo-100/60"
                   }`}
@@ -502,23 +554,38 @@ export function TeamView({
           {/* Quick Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-2xs">
-              <div className="text-xs font-bold uppercase tracking-wider text-gray-400">Total Staff</div>
-              <div className="text-2xl font-extrabold text-gray-900 mt-2">{members.length} Members</div>
+              <div className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                Total Staff
+              </div>
+              <div className="text-2xl font-extrabold text-gray-900 mt-2">
+                {members.length} Members
+              </div>
               <div className="text-xs text-emerald-600 font-semibold mt-1">
                 {members.filter((m) => m.status === "Active").length} active now
               </div>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-2xs">
-              <div className="text-xs font-bold uppercase tracking-wider text-gray-400">Security Model</div>
-              <div className="text-2xl font-extrabold text-gray-900 mt-2">Role-Based (RBAC)</div>
-              <div className="text-xs text-gray-500 mt-1">Granular financial & order controls</div>
+              <div className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                Security Model
+              </div>
+              <div className="text-2xl font-extrabold text-gray-900 mt-2">
+                Role-Based (RBAC)
+              </div>
+              <div className="text-xs text-gray-500 mt-1">
+                Granular financial & order controls
+              </div>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-2xs">
-              <div className="text-xs font-bold uppercase tracking-wider text-gray-400">Co-Pilot Overrides</div>
-              <div className="text-2xl font-extrabold text-emerald-700 mt-2">
-                {members.filter((m) => m.permissions.canOverrideCopilot).length} Operators
+              <div className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                Co-Pilot Overrides
               </div>
-              <div className="text-xs text-gray-500 mt-1">Can takeover live WhatsApp chats</div>
+              <div className="text-2xl font-extrabold text-emerald-700 mt-2">
+                {members.filter((m) => m.permissions.canOverrideCopilot).length}{" "}
+                Operators
+              </div>
+              <div className="text-xs text-gray-500 mt-1">
+                Can takeover live WhatsApp chats
+              </div>
             </div>
           </div>
 
@@ -530,22 +597,33 @@ export function TeamView({
                   <tr>
                     <th className="py-3 px-6 whitespace-nowrap">Member</th>
                     <th className="py-3 px-6 whitespace-nowrap">Role</th>
-                    <th className="py-3 px-6 whitespace-nowrap">Assigned Permissions</th>
+                    <th className="py-3 px-6 whitespace-nowrap">
+                      Assigned Permissions
+                    </th>
                     <th className="py-3 px-6 whitespace-nowrap">Status</th>
-                    <th className="py-3 px-6 text-right whitespace-nowrap">Actions</th>
+                    <th className="py-3 px-6 text-right whitespace-nowrap">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 whitespace-nowrap">
                   {members.map((m) => (
-                    <tr key={m.id} className="hover:bg-gray-50/60 transition-colors whitespace-nowrap">
+                    <tr
+                      key={m.id}
+                      className="hover:bg-gray-50/60 transition-colors whitespace-nowrap"
+                    >
                       <td className="py-4 px-6 whitespace-nowrap">
                         <div className="flex items-center gap-3 whitespace-nowrap">
                           <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center shrink-0">
                             {m.name.charAt(0)}
                           </div>
                           <div className="whitespace-nowrap">
-                            <div className="font-semibold text-gray-900 text-xs whitespace-nowrap">{m.name}</div>
-                            <div className="text-[11px] text-gray-400 whitespace-nowrap">{m.email}</div>
+                            <div className="font-semibold text-gray-900 text-xs whitespace-nowrap">
+                              {m.name}
+                            </div>
+                            <div className="text-[11px] text-gray-400 whitespace-nowrap">
+                              {m.email}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -584,8 +662,8 @@ export function TeamView({
                             m.status === "Active"
                               ? "bg-emerald-100 text-emerald-800"
                               : m.status === "Suspended"
-                              ? "bg-rose-100 text-rose-800"
-                              : "bg-amber-100 text-amber-800"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-amber-100 text-amber-800"
                           }`}
                         >
                           {m.status}
@@ -596,7 +674,8 @@ export function TeamView({
                           items={[
                             {
                               label:
-                                activeStaffEmail.toLowerCase() === m.email.toLowerCase()
+                                activeStaffEmail.toLowerCase() ===
+                                m.email.toLowerCase()
                                   ? `Active Session (${m.role})`
                                   : `Sign In As ${m.name}`,
                               icon: "🔑",
@@ -619,7 +698,9 @@ export function TeamView({
                                       if (onDeleteTeamMember) {
                                         void onDeleteTeamMember(m.email);
                                       }
-                                      setMembers((prev) => prev.filter((item) => item.id !== m.id));
+                                      setMembers((prev) =>
+                                        prev.filter((item) => item.id !== m.id),
+                                      );
                                     },
                                   },
                                 ]
@@ -642,7 +723,9 @@ export function TeamView({
           {/* Audit Filters Bar */}
           <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-sm">
-              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400 text-xs">🔍</span>
+              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400 text-xs">
+                🔍
+              </span>
               <input
                 type="text"
                 placeholder="Search audit actions, SKU, order code..."
@@ -687,9 +770,13 @@ export function TeamView({
                   <div className="w-12 h-12 rounded-2xl bg-gray-50 text-gray-400 flex items-center justify-center mx-auto text-xl">
                     📜
                   </div>
-                  <div className="text-xs font-bold text-gray-900">No team audit logs yet</div>
+                  <div className="text-xs font-bold text-gray-900">
+                    No team audit logs yet
+                  </div>
                   <div className="text-xs text-gray-400 max-w-sm mx-auto">
-                    Actions performed by store staff, riders, or automated webhook workers will be recorded here in an immutable audit ledger.
+                    Actions performed by store staff, riders, or automated
+                    webhook workers will be recorded here in an immutable audit
+                    ledger.
                   </div>
                 </div>
               ) : (
@@ -704,25 +791,30 @@ export function TeamView({
                           log.actorType === "AI_COPILOT"
                             ? "bg-emerald-100 text-emerald-800"
                             : log.actorType === "MONNIFY"
-                            ? "bg-purple-100 text-purple-800"
-                            : "bg-blue-100 text-blue-800"
+                              ? "bg-purple-100 text-purple-800"
+                              : "bg-blue-100 text-blue-800"
                         }`}
                       >
                         {log.actorType === "AI_COPILOT"
                           ? "🤖"
                           : log.actorType === "MONNIFY"
-                          ? "💳"
-                          : "👤"}
+                            ? "💳"
+                            : "👤"}
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-gray-900">{log.action}</span>
+                          <span className="font-bold text-xs text-gray-900">
+                            {log.action}
+                          </span>
                           <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-semibold">
                             {log.target}
                           </span>
                         </div>
                         <div className="text-xs text-gray-500 mt-1">
-                          By <span className="font-semibold text-gray-800">{log.actor}</span>
+                          By{" "}
+                          <span className="font-semibold text-gray-800">
+                            {log.actor}
+                          </span>
                           {log.details && <span> — {log.details}</span>}
                         </div>
                       </div>
@@ -737,10 +829,10 @@ export function TeamView({
                           log.category === "ORDERS"
                             ? "bg-emerald-50 text-emerald-700"
                             : log.category === "PAYOUTS"
-                            ? "bg-purple-50 text-purple-700"
-                            : log.category === "INVENTORY"
-                            ? "bg-blue-50 text-blue-700"
-                            : "bg-gray-100 text-gray-600"
+                              ? "bg-purple-50 text-purple-700"
+                              : log.category === "INVENTORY"
+                                ? "bg-blue-50 text-blue-700"
+                                : "bg-gray-100 text-gray-600"
                         }`}
                       >
                         {log.category}
@@ -760,8 +852,12 @@ export function TeamView({
           <div className="bg-white rounded-none sm:rounded-[28px] max-w-md w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] overflow-y-auto p-6 sm:p-8 shadow-2xl border-0 sm:border border-gray-100 space-y-5 animate-popup-spring">
             <div className="flex items-center justify-between border-b border-gray-100 pb-4">
               <div>
-                <h3 className="text-base font-bold text-gray-900">Invite Team Member</h3>
-                <p className="text-xs text-gray-500 mt-0.5">Add staff to help manage orders and WhatsApp chat.</p>
+                <h3 className="text-base font-bold text-gray-900">
+                  Invite Team Member
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Add staff to help manage orders and WhatsApp chat.
+                </p>
               </div>
               <button
                 onClick={() => setInviteModalOpen(false)}
@@ -773,7 +869,9 @@ export function TeamView({
 
             <div className="space-y-4 text-xs">
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Full Name *</label>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Full Name *
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. Segun Adebayo"
@@ -784,7 +882,9 @@ export function TeamView({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Email Address *</label>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Email Address *
+                </label>
                 <input
                   type="email"
                   placeholder="segun@niastores.ng"
@@ -795,7 +895,9 @@ export function TeamView({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Role Preset</label>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Role Preset
+                </label>
                 <select
                   value={inviteRole}
                   onChange={(e) => {
@@ -805,11 +907,21 @@ export function TeamView({
                   }}
                   className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
-                  <option value="Store Attendant">Store Attendant (Orders & Chat)</option>
-                  <option value="Store Manager">Store Manager (Orders, Stock, Price)</option>
-                  <option value="Dispatch Coordinator">Dispatch Coordinator (Rider / Fulfillment Only)</option>
-                  <option value="Catalog Editor">Catalog Editor (Catalog & Stock Editor Only)</option>
-                  <option value="Accountant">Accountant (Financials & Settlement)</option>
+                  <option value="Store Attendant">
+                    Store Attendant (Orders & Chat)
+                  </option>
+                  <option value="Store Manager">
+                    Store Manager (Orders, Stock, Price)
+                  </option>
+                  <option value="Dispatch Coordinator">
+                    Dispatch Coordinator (Rider / Fulfillment Only)
+                  </option>
+                  <option value="Catalog Editor">
+                    Catalog Editor (Catalog & Stock Editor Only)
+                  </option>
+                  <option value="Accountant">
+                    Accountant (Financials & Settlement)
+                  </option>
                 </select>
               </div>
 
@@ -822,46 +934,81 @@ export function TeamView({
                   <input
                     type="checkbox"
                     checked={invitePerms.canManageOrders}
-                    onChange={(e) => setInvitePerms({ ...invitePerms, canManageOrders: e.target.checked })}
+                    onChange={(e) =>
+                      setInvitePerms({
+                        ...invitePerms,
+                        canManageOrders: e.target.checked,
+                      })
+                    }
                     className="rounded text-emerald-600 cursor-pointer"
                   />
-                  <span className="text-gray-700">Can view & update order status</span>
+                  <span className="text-gray-700">
+                    Can view & update order status
+                  </span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={invitePerms.canManageInventory}
-                    onChange={(e) => setInvitePerms({ ...invitePerms, canManageInventory: e.target.checked })}
+                    onChange={(e) =>
+                      setInvitePerms({
+                        ...invitePerms,
+                        canManageInventory: e.target.checked,
+                      })
+                    }
                     className="rounded text-emerald-600 cursor-pointer"
                   />
-                  <span className="text-gray-700">Can update stock counts & wholesale margins</span>
+                  <span className="text-gray-700">
+                    Can update stock counts & wholesale margins
+                  </span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={invitePerms.canOverrideCopilot}
-                    onChange={(e) => setInvitePerms({ ...invitePerms, canOverrideCopilot: e.target.checked })}
+                    onChange={(e) =>
+                      setInvitePerms({
+                        ...invitePerms,
+                        canOverrideCopilot: e.target.checked,
+                      })
+                    }
                     className="rounded text-emerald-600 cursor-pointer"
                   />
-                  <span className="text-gray-700">Can takeover WhatsApp AI Co-Pilot conversations</span>
+                  <span className="text-gray-700">
+                    Can takeover WhatsApp AI Co-Pilot conversations
+                  </span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={invitePerms.canViewPayouts}
-                    onChange={(e) => setInvitePerms({ ...invitePerms, canViewPayouts: e.target.checked })}
+                    onChange={(e) =>
+                      setInvitePerms({
+                        ...invitePerms,
+                        canViewPayouts: e.target.checked,
+                      })
+                    }
                     className="rounded text-emerald-600 cursor-pointer"
                   />
-                  <span className="text-gray-700">Can view Monnify settlement accounts & payout splits</span>
+                  <span className="text-gray-700">
+                    Can view Monnify settlement accounts & payout splits
+                  </span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={invitePerms.canProcessRefunds}
-                    onChange={(e) => setInvitePerms({ ...invitePerms, canProcessRefunds: e.target.checked })}
+                    onChange={(e) =>
+                      setInvitePerms({
+                        ...invitePerms,
+                        canProcessRefunds: e.target.checked,
+                      })
+                    }
                     className="rounded text-emerald-600 cursor-pointer"
                   />
-                  <span className="text-gray-700">Can issue instant Monnify customer refunds</span>
+                  <span className="text-gray-700">
+                    Can issue instant Monnify customer refunds
+                  </span>
                 </label>
               </div>
             </div>
@@ -890,14 +1037,21 @@ export function TeamView({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-900/25 backdrop-blur-md overflow-hidden">
           <div className="bg-white rounded-none sm:rounded-[28px] max-w-md w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border-0 sm:border border-gray-100 space-y-4 animate-popup-spring">
             <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-900 text-sm">Edit {editMember.name}</h3>
-              <button onClick={() => setEditMember(null)} className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer">
+              <h3 className="font-bold text-gray-900 text-sm">
+                Edit {editMember.name}
+              </h3>
+              <button
+                onClick={() => setEditMember(null)}
+                className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
+              >
                 ✕
               </button>
             </div>
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block text-gray-500 font-semibold mb-1">Role</label>
+                <label className="block text-gray-500 font-semibold mb-1">
+                  Role
+                </label>
                 <select
                   value={editMember.role}
                   onChange={(e) => {
@@ -912,8 +1066,12 @@ export function TeamView({
                 >
                   <option value="Store Manager">Store Manager</option>
                   <option value="Store Attendant">Store Attendant</option>
-                  <option value="Dispatch Coordinator">Dispatch Coordinator (Rider / Fulfillment Only)</option>
-                  <option value="Catalog Editor">Catalog Editor (Catalog & Stock Only)</option>
+                  <option value="Dispatch Coordinator">
+                    Dispatch Coordinator (Rider / Fulfillment Only)
+                  </option>
+                  <option value="Catalog Editor">
+                    Catalog Editor (Catalog & Stock Only)
+                  </option>
                   <option value="Accountant">Accountant</option>
                 </select>
               </div>
@@ -925,7 +1083,10 @@ export function TeamView({
                     onChange={(e) =>
                       setEditMember({
                         ...editMember,
-                        permissions: { ...editMember.permissions, canManageOrders: e.target.checked },
+                        permissions: {
+                          ...editMember.permissions,
+                          canManageOrders: e.target.checked,
+                        },
                       })
                     }
                     className="rounded text-emerald-600"
@@ -939,7 +1100,10 @@ export function TeamView({
                     onChange={(e) =>
                       setEditMember({
                         ...editMember,
-                        permissions: { ...editMember.permissions, canManageInventory: e.target.checked },
+                        permissions: {
+                          ...editMember.permissions,
+                          canManageInventory: e.target.checked,
+                        },
                       })
                     }
                     className="rounded text-emerald-600"
@@ -953,7 +1117,10 @@ export function TeamView({
                     onChange={(e) =>
                       setEditMember({
                         ...editMember,
-                        permissions: { ...editMember.permissions, canViewPayouts: e.target.checked },
+                        permissions: {
+                          ...editMember.permissions,
+                          canViewPayouts: e.target.checked,
+                        },
                       })
                     }
                     className="rounded text-emerald-600"
@@ -967,7 +1134,10 @@ export function TeamView({
                     onChange={(e) =>
                       setEditMember({
                         ...editMember,
-                        permissions: { ...editMember.permissions, canProcessRefunds: e.target.checked },
+                        permissions: {
+                          ...editMember.permissions,
+                          canProcessRefunds: e.target.checked,
+                        },
                       })
                     }
                     className="rounded text-emerald-600"
@@ -981,7 +1151,10 @@ export function TeamView({
                     onChange={(e) =>
                       setEditMember({
                         ...editMember,
-                        permissions: { ...editMember.permissions, canOverrideCopilot: e.target.checked },
+                        permissions: {
+                          ...editMember.permissions,
+                          canOverrideCopilot: e.target.checked,
+                        },
                       })
                     }
                     className="rounded text-emerald-600"
@@ -1014,7 +1187,11 @@ export function TeamView({
                       ...editMember.permissions,
                     });
                   }
-                  setMembers(members.map((m) => (m.id === editMember.id ? editMember : m)));
+                  setMembers(
+                    members.map((m) =>
+                      m.id === editMember.id ? editMember : m,
+                    ),
+                  );
                   setEditMember(null);
                 }}
                 className="bg-[#0d5c3a] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-[#0b4b2f] cursor-pointer"
@@ -1034,20 +1211,30 @@ export function TeamView({
               👥
             </div>
             <div className="text-center space-y-1.5">
-              <h3 className="font-bold text-gray-900 text-base">Growth Plan Team Cap Reached</h3>
+              <h3 className="font-bold text-gray-900 text-base">
+                Growth Plan Team Cap Reached
+              </h3>
               <p className="text-xs text-gray-600 leading-relaxed">
-                Your store is currently on the <strong>Growth Vendor ($15/mo)</strong> tier, which includes access to Team delegation and Activity Logs capped at <strong>4 team members</strong>.
+                Your store is currently on the{" "}
+                <strong>Growth Vendor ($15/mo)</strong> tier, which includes
+                access to Team delegation and Activity Logs capped at{" "}
+                <strong>4 team members</strong>.
               </p>
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-left text-xs text-amber-900 space-y-1 my-3">
-                <div className="font-bold">Upgrade to Pro Concierge ($20/mo) for:</div>
-                <div className="flex items-center gap-1.5 text-[11px]">
-                  <span>✓</span> Unlimited staff seats &amp; dispatch rider accounts
+                <div className="font-bold">
+                  Upgrade to Pro Concierge ($20/mo) for:
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px]">
-                  <span>✓</span> 3 daily logistics pickup sweeps by Caterlog Fleet
+                  <span>✓</span> Unlimited staff seats &amp; dispatch rider
+                  accounts
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px]">
-                  <span>✓</span> Dedicated VIP phone &amp; WhatsApp concierge support
+                  <span>✓</span> 3 daily logistics pickup sweeps by Caterlog
+                  Fleet
+                </div>
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <span>✓</span> Dedicated VIP phone &amp; WhatsApp concierge
+                  support
                 </div>
               </div>
             </div>
@@ -1065,4 +1252,3 @@ export function TeamView({
     </div>
   );
 }
-

@@ -3,8 +3,13 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon } from "../icons";
-import { EmptyState } from "../ui/empty-state";
-import type { OrderItem, ProductItem, ChatMessageItem, VendorNotificationItem } from "@/lib/types";
+import { EmptyState } from "../utility/empty-state";
+import type {
+  OrderItem,
+  ProductItem,
+  ChatMessageItem,
+  VendorNotificationItem,
+} from "@/lib/types";
 
 export const MAX_NOTIFICATION_SLOTS = 500;
 
@@ -56,18 +61,33 @@ export function NotificationsView({
   onNavigateToProducts,
 }: NotificationsViewProps) {
   const [filter, setFilter] = useState<
-    "ALL" | "ANNOUNCEMENT" | "UNREAD" | "ORDERS" | "PAYOUTS" | "INVENTORY" | "SYSTEM"
+    | "ALL"
+    | "ANNOUNCEMENT"
+    | "UNREAD"
+    | "ORDERS"
+    | "PAYOUTS"
+    | "INVENTORY"
+    | "SYSTEM"
   >("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [activeNotification, setActiveNotification] = useState<NotificationRecord | null>(null);
+  const [activeNotification, setActiveNotification] =
+    useState<NotificationRecord | null>(null);
 
   // Track user reads & permanent deletions hydrated from DB
   const [readIds, setReadIds] = useState<Set<string>>(
-    () => new Set(dbNotifications.filter((n) => n.isRead).map((n) => n.notificationKey))
+    () =>
+      new Set(
+        dbNotifications.filter((n) => n.isRead).map((n) => n.notificationKey),
+      ),
   );
   const [deletedIds, setDeletedIds] = useState<Set<string>>(
-    () => new Set(dbNotifications.filter((n) => n.isDismissed).map((n) => n.notificationKey))
+    () =>
+      new Set(
+        dbNotifications
+          .filter((n) => n.isDismissed)
+          .map((n) => n.notificationKey),
+      ),
   );
 
   useEffect(() => {
@@ -148,7 +168,12 @@ export function NotificationsView({
         seen.add(ordKey);
         const itemsSummary =
           o.items && o.items.length > 0
-            ? o.items.map((it) => `${it.quantity}× ${it.productName}${it.variantName ? ` (${it.variantName})` : ""}`).join(", ")
+            ? o.items
+                .map(
+                  (it) =>
+                    `${it.quantity}× ${it.productName}${it.variantName ? ` (${it.variantName})` : ""}`,
+                )
+                .join(", ")
             : `${o.quantity}× ${o.productName}${o.variantName ? ` (${o.variantName})` : ""}`;
 
         list.push({
@@ -208,12 +233,17 @@ export function NotificationsView({
 
     // 3. Buyer WhatsApp Inquiries / Handoffs
     if (chatMessages && chatMessages.length > 0) {
-      const recentBuyerMessages = chatMessages.filter((m) => m.sender === "BUYER").slice(-5);
+      const recentBuyerMessages = chatMessages
+        .filter((m) => m.sender === "BUYER")
+        .slice(-5);
       for (const msg of recentBuyerMessages) {
         const notifId = `notif-chat-${msg.id}`;
         if (!seen.has(notifId)) {
           seen.add(notifId);
-          const isAssist = /talk|human|owner|vendor|support|help|assistance|care|agent/i.test(msg.text);
+          const isAssist =
+            /talk|human|owner|vendor|support|help|assistance|care|agent/i.test(
+              msg.text,
+            );
           list.push({
             id: notifId,
             title: isAssist
@@ -221,7 +251,10 @@ export function NotificationsView({
               : `WhatsApp Inquiry: ${msg.fromPhone || "Buyer"}`,
             message: `"${msg.text}"`,
             category: "COPILOT",
-            timestamp: new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            timestamp: new Date(msg.timestamp).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
             read: readIds.has(notifId),
             linkText: isAssist ? "Assist Customer" : "Open Chat",
             targetView: "orders",
@@ -235,9 +268,15 @@ export function NotificationsView({
 
   // Enforce hard slot limit so old piles must be deleted to free up slots
   const notifications = allNotifications.slice(0, MAX_NOTIFICATION_SLOTS);
-  const overflowCount = Math.max(0, allNotifications.length - MAX_NOTIFICATION_SLOTS);
+  const overflowCount = Math.max(
+    0,
+    allNotifications.length - MAX_NOTIFICATION_SLOTS,
+  );
   const slotsUsed = notifications.length;
-  const slotPercent = Math.min(100, Math.round((slotsUsed / MAX_NOTIFICATION_SLOTS) * 100));
+  const slotPercent = Math.min(
+    100,
+    Math.round((slotsUsed / MAX_NOTIFICATION_SLOTS) * 100),
+  );
   const isInboxFull = slotsUsed >= MAX_NOTIFICATION_SLOTS;
 
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -282,8 +321,14 @@ export function NotificationsView({
     const q = searchQuery.trim().toLowerCase();
     return notifications.filter((n) => {
       if (filter === "UNREAD" && n.read) return false;
-      if (filter === "ANNOUNCEMENT" && n.category !== "ANNOUNCEMENT") return false;
-      if (filter === "ORDERS" && n.category !== "ORDERS" && n.category !== "COPILOT") return false;
+      if (filter === "ANNOUNCEMENT" && n.category !== "ANNOUNCEMENT")
+        return false;
+      if (
+        filter === "ORDERS" &&
+        n.category !== "ORDERS" &&
+        n.category !== "COPILOT"
+      )
+        return false;
       if (filter === "PAYOUTS" && n.category !== "PAYOUTS") return false;
       if (filter === "INVENTORY" && n.category !== "INVENTORY") return false;
       if (
@@ -296,7 +341,11 @@ export function NotificationsView({
       ) {
         return false;
       }
-      if (q && !n.title.toLowerCase().includes(q) && !n.message.toLowerCase().includes(q)) {
+      if (
+        q &&
+        !n.title.toLowerCase().includes(q) &&
+        !n.message.toLowerCase().includes(q)
+      ) {
         return false;
       }
       return true;
@@ -360,7 +409,8 @@ export function NotificationsView({
             Notifications &amp; Alerts
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-            Click any alert to view its full details, or delete old notifications to keep your inbox slots clear.
+            Click any alert to view its full details, or delete old
+            notifications to keep your inbox slots clear.
           </p>
         </div>
 
@@ -398,7 +448,8 @@ export function NotificationsView({
         <div className="space-y-1 flex-1">
           <div className="flex items-center justify-between text-xs font-bold">
             <span className={isInboxFull ? "text-rose-900" : "text-gray-900"}>
-              Inbox Slot Capacity: {slotsUsed} / {MAX_NOTIFICATION_SLOTS} slots used
+              Inbox Slot Capacity: {slotsUsed} / {MAX_NOTIFICATION_SLOTS} slots
+              used
             </span>
             <span className={isInboxFull ? "text-rose-700" : "text-gray-500"}>
               {slotPercent}%
@@ -407,7 +458,11 @@ export function NotificationsView({
           <div className="w-full h-2 rounded-full bg-gray-200/80 overflow-hidden">
             <div
               className={`h-full rounded-full transition-all ${
-                isInboxFull ? "bg-rose-600" : slotPercent >= 75 ? "bg-amber-500" : "bg-emerald-600"
+                isInboxFull
+                  ? "bg-rose-600"
+                  : slotPercent >= 75
+                    ? "bg-amber-500"
+                    : "bg-emerald-600"
               }`}
               style={{ width: `${slotPercent}%` }}
             />
@@ -415,8 +470,10 @@ export function NotificationsView({
           {isInboxFull && (
             <p className="text-[11px] font-semibold text-rose-800 pt-0.5">
               ⚠️ Your {MAX_NOTIFICATION_SLOTS}-slot notification inbox is full
-              {overflowCount > 0 ? ` (${overflowCount} older alert${overflowCount === 1 ? "" : "s"} hidden)` : ""}.
-              Delete unnecessary notifications to free up slots.
+              {overflowCount > 0
+                ? ` (${overflowCount} older alert${overflowCount === 1 ? "" : "s"} hidden)`
+                : ""}
+              . Delete unnecessary notifications to free up slots.
             </p>
           )}
         </div>
@@ -485,7 +542,8 @@ export function NotificationsView({
                   onClick={() => {
                     const ids = Array.from(selectedIds);
                     setReadIds((prev) => new Set([...prev, ...ids]));
-                    if (onSyncNotifications) void onSyncNotifications({ readKeys: ids });
+                    if (onSyncNotifications)
+                      void onSyncNotifications({ readKeys: ids });
                     setSelectedIds(new Set());
                   }}
                   className="px-3 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer"
@@ -494,7 +552,9 @@ export function NotificationsView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDeleteNotifications(Array.from(selectedIds))}
+                  onClick={() =>
+                    handleDeleteNotifications(Array.from(selectedIds))
+                  }
                   className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
                 >
                   🗑️ Delete ({selectedIds.size})
@@ -544,7 +604,8 @@ export function NotificationsView({
                         className={`w-10 h-10 rounded-2xl flex items-center justify-center text-sm font-bold shrink-0 ${
                           n.category === "ANNOUNCEMENT"
                             ? "bg-indigo-100 text-indigo-700"
-                            : n.category === "SECURITY" || n.category === "DISPUTES"
+                            : n.category === "SECURITY" ||
+                                n.category === "DISPUTES"
                               ? "bg-rose-100 text-rose-700"
                               : n.category === "KYC"
                                 ? "bg-teal-100 text-teal-700"
@@ -580,11 +641,18 @@ export function NotificationsView({
 
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-xs text-gray-900">{n.title}</span>
+                          <span className="font-bold text-xs text-gray-900">
+                            {n.title}
+                          </span>
                           {!n.read && (
-                            <span className="w-2 h-2 rounded-full bg-emerald-500" title="Unread" />
+                            <span
+                              className="w-2 h-2 rounded-full bg-emerald-500"
+                              title="Unread"
+                            />
                           )}
-                          <span className="text-[10px] text-gray-400 font-medium">{n.timestamp}</span>
+                          <span className="text-[10px] text-gray-400 font-medium">
+                            {n.timestamp}
+                          </span>
                         </div>
                         <p className="text-xs text-gray-600 leading-relaxed line-clamp-2">
                           {n.message}
@@ -660,7 +728,9 @@ export function NotificationsView({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => handleDeleteNotifications([activeNotification.id])}
+                  onClick={() =>
+                    handleDeleteNotifications([activeNotification.id])
+                  }
                   className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
                 >
                   🗑️ Delete Notification
@@ -687,7 +757,7 @@ export function NotificationsView({
               </div>
             </div>
           </div>,
-          document.body
+          document.body,
         )}
     </div>
   );

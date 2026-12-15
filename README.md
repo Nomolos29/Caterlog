@@ -185,40 +185,78 @@ The shared Neon PostgreSQL schema ([`packages/database/prisma/schema.prisma`](pa
 
 ## 8. Quick Start, Testing & Deployment
 
+### Prerequisites
+- **Node.js `>= 22.6.0`** (required for `--experimental-strip-types` used by `dev:api`, `check:env`, and `test`) and **npm**
+- **PostgreSQL 16+** (native WSL PostgreSQL or Docker)
+- **Redis** *(optional — only needed if running BullMQ queues with `JOBS_MODE=redis`)*
+
 ### 1. Install Dependencies & Generate Prisma Client
 ```bash
 npm install
 npm run db:generate
 ```
 
-### 2. Configure Environment Variables
-Copy `.env.example` to `.env` and set:
-- `DATABASE_URL` (Neon PostgreSQL connection string) & `DATA_MODE="database"`
-- `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY`, `MONNIFY_CONTRACT_CODE` (or `MONNIFY_SANDBOX_MOCK="true"` for local testing)
-- `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (or `WHATSAPP_SANDBOX_MOCK="true"`)
-- `RESEND_API_KEY` & `EMAIL_FROM` (for Email Verification OTPs, 6-Digit PIN Reset OTPs, and Marketing Broadcasts)
-- `SENTRY_DSN` (optional error telemetry) & `CRON_SECRET` (for `/api/v1/cron/order-lifecycle`)
+### 2. Configure Local Environment (`.env.local`)
+`npm run dev` and `npm run db:*` automatically load `.env.local` when present (falling back to `.env` if `.env.local` does not exist).
 
-### 3. Run Locally
+Copy `.env.example` to `.env.local` and configure for isolated local development:
 ```bash
-# Start API (:4000) + Dashboard (:3000)
-npm run dev
+cp .env.example .env.local
+```
 
-# Or run individual workspaces
+Key local settings in `.env.local`:
+- **Database:** `DATA_MODE="database"`, `DATABASE_URL` and `DATABASE_URL_UNPOOLED` pointing to your local PostgreSQL instance (e.g. `postgresql://caterlog:caterlog_dev_pass@localhost:5432/caterlog_dev?schema=public`), and `PERSISTENCE_VENDOR_SLUG="amaka-shoes"`.
+  *(To run without a database, set `DATA_MODE="memory"`.)*
+- **Local Service URLs:** `API_PORT=4000`, `API_BASE_URL="http://localhost:4000"`, `DASHBOARD_URL="http://localhost:3000"`, `STOREFRONT_URL="http://localhost:3001"`, `NEXT_PUBLIC_API_BASE_URL="http://localhost:4000"`, `NEXT_PUBLIC_STOREFRONT_URL="http://localhost:3001"`.
+- **Safe Mock Integrations:** `MONNIFY_MODE="mock"`, `WHATSAPP_MODE="mock"`, `WHATSAPP_CATALOG_MODE="mock"` (prevents live charges or Meta API calls).
+- **Optional Live Integrations:** `RESEND_API_KEY` & `EMAIL_FROM` (OTPs & broadcasts), `SHIPBUBBLE_*` (courier rates), `SENTRY_DSN` (telemetry).
+
+Verify your environment configuration at any time:
+```bash
+npm run check:env
+```
+
+### 3. Start & Initialize the Local Database
+Start your local PostgreSQL server:
+
+- **Native WSL PostgreSQL:**
+  ```bash
+  sudo service postgresql start
+  pg_isready -h localhost -p 5432
+  ```
+- **Or Docker Compose** *(ensure `DATABASE_URL` / `DATABASE_URL_UNPOOLED` in `.env.local` match the `caterlog` user/password/db in `docker-compose.yml`)*:
+  ```bash
+  docker compose up -d
+  ```
+
+Push the Prisma schema and seed the local development database:
+```bash
+npm run db:push
+npm run db:seed
+```
+
+### 4. Run in Development Mode
+Start the full local stack simultaneously — **API (`http://localhost:4000`)**, **Dashboard (`http://localhost:3000`)**, and **Storefront (`http://localhost:3001`)**:
+```bash
+npm run dev
+```
+
+Or run individual workspaces:
+```bash
 npm run dev:api
 npm run dev:dashboard
-npm run dev --workspace=@caterlog/storefront
+npm run dev:storefront
 ```
 
-### 4. Typecheck & Build Verification
+> **Optional — Auto-start PostgreSQL with `npm run dev`:** Add `"db:start": "pg_isready -h localhost -p 5432 -q || sudo service postgresql start"` (or `"docker compose up -d --wait"`) and `"predev": "npm run db:start"` to `package.json` `"scripts"`.
+
+### 5. Typecheck & Test Verification
 ```bash
-npm run typecheck --workspace=@caterlog/api
-npm run typecheck --workspace=@caterlog/storefront-blocks
-npm run typecheck --workspace=@caterlog/storefront
-npm run typecheck --workspace=@caterlog/dashboard
+npm run typecheck
+npm test
 ```
 
-### 5. Deploy Reminder
+### 6. Deploy Reminder
 Whenever backend routes are added in `apps/api/src/server.ts` (such as `/api/v1/public/storefront/:slug/newsletter` or `/api/v1/auth/pin/*`), ensure the **`apps/api`** deployment is redeployed alongside **`apps/dashboard`** and **`apps/storefront`** so live requests hit the updated routes.
 
 ---
