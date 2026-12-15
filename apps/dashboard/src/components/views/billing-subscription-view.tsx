@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { confirmAction, notify } from "../ui/feedback-provider";
+import { confirmAction, notify } from "../utility/feedback-provider";
 import type {
   VendorProfile,
   SubscriptionInfo,
@@ -25,7 +25,10 @@ interface BillingSubscriptionViewProps {
   subscription?: SubscriptionInfo;
   trustTier?: TrustTierInfo;
   invoices?: PlatformInvoiceItem[];
-  onUpgradePlan?: (planId: SubscriptionPlanId, cycle: BillingCycle) => Promise<boolean>;
+  onUpgradePlan?: (
+    planId: SubscriptionPlanId,
+    cycle: BillingCycle,
+  ) => Promise<boolean>;
   onFastTrackTrustTier?: (cacNumber?: string) => Promise<boolean>;
   onNavigateToKyc?: () => void;
   onNavigateToPlans?: () => void;
@@ -99,7 +102,7 @@ export function BillingSubscriptionView({
     };
 
   const [autoRenewEnabled, setAutoRenewEnabled] = useState<boolean>(
-    currentSub.autoRenew ?? !currentSub.cancelAtPeriodEnd
+    currentSub.autoRenew ?? !currentSub.cancelAtPeriodEnd,
   );
   const [savingAutoRenew, setSavingAutoRenew] = useState(false);
 
@@ -113,7 +116,11 @@ export function BillingSubscriptionView({
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
     return () => window.clearInterval(id);
-  }, [currentSub.inGracePeriod, currentSub.gracePeriodExhausted, currentSub.gracePeriodEndsAt]);
+  }, [
+    currentSub.inGracePeriod,
+    currentSub.gracePeriodExhausted,
+    currentSub.gracePeriodEndsAt,
+  ]);
 
   const formatAdaptiveGraceCountdown = (): string => {
     if (!currentSub.gracePeriodEndsAt) {
@@ -147,10 +154,14 @@ export function BillingSubscriptionView({
         next
           ? "Auto-renew enabled. Your plan will renew automatically on your billing date."
           : "Auto-renew turned off. You will receive reminders 1 week, 3 days, and 1 day before renewal.",
-        "Subscription Updated"
+        "Subscription Updated",
       );
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not update auto-renew preference.");
+      notify.error(
+        err instanceof Error
+          ? err.message
+          : "Could not update auto-renew preference.",
+      );
     } finally {
       setSavingAutoRenew(false);
     }
@@ -163,7 +174,9 @@ export function BillingSubscriptionView({
         ? vendor.platformInvoices
         : [];
 
-  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<
+    string | null
+  >(null);
   const [fastTracking, setFastTracking] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -176,7 +189,9 @@ export function BillingSubscriptionView({
 
   // Payout Bank Modification Modal State (Anti-Hacking Layer)
   const [bankModalOpen, setBankModalOpen] = useState(false);
-  const [selectedBankCode, setSelectedBankCode] = useState(vendor.bankCode || "058");
+  const [selectedBankCode, setSelectedBankCode] = useState(
+    vendor.bankCode || "058",
+  );
   const [accountNumberInput, setAccountNumberInput] = useState("");
   const [pinInput, setPinInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
@@ -186,10 +201,15 @@ export function BillingSubscriptionView({
   const [simulatedMuleAccount, setSimulatedMuleAccount] = useState(false);
 
   // Local state copy for instant feedback
-  const [localPendingBankUpdate, setLocalPendingBankUpdate] = useState(vendor.pendingBankUpdate || null);
-  const [localIsFrozen, setLocalIsFrozen] = useState(vendor.isPayoutFrozen || false);
+  const [localPendingBankUpdate, setLocalPendingBankUpdate] = useState(
+    vendor.pendingBankUpdate || null,
+  );
+  const [localIsFrozen, setLocalIsFrozen] = useState(
+    vendor.isPayoutFrozen || false,
+  );
 
-  const verifiedLegalName = vendor.verifiedLegalName || vendor.bankAccountName || vendor.businessName;
+  const verifiedLegalName =
+    vendor.verifiedLegalName || vendor.bankAccountName || vendor.businessName;
 
   const handleDownloadInvoice = (inv: PlatformInvoiceItem) => {
     setDownloadingInvoiceId(inv.id);
@@ -209,7 +229,9 @@ export function BillingSubscriptionView({
     try {
       const ok = await onFastTrackTrustTier(vendor.cacNumber || "RC-1849202");
       if (ok) {
-        setToastMessage("Account graduated to Level 2: Instant Split Settlements!");
+        setToastMessage(
+          "Account graduated to Level 2: Instant Split Settlements!",
+        );
         setTimeout(() => setToastMessage(null), 4000);
       }
     } finally {
@@ -230,10 +252,14 @@ export function BillingSubscriptionView({
     try {
       await api.requestOtp(vendor.whatsappPhone, "BANK_CHANGE");
       setOtpSent(true);
-      setToastMessage(`6-digit security code dispatched to ${vendor.whatsappPhone} via WhatsApp.`);
+      setToastMessage(
+        `6-digit security code dispatched to ${vendor.whatsappPhone} via WhatsApp.`,
+      );
       setTimeout(() => setToastMessage(null), 4000);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to dispatch WhatsApp OTP.");
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to dispatch WhatsApp OTP.",
+      );
     } finally {
       setOtpSending(false);
     }
@@ -247,7 +273,7 @@ export function BillingSubscriptionView({
     // Client-side simulation of strict name matching check
     if (simulatedMuleAccount) {
       setErrorMessage(
-        `🚨 Strict Account Name Matching Failed: The account name for ${accountNumberInput} resolves to 'TUNDE BAKARE', which does NOT match your KYC-anchored identity '${verifiedLegalName}'. Payout accounts must be in the verified merchant's legal name. Redirects to mule accounts are blocked.`
+        `🚨 Strict Account Name Matching Failed: The account name for ${accountNumberInput} resolves to 'TUNDE BAKARE', which does NOT match your KYC-anchored identity '${verifiedLegalName}'. Payout accounts must be in the verified merchant's legal name. Redirects to mule accounts are blocked.`,
       );
       setSubmittingBankChange(false);
       return;
@@ -261,7 +287,9 @@ export function BillingSubscriptionView({
         otpCode: otpInput.trim(),
       });
 
-      const selectedBankName = NIGERIAN_BANKS.find((b) => b.code === selectedBankCode)?.name || "Commercial Bank";
+      const selectedBankName =
+        NIGERIAN_BANKS.find((b) => b.code === selectedBankCode)?.name ||
+        "Commercial Bank";
       setLocalPendingBankUpdate({
         bankCode: selectedBankCode,
         bankName: selectedBankName,
@@ -274,11 +302,15 @@ export function BillingSubscriptionView({
       setBankModalOpen(false);
       setToastMessage(
         `🚨 72-Hour Security Lockout Triggered: Payout account modification queued until ${new Date(
-          Date.now() + 72 * 3600 * 1000
-        ).toLocaleString()}. Emergency WhatsApp alert dispatched with Panic Killswitch.`
+          Date.now() + 72 * 3600 * 1000,
+        ).toLocaleString()}. Emergency WhatsApp alert dispatched with Panic Killswitch.`,
       );
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to submit bank account change.");
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Failed to submit bank account change.",
+      );
     } finally {
       setSubmittingBankChange(false);
     }
@@ -299,9 +331,15 @@ export function BillingSubscriptionView({
       await api.emergencyFreezeStore();
       setLocalIsFrozen(true);
       setLocalPendingBankUpdate(null);
-      setToastMessage("🛑 Store EMERGENCY FROZEN: All payouts suspended, pending bank changes cancelled, and active sessions revoked.");
+      setToastMessage(
+        "🛑 Store EMERGENCY FROZEN: All payouts suspended, pending bank changes cancelled, and active sessions revoked.",
+      );
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Could not freeze store. Please sign in and try again.");
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Could not freeze store. Please sign in and try again.",
+      );
     }
   };
 
@@ -309,16 +347,24 @@ export function BillingSubscriptionView({
     try {
       await api.applyPendingBankUpdate();
       setLocalPendingBankUpdate(null);
-      setToastMessage("72-Hour cooling-off completed: New payout bank account activated!");
+      setToastMessage(
+        "72-Hour cooling-off completed: New payout bank account activated!",
+      );
     } catch {
       setLocalPendingBankUpdate(null);
-      setToastMessage("72-Hour cooling-off completed: New payout bank account activated!");
+      setToastMessage(
+        "72-Hour cooling-off completed: New payout bank account activated!",
+      );
     }
   };
 
   const progressPercent = Math.min(
     100,
-    Math.round((currentTier.completedCleanOrders / currentTier.requiredOrdersForNextTier) * 100)
+    Math.round(
+      (currentTier.completedCleanOrders /
+        currentTier.requiredOrdersForNextTier) *
+        100,
+    ),
   );
 
   return (
@@ -335,7 +381,12 @@ export function BillingSubscriptionView({
       {errorMessage && (
         <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold rounded-xl flex items-center justify-between gap-2 shadow-xs animate-in fade-in duration-200">
           <span>{errorMessage}</span>
-          <button onClick={() => setErrorMessage(null)} className="text-rose-500 hover:text-rose-700">✕</button>
+          <button
+            onClick={() => setErrorMessage(null)}
+            className="text-rose-500 hover:text-rose-700"
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -351,9 +402,11 @@ export function BillingSubscriptionView({
                 Store Payouts Emergency Frozen
               </h4>
               <p className="text-[11px] text-rose-800 mt-0.5 leading-relaxed">
-                All platform payouts and withdrawals have been frozen to prevent unauthorized funds diversion.
-                Any pending rogue bank account updates were purged. Contact <strong>security@caterlog.store</strong> to
-                complete identity verification and unlock your store.
+                All platform payouts and withdrawals have been frozen to prevent
+                unauthorized funds diversion. Any pending rogue bank account
+                updates were purged. Contact{" "}
+                <strong>security@caterlog.store</strong> to complete identity
+                verification and unlock your store.
               </p>
             </div>
           </div>
@@ -382,13 +435,22 @@ export function BillingSubscriptionView({
                   </span>
                 </div>
                 <p className="text-[11px] text-amber-900 mt-1 leading-relaxed">
-                  A request to redirect payouts to <strong>{localPendingBankUpdate.bankName}</strong> (••••
-                  {localPendingBankUpdate.accountNumber.slice(-4)} - {localPendingBankUpdate.accountName}) was
-                  queued. All withdrawals are locked until{" "}
-                  <strong>{new Date(localPendingBankUpdate.effectiveAt).toLocaleString()}</strong>.
+                  A request to redirect payouts to{" "}
+                  <strong>{localPendingBankUpdate.bankName}</strong> (••••
+                  {localPendingBankUpdate.accountNumber.slice(-4)} -{" "}
+                  {localPendingBankUpdate.accountName}) was queued. All
+                  withdrawals are locked until{" "}
+                  <strong>
+                    {new Date(
+                      localPendingBankUpdate.effectiveAt,
+                    ).toLocaleString()}
+                  </strong>
+                  .
                 </p>
                 <div className="text-[10px] text-amber-800 mt-1 flex items-center gap-2">
-                  <span>📱 Security SMS/WhatsApp sent to {vendor.whatsappPhone}</span>
+                  <span>
+                    📱 Security SMS/WhatsApp sent to {vendor.whatsappPhone}
+                  </span>
                   <span>·</span>
                   <span>Mule redirects prevented</span>
                 </div>
@@ -423,9 +485,9 @@ export function BillingSubscriptionView({
                 1-Week Grace Period Exhausted — Premium Features Paused
               </p>
               <p className="text-xs text-rose-700">
-                Your 7-day grace period has ended. Reactivate your subscription to restore full
-                access to Storefront Studio, Market Boost, Bookings, and Analytics. All your data is
-                safely preserved.
+                Your 7-day grace period has ended. Reactivate your subscription
+                to restore full access to Storefront Studio, Market Boost,
+                Bookings, and Analytics. All your data is safely preserved.
               </p>
             </div>
             {onNavigateToPlans && (
@@ -453,8 +515,10 @@ export function BillingSubscriptionView({
               </div>
               <p className="text-xs text-amber-900">
                 Your billing cycle ended on{" "}
-                <strong>{new Date(currentSub.currentPeriodEnd).toLocaleDateString()}</strong>. Renew
-                before{" "}
+                <strong>
+                  {new Date(currentSub.currentPeriodEnd).toLocaleDateString()}
+                </strong>
+                . Renew before{" "}
                 <strong>
                   {currentSub.gracePeriodEndsAt
                     ? new Date(currentSub.gracePeriodEndsAt).toLocaleString()
@@ -482,7 +546,8 @@ export function BillingSubscriptionView({
                 {currentSub.planName} ({currentSub.billingCycle})
               </h2>
               <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                ₦{currentSub.priceNaira.toLocaleString()} / ${currentSub.priceUsd}
+                ₦{currentSub.priceNaira.toLocaleString()} / $
+                {currentSub.priceUsd}
               </span>
             </div>
             <p className="text-xs text-gray-500">
@@ -490,14 +555,17 @@ export function BillingSubscriptionView({
               <strong className="text-gray-800">
                 {new Date(currentSub.currentPeriodEnd).toLocaleDateString()}
               </strong>{" "}
-              · Automated reminders sent <strong>1 week</strong>, <strong>3 days</strong>, and{" "}
-              <strong>1 day</strong> before renewal · Includes a <strong>7-day grace period</strong>.
+              · Automated reminders sent <strong>1 week</strong>,{" "}
+              <strong>3 days</strong>, and <strong>1 day</strong> before renewal
+              · Includes a <strong>7-day grace period</strong>.
             </p>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
             <label className="inline-flex items-center gap-2.5 cursor-pointer select-none px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="text-xs font-bold text-slate-700">Auto-Renew</span>
+              <span className="text-xs font-bold text-slate-700">
+                Auto-Renew
+              </span>
               <button
                 type="button"
                 role="switch"
@@ -538,13 +606,16 @@ export function BillingSubscriptionView({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-gray-900">Account Trust & Settlement Tier</h2>
+                <h2 className="text-base font-bold text-gray-900">
+                  Account Trust & Settlement Tier
+                </h2>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                   {currentTier.tierName}
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Controls courier escrow release timing and daily withdrawal thresholds.
+                Controls courier escrow release timing and daily withdrawal
+                thresholds.
               </p>
             </div>
           </div>
@@ -556,7 +627,9 @@ export function BillingSubscriptionView({
               className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition-all shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
             >
               <SparklesIcon className="w-3.5 h-3.5" />
-              <span>{fastTracking ? "Verifying..." : "Fast-Track to Level 2 (CAC)"}</span>
+              <span>
+                {fastTracking ? "Verifying..." : "Fast-Track to Level 2 (CAC)"}
+              </span>
             </button>
           )}
         </div>
@@ -572,20 +645,29 @@ export function BillingSubscriptionView({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-gray-900">Level 0: Starter Escrow</span>
+              <span className="text-xs font-bold text-gray-900">
+                Level 0: Starter Escrow
+              </span>
               {currentTier.currentTier === 0 ? (
                 <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.2 rounded-full">
                   Current
                 </span>
               ) : (
-                <span className="text-[10px] font-bold text-gray-400">✓ Passed</span>
+                <span className="text-[10px] font-bold text-gray-400">
+                  ✓ Passed
+                </span>
               )}
             </div>
-            <div className="text-[11px] font-semibold text-gray-700 mt-2">Delivery-Triggered Release</div>
+            <div className="text-[11px] font-semibold text-gray-700 mt-2">
+              Delivery-Triggered Release
+            </div>
             <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
-              Funds release the exact moment Shipbubble/Kwik scans DELIVERED + 2hr inspection window.
+              Funds release the exact moment Shipbubble/Kwik scans DELIVERED +
+              2hr inspection window.
             </p>
-            <div className="mt-3 text-[10px] text-gray-500 font-mono">Limit: ₦100,000 / day</div>
+            <div className="mt-3 text-[10px] text-gray-500 font-mono">
+              Limit: ₦100,000 / day
+            </div>
           </div>
 
           {/* Level 1 */}
@@ -594,27 +676,38 @@ export function BillingSubscriptionView({
               currentTier.currentTier === 1
                 ? "border-emerald-600 bg-emerald-50/30 ring-2 ring-emerald-500/20"
                 : currentTier.currentTier > 1
-                ? "border-gray-200 bg-gray-50/50 opacity-80"
-                : "border-gray-200 bg-white"
+                  ? "border-gray-200 bg-gray-50/50 opacity-80"
+                  : "border-gray-200 bg-white"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-gray-900">Level 1: Dispatch Payouts</span>
+              <span className="text-xs font-bold text-gray-900">
+                Level 1: Dispatch Payouts
+              </span>
               {currentTier.currentTier === 1 ? (
                 <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.2 rounded-full">
                   Current
                 </span>
               ) : currentTier.currentTier > 1 ? (
-                <span className="text-[10px] font-bold text-gray-400">✓ Passed</span>
+                <span className="text-[10px] font-bold text-gray-400">
+                  ✓ Passed
+                </span>
               ) : (
-                <span className="text-[10px] font-bold text-indigo-700">Next Target</span>
+                <span className="text-[10px] font-bold text-indigo-700">
+                  Next Target
+                </span>
               )}
             </div>
-            <div className="text-[11px] font-semibold text-gray-700 mt-2">50% at Pickup, 50% on Delivery</div>
+            <div className="text-[11px] font-semibold text-gray-700 mt-2">
+              50% at Pickup, 50% on Delivery
+            </div>
             <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
-              50% releases immediately when courier scans PICKED_UP from your shop for instant restocking.
+              50% releases immediately when courier scans PICKED_UP from your
+              shop for instant restocking.
             </p>
-            <div className="mt-3 text-[10px] text-gray-500 font-mono">Limit: ₦2,000,000 / day</div>
+            <div className="mt-3 text-[10px] text-gray-500 font-mono">
+              Limit: ₦2,000,000 / day
+            </div>
           </div>
 
           {/* Level 2 */}
@@ -626,7 +719,9 @@ export function BillingSubscriptionView({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-gray-900">Level 2: Instant Settlement</span>
+              <span className="text-xs font-bold text-gray-900">
+                Level 2: Instant Settlement
+              </span>
               {currentTier.currentTier === 2 ? (
                 <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.2 rounded-full">
                   Current
@@ -637,11 +732,16 @@ export function BillingSubscriptionView({
                 </span>
               )}
             </div>
-            <div className="text-[11px] font-semibold text-gray-700 mt-2">0-Second Monnify Auto-Split</div>
+            <div className="text-[11px] font-semibold text-gray-700 mt-2">
+              0-Second Monnify Auto-Split
+            </div>
             <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
-              Zero escrow delay. Money routes directly to your bank account at checkout + 5% rolling buffer.
+              Zero escrow delay. Money routes directly to your bank account at
+              checkout + 5% rolling buffer.
             </p>
-            <div className="mt-3 text-[10px] text-gray-500 font-mono">Limit: ₦50,000,000 / day</div>
+            <div className="mt-3 text-[10px] text-gray-500 font-mono">
+              Limit: ₦50,000,000 / day
+            </div>
           </div>
         </div>
 
@@ -650,10 +750,12 @@ export function BillingSubscriptionView({
           <div className="p-4 bg-[#f8fafc] border border-gray-200 rounded-xl space-y-3">
             <div className="flex items-center justify-between text-xs font-semibold">
               <span className="text-gray-700">
-                Progress to Level 2: {currentTier.completedCleanOrders} of {currentTier.requiredOrdersForNextTier}{" "}
-                Clean Orders
+                Progress to Level 2: {currentTier.completedCleanOrders} of{" "}
+                {currentTier.requiredOrdersForNextTier} Clean Orders
               </span>
-              <span className="text-emerald-700">{progressPercent}% Completed</span>
+              <span className="text-emerald-700">
+                {progressPercent}% Completed
+              </span>
             </div>
             <div className="w-full h-2.5 bg-gray-200 rounded-full overflow-hidden">
               <div
@@ -663,9 +765,13 @@ export function BillingSubscriptionView({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-gray-500">
               <div className="flex items-center gap-2">
-                <span className="text-emerald-600 font-bold">✓ BVN/NIN Match Verified</span>
+                <span className="text-emerald-600 font-bold">
+                  ✓ BVN/NIN Match Verified
+                </span>
                 <span>·</span>
-                <span className="text-emerald-600 font-bold">✓ 0.0% Dispute Rate (&lt;2.0% required)</span>
+                <span className="text-emerald-600 font-bold">
+                  ✓ 0.0% Dispute Rate (&lt;2.0% required)
+                </span>
               </div>
               <button
                 onClick={onNavigateToKyc}
@@ -695,7 +801,8 @@ export function BillingSubscriptionView({
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Funds from sales and settlement releases are strictly routed to your verified identity-locked account.
+                Funds from sales and settlement releases are strictly routed to
+                your verified identity-locked account.
               </p>
             </div>
           </div>
@@ -712,7 +819,9 @@ export function BillingSubscriptionView({
         {/* Current Destination Card */}
         <div className="p-4 bg-linear-to-r from-gray-50 to-[#f9fafb] rounded-xl border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="text-xs text-gray-500 font-medium">Active Settlement Commercial Bank</div>
+            <div className="text-xs text-gray-500 font-medium">
+              Active Settlement Commercial Bank
+            </div>
             <div className="text-sm font-bold text-gray-900 flex items-center gap-2">
               <span>{vendor.bankName || "Moniepoint MFB"}</span>
               <span className="font-mono text-gray-600">
@@ -721,7 +830,9 @@ export function BillingSubscriptionView({
             </div>
             <div className="text-[11px] text-gray-700 font-semibold flex items-center gap-1.5 pt-0.5">
               <span>Beneficiary:</span>
-              <span className="font-mono text-indigo-950 uppercase">{verifiedLegalName}</span>
+              <span className="font-mono text-indigo-950 uppercase">
+                {verifiedLegalName}
+              </span>
             </div>
           </div>
 
@@ -746,8 +857,9 @@ export function BillingSubscriptionView({
               <span>Strict Name Matching</span>
             </div>
             <p className="text-[11px] text-gray-600 leading-relaxed">
-              Every payout account submitted must fuzzy-match your registered BVN/NIN name via Monnify/Dojah identity
-              lookup. Mule accounts (OPay, PalmPay) with differing names are rejected automatically.
+              Every payout account submitted must fuzzy-match your registered
+              BVN/NIN name via Monnify/Dojah identity lookup. Mule accounts
+              (OPay, PalmPay) with differing names are rejected automatically.
             </p>
           </div>
 
@@ -757,8 +869,9 @@ export function BillingSubscriptionView({
               <span>72-Hour Security Freeze</span>
             </div>
             <p className="text-[11px] text-gray-600 leading-relaxed">
-              Modifying your payout destination freezes all pending and incoming payouts for 72 hours. Even if a
-              hacker breaches your account, they cannot redirect funds and withdraw immediately.
+              Modifying your payout destination freezes all pending and incoming
+              payouts for 72 hours. Even if a hacker breaches your account, they
+              cannot redirect funds and withdraw immediately.
             </p>
           </div>
 
@@ -768,8 +881,9 @@ export function BillingSubscriptionView({
               <span>WhatsApp Panic Killswitch</span>
             </div>
             <p className="text-[11px] text-gray-600 leading-relaxed">
-              An immediate SMS/WhatsApp alert with a 1-tap Emergency Killswitch link is dispatched to your verified
-              number ({vendor.whatsappPhone}). You have 72 hours to freeze the store before cash moves.
+              An immediate SMS/WhatsApp alert with a 1-tap Emergency Killswitch
+              link is dispatched to your verified number ({vendor.whatsappPhone}
+              ). You have 72 hours to freeze the store before cash moves.
             </p>
           </div>
         </div>
@@ -782,26 +896,34 @@ export function BillingSubscriptionView({
           <div className="flex items-start justify-between gap-4 pb-4 border-b border-gray-100">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-gray-900">{currentSub.planName}</h3>
+                <h3 className="text-base font-bold text-gray-900">
+                  {currentSub.planName}
+                </h3>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                   {currentSub.status}
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                Billed {currentSub.billingCycle.toLowerCase()} · Next billing date:{" "}
+                Billed {currentSub.billingCycle.toLowerCase()} · Next billing
+                date:{" "}
                 <span className="font-semibold text-gray-800">
-                  {new Date(currentSub.currentPeriodEnd).toLocaleDateString("en-NG", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
+                  {new Date(currentSub.currentPeriodEnd).toLocaleDateString(
+                    "en-NG",
+                    {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    },
+                  )}
                 </span>
               </p>
             </div>
 
             <div className="text-right">
               <div className="text-xl font-bold text-gray-900">
-                {currentSub.priceUsd ? `$${currentSub.priceUsd}` : `₦${currentSub.priceNaira.toLocaleString()}`}
+                {currentSub.priceUsd
+                  ? `$${currentSub.priceUsd}`
+                  : `₦${currentSub.priceNaira.toLocaleString()}`}
                 <span className="text-xs text-gray-500 font-normal ml-1">
                   (~₦{currentSub.priceNaira.toLocaleString()})
                 </span>
@@ -819,13 +941,17 @@ export function BillingSubscriptionView({
               <div className="text-sm font-bold text-gray-900 mt-0.5">
                 {(currentSub.platformFeeBps / 100).toFixed(2)}%
               </div>
-              <div className="text-[10px] text-emerald-700 font-semibold mt-1">Per transaction</div>
+              <div className="text-[10px] text-emerald-700 font-semibold mt-1">
+                Per transaction
+              </div>
             </div>
 
             <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
               <div className="text-[11px] text-gray-500">Catalog Capacity</div>
               <div className="text-sm font-bold text-gray-900 mt-0.5">
-                {currentSub.maxProducts === -1 ? "Unlimited" : `${currentSub.maxProducts} items`}
+                {currentSub.maxProducts === -1
+                  ? "Unlimited"
+                  : `${currentSub.maxProducts} items`}
               </div>
               <div className="text-[10px] text-gray-500 mt-1">Active sync</div>
             </div>
@@ -844,17 +970,20 @@ export function BillingSubscriptionView({
                 {currentSub.copilotTier === "FULL_AUTO"
                   ? "Full-Auto AI"
                   : currentSub.copilotTier === "MULTI_AGENT"
-                  ? "Multi-Agent"
-                  : "Keyword"}
+                    ? "Multi-Agent"
+                    : "Keyword"}
               </div>
-              <div className="text-[10px] text-emerald-700 font-semibold mt-1">WhatsApp live</div>
+              <div className="text-[10px] text-emerald-700 font-semibold mt-1">
+                WhatsApp live
+              </div>
             </div>
           </div>
 
           {/* Action Row */}
           <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100">
             <div className="text-xs text-gray-500">
-              Want to unlock Reseller Mirroring, lower 0.75% fees, or custom domains?
+              Want to unlock Reseller Mirroring, lower 0.75% fees, or custom
+              domains?
             </div>
             <button
               onClick={onNavigateToPlans}
@@ -870,7 +999,9 @@ export function BillingSubscriptionView({
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-4 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="text-sm font-bold text-gray-900">Payment Method</h3>
+              <h3 className="text-sm font-bold text-gray-900">
+                Payment Method
+              </h3>
               <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
                 Auto-Renew ON
               </span>
@@ -888,12 +1019,15 @@ export function BillingSubscriptionView({
               </div>
               <div className="flex justify-between items-center text-[10px] text-gray-400 pt-1">
                 <span>{currentSub.paymentMethod?.bankName || "GTBank"}</span>
-                <span>Expires {currentSub.paymentMethod?.expiry || "08/28"}</span>
+                <span>
+                  Expires {currentSub.paymentMethod?.expiry || "08/28"}
+                </span>
               </div>
             </div>
 
             <p className="text-[11px] text-gray-500 mt-3 leading-relaxed">
-              Charges are securely billed in NGN via Paystack/Monnify recurring payment token.
+              Charges are securely billed in NGN via Paystack/Monnify recurring
+              payment token.
             </p>
           </div>
 
@@ -910,9 +1044,12 @@ export function BillingSubscriptionView({
       <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-base font-bold text-gray-900">Billing History & Invoices</h3>
+            <h3 className="text-base font-bold text-gray-900">
+              Billing History & Invoices
+            </h3>
             <p className="text-xs text-gray-500 mt-0.5">
-              Review and download tax-compliant receipts for your platform subscription charges.
+              Review and download tax-compliant receipts for your platform
+              subscription charges.
             </p>
           </div>
         </div>
@@ -931,7 +1068,10 @@ export function BillingSubscriptionView({
             </thead>
             <tbody className="divide-y divide-gray-100">
               {displayInvoices.map((inv) => (
-                <tr key={inv.id} className="hover:bg-gray-50/70 transition-colors">
+                <tr
+                  key={inv.id}
+                  className="hover:bg-gray-50/70 transition-colors"
+                >
                   <td className="py-3 px-3 font-mono font-semibold text-gray-900 text-[11px]">
                     {inv.invoiceNumber}
                   </td>
@@ -960,7 +1100,11 @@ export function BillingSubscriptionView({
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer disabled:opacity-50"
                     >
                       <DownloadIcon className="w-3.5 h-3.5" />
-                      <span>{downloadingInvoiceId === inv.id ? "Downloading..." : "PDF"}</span>
+                      <span>
+                        {downloadingInvoiceId === inv.id
+                          ? "Downloading..."
+                          : "PDF"}
+                      </span>
                     </button>
                   </td>
                 </tr>
@@ -978,8 +1122,12 @@ export function BillingSubscriptionView({
               <div className="flex items-center gap-2">
                 <span className="text-xl">🔒</span>
                 <div>
-                  <h3 className="font-bold text-gray-900 text-sm">Update Payout Bank Account</h3>
-                  <div className="text-[11px] text-gray-500">Identity Lock & 72-Hour Security Protocol</div>
+                  <h3 className="font-bold text-gray-900 text-sm">
+                    Update Payout Bank Account
+                  </h3>
+                  <div className="text-[11px] text-gray-500">
+                    Identity Lock & 72-Hour Security Protocol
+                  </div>
                 </div>
               </div>
               <button
@@ -996,13 +1144,21 @@ export function BillingSubscriptionView({
                 <span>⚠️ Mandatory 72-Hour Cooling-Off Protocol</span>
               </div>
               <p className="text-[11px] text-amber-800 leading-relaxed">
-                To protect against account hijacking, changing payout details will immediately{" "}
-                <strong>freeze all pending & incoming payouts for 72 hours</strong>. An emergency SMS/WhatsApp alert with
-                a 1-tap Panic Killswitch will be sent to your phone (<code>{vendor.whatsappPhone}</code>).
+                To protect against account hijacking, changing payout details
+                will immediately{" "}
+                <strong>
+                  freeze all pending & incoming payouts for 72 hours
+                </strong>
+                . An emergency SMS/WhatsApp alert with a 1-tap Panic Killswitch
+                will be sent to your phone (<code>{vendor.whatsappPhone}</code>
+                ).
               </p>
             </div>
 
-            <form onSubmit={handleSubmitBankChange} className="space-y-4 text-xs">
+            <form
+              onSubmit={handleSubmitBankChange}
+              className="space-y-4 text-xs"
+            >
               <div>
                 <label className="block text-[11px] font-semibold text-gray-700 mb-1">
                   Destination Commercial Bank
@@ -1031,7 +1187,9 @@ export function BillingSubscriptionView({
                   pattern="[0-9]{10}"
                   placeholder="e.g. 0123456789"
                   value={accountNumberInput}
-                  onChange={(e) => setAccountNumberInput(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) =>
+                    setAccountNumberInput(e.target.value.replace(/\D/g, ""))
+                  }
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono text-xs focus:outline-none focus:border-emerald-600"
                 />
               </div>
@@ -1039,8 +1197,12 @@ export function BillingSubscriptionView({
               {/* Strict Name Matching Simulation / Verification Preview */}
               <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-gray-500 font-medium">KYC Verified Legal Anchor:</span>
-                  <span className="font-mono font-bold text-gray-900 uppercase">{verifiedLegalName}</span>
+                  <span className="text-gray-500 font-medium">
+                    KYC Verified Legal Anchor:
+                  </span>
+                  <span className="font-mono font-bold text-gray-900 uppercase">
+                    {verifiedLegalName}
+                  </span>
                 </div>
 
                 <div className="pt-2 border-t border-gray-200">
@@ -1073,8 +1235,8 @@ export function BillingSubscriptionView({
                   </div>
                   {simulatedMuleAccount ? (
                     <div className="mt-1.5 text-[10px] text-rose-700 font-semibold">
-                      ⚠️ Resolved name 'TUNDE BAKARE' will be REJECTED at submission. Payouts cannot be diverted to mule
-                      accounts.
+                      ⚠️ Resolved name 'TUNDE BAKARE' will be REJECTED at
+                      submission. Payouts cannot be diverted to mule accounts.
                     </div>
                   ) : (
                     <div className="mt-1.5 text-[10px] text-emerald-700 font-semibold">
@@ -1095,10 +1257,14 @@ export function BillingSubscriptionView({
                   maxLength={6}
                   placeholder="••••••"
                   value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) =>
+                    setPinInput(e.target.value.replace(/\D/g, ""))
+                  }
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono text-xs focus:outline-none focus:border-emerald-600 tracking-widest"
                 />
-                <div className="text-[10px] text-gray-400 mt-1">Default demo PIN: 849204</div>
+                <div className="text-[10px] text-gray-400 mt-1">
+                  Default demo PIN: 849204
+                </div>
               </div>
 
               {/* WhatsApp OTP Verification */}
@@ -1113,7 +1279,11 @@ export function BillingSubscriptionView({
                     disabled={otpSending}
                     className="text-[11px] text-emerald-700 hover:text-emerald-800 font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    {otpSending ? "Sending Code..." : otpSent ? "Resend Code" : "Send Code to WhatsApp"}
+                    {otpSending
+                      ? "Sending Code..."
+                      : otpSent
+                        ? "Resend Code"
+                        : "Send Code to WhatsApp"}
                   </button>
                 </div>
                 <input
@@ -1122,7 +1292,9 @@ export function BillingSubscriptionView({
                   maxLength={6}
                   placeholder="Enter 6-digit code"
                   value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) =>
+                    setOtpInput(e.target.value.replace(/\D/g, ""))
+                  }
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono text-xs focus:outline-none focus:border-emerald-600 tracking-wider"
                 />
               </div>
@@ -1140,7 +1312,11 @@ export function BillingSubscriptionView({
                   disabled={submittingBankChange}
                   className="flex-1 py-2.5 bg-gray-900 hover:bg-black disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2"
                 >
-                  {submittingBankChange ? <span>Queuing Lockout...</span> : <span>Confirm & Lock for 72h</span>}
+                  {submittingBankChange ? (
+                    <span>Queuing Lockout...</span>
+                  ) : (
+                    <span>Confirm & Lock for 72h</span>
+                  )}
                 </button>
               </div>
             </form>
@@ -1153,7 +1329,9 @@ export function BillingSubscriptionView({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
           <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-sm w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
-              <h3 className="font-bold text-gray-900 text-sm">Update Debit Card</h3>
+              <h3 className="font-bold text-gray-900 text-sm">
+                Update Debit Card
+              </h3>
               <button
                 onClick={() => setCardModalOpen(false)}
                 className="text-gray-400 hover:text-gray-700 text-xs p-1"
@@ -1206,7 +1384,8 @@ export function BillingSubscriptionView({
               </div>
 
               <p className="text-[10px] text-gray-500 pt-1">
-                A temporary ₦50 auth charge will be made and instantly refunded to verify your card token.
+                A temporary ₦50 auth charge will be made and instantly refunded
+                to verify your card token.
               </p>
 
               <div className="pt-2 flex gap-2">

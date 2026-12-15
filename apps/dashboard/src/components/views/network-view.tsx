@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { api, buildStorefrontUrl } from "@/lib/api";
-import { notify } from "../ui/feedback-provider";
+import { notify } from "../utility/feedback-provider";
 import type {
   SupplierProfile as DbSupplierProfile,
   ResellerMirror,
@@ -13,6 +13,7 @@ import { isResellerRole, isVendorRole } from "@/lib/types";
 import { FilterIcon, CheckIcon } from "../icons";
 import { NIGERIAN_STATES } from "./market-boost-view";
 import { getLgasForState, isTerritoryDeliverable } from "@caterlog/shared";
+import { ViewTitleHeading } from "../utility";
 
 interface NetworkViewProps {
   initialTab?:
@@ -320,8 +321,9 @@ export function NetworkView({
   const [connectedSuppliers, setConnectedSuppliers] = useState<
     SupplierProfile[]
   >([]);
-  const [directorySuppliers, setDirectorySuppliers] =
-    useState<SupplierProfile[]>([]);
+  const [directorySuppliers, setDirectorySuppliers] = useState<
+    SupplierProfile[]
+  >([]);
   const [selectedSupplier, setSelectedSupplier] =
     useState<SupplierProfile | null>(null);
 
@@ -392,7 +394,8 @@ export function NetworkView({
           isBookable: raw.isBookable !== false && raw.isBookable !== "false",
           bookingDepositPercent: Number(raw.bookingDepositPercent ?? 30) || 30,
           bookingLeadTimeDays: Number(raw.bookingLeadTimeDays ?? 7) || 7,
-          bookingAllowedTiers: (raw.bookingAllowedTiers as string | undefined) || "ALL",
+          bookingAllowedTiers:
+            (raw.bookingAllowedTiers as string | undefined) || "ALL",
         };
       }),
     }));
@@ -420,7 +423,7 @@ export function NetworkView({
         ? "my-resellers"
         : resellerMirrors.length === 0
           ? "find-suppliers"
-          : "my-suppliers")
+          : "my-suppliers"),
   );
 
   useEffect(() => {
@@ -464,7 +467,9 @@ export function NetworkView({
     supplier: SupplierProfile;
     product: SupplierProduct;
   } | null>(null);
-  const [bookingStep, setBookingStep] = useState<"DETAILS" | "PAYMENT">("DETAILS");
+  const [bookingStep, setBookingStep] = useState<"DETAILS" | "PAYMENT">(
+    "DETAILS",
+  );
   const [bookingPayMethod, setBookingPayMethod] = useState<
     "WALLET_BALANCE" | "CARD" | "BANK_TRANSFER"
   >("WALLET_BALANCE");
@@ -478,25 +483,36 @@ export function NetworkView({
   const [bookingInvoiceCode, setBookingInvoiceCode] = useState<string>("");
   const [bookingPaymentConfirmed, setBookingPaymentConfirmed] = useState(false);
   const [submittingBooking, setSubmittingBooking] = useState(false);
-  const [openProductMenuSku, setOpenProductMenuSku] = useState<string | null>(null);
+  const [openProductMenuSku, setOpenProductMenuSku] = useState<string | null>(
+    null,
+  );
 
   const isTierEligibleForBooking = (product: SupplierProduct): boolean => {
     const raw = (product.bookingAllowedTiers || "ALL").trim();
     if (!raw || raw.toUpperCase() === "ALL") return true;
-    const allowed = raw.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+    const allowed = raw
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
     const currentRole = (workspaceRole || "starter").toLowerCase();
     return allowed.includes(currentRole);
   };
 
-  const openSupplierBookingModal = (supplier: SupplierProfile, product: SupplierProduct) => {
+  const openSupplierBookingModal = (
+    supplier: SupplierProfile,
+    product: SupplierProduct,
+  ) => {
     if (!isTierEligibleForBooking(product)) {
       notify.info(
         `This product's advance booking is restricted to: ${product.bookingAllowedTiers}.`,
-        "Booking Tier Restriction"
+        "Booking Tier Restriction",
       );
       return;
     }
-    const minMoq = Math.max(1, product.moq || supplier.wholesaleTerms.moqWholesale || 1);
+    const minMoq = Math.max(
+      1,
+      product.moq || supplier.wholesaleTerms.moqWholesale || 1,
+    );
     const leadDays = Math.max(1, product.bookingLeadTimeDays ?? 7);
     const earliestDate = new Date(Date.now() + leadDays * 24 * 60 * 60 * 1000)
       .toISOString()
@@ -508,26 +524,33 @@ export function NetworkView({
     setBookingNotes("");
     setBookingPaymentRef("");
     setBookingPaymentConfirmed(false);
-    setBookingInvoiceCode(`BK-${Math.random().toString(36).slice(2, 8).toUpperCase()}`);
+    setBookingInvoiceCode(
+      `BK-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+    );
   };
 
   const handleProceedToBookingPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookingTarget) return;
     const { supplier, product } = bookingTarget;
-    const minMoq = Math.max(1, product.moq || supplier.wholesaleTerms.moqWholesale || 1);
+    const minMoq = Math.max(
+      1,
+      product.moq || supplier.wholesaleTerms.moqWholesale || 1,
+    );
     const leadDays = Math.max(1, product.bookingLeadTimeDays ?? 7);
     const earliestDate = new Date(Date.now() + leadDays * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10);
 
     if (bookingQty < minMoq) {
-      notify.error(`Minimum booking quantity set by ${supplier.name} is ${minMoq} unit(s).`);
+      notify.error(
+        `Minimum booking quantity set by ${supplier.name} is ${minMoq} unit(s).`,
+      );
       return;
     }
     if (bookingDate < earliestDate) {
       notify.error(
-        `${supplier.name} requires at least ${leadDays} days lead time (earliest date: ${earliestDate}).`
+        `${supplier.name} requires at least ${leadDays} days lead time (earliest date: ${earliestDate}).`,
       );
       return;
     }
@@ -542,9 +565,12 @@ export function NetworkView({
     const totalNaira = product.wholesaleCost * bookingQty;
     const depositNaira = Math.round((totalNaira * depositPct) / 100);
 
-    if (bookingPayMethod === "WALLET_BALANCE" && availableBalanceNaira < depositNaira) {
+    if (
+      bookingPayMethod === "WALLET_BALANCE" &&
+      availableBalanceNaira < depositNaira
+    ) {
       notify.error(
-        `Insufficient business balance (₦${availableBalanceNaira.toLocaleString()} available). Switch to Card or Bank Transfer.`
+        `Insufficient business balance (₦${availableBalanceNaira.toLocaleString()} available). Switch to Card or Bank Transfer.`,
       );
       return;
     }
@@ -552,17 +578,26 @@ export function NetworkView({
     let cardLast4: string | undefined;
     if (bookingPayMethod === "CARD") {
       const digits = bookingCardNumber.replace(/\D/g, "");
-      if (digits.length < 12 || bookingCardExpiry.trim().length < 4 || bookingCardCvv.replace(/\D/g, "").length < 3) {
-        notify.error("Please enter valid card details (card number, expiry MM/YY, and CVV).");
+      if (
+        digits.length < 12 ||
+        bookingCardExpiry.trim().length < 4 ||
+        bookingCardCvv.replace(/\D/g, "").length < 3
+      ) {
+        notify.error(
+          "Please enter valid card details (card number, expiry MM/YY, and CVV).",
+        );
         return;
       }
       cardLast4 = digits.slice(-4);
     }
 
     const cleanRef = bookingPaymentRef.trim();
-    if (bookingPayMethod === "BANK_TRANSFER" && (!bookingPaymentConfirmed || cleanRef.length < 5)) {
+    if (
+      bookingPayMethod === "BANK_TRANSFER" &&
+      (!bookingPaymentConfirmed || cleanRef.length < 5)
+    ) {
       notify.error(
-        "Complete the bank transfer and enter your transfer reference (min. 5 characters)."
+        "Complete the bank transfer and enter your transfer reference (min. 5 characters).",
       );
       return;
     }
@@ -581,8 +616,10 @@ export function NetworkView({
         totalAmountNaira: totalNaira,
         depositRequiredNaira: depositNaira,
         depositPercent: depositPct,
-        clientType: workspaceRole === "starter" ? "CORPORATE" : "RESELLER_NETWORK",
-        paymentReference: bookingPayMethod === "BANK_TRANSFER" ? cleanRef : undefined,
+        clientType:
+          workspaceRole === "starter" ? "CORPORATE" : "RESELLER_NETWORK",
+        paymentReference:
+          bookingPayMethod === "BANK_TRANSFER" ? cleanRef : undefined,
         cardLast4,
         notes: bookingNotes.trim(),
       });
@@ -595,14 +632,18 @@ export function NetworkView({
               ? `Card •••• ${cardLast4}`
               : "Bank Transfer"
         } (${res.paymentReference}). Booking confirmed with ${supplier.name}!`,
-        "Booking Paid & Confirmed"
+        "Booking Paid & Confirmed",
       );
       setBookingTarget(null);
       setBookingCardNumber("");
       setBookingCardExpiry("");
       setBookingCardCvv("");
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Could not complete booking payment.");
+      notify.error(
+        err instanceof Error
+          ? err.message
+          : "Could not complete booking payment.",
+      );
     } finally {
       setSubmittingBooking(false);
     }
@@ -611,7 +652,7 @@ export function NetworkView({
   const checkSupplierDeliverable = (
     sup: SupplierProfile,
     targetState: string = resellerState,
-    targetLga: string = resellerLga
+    targetLga: string = resellerLga,
   ) => {
     return isTerritoryDeliverable(
       {
@@ -624,7 +665,7 @@ export function NetworkView({
       {
         state: targetState,
         lga: targetLga === "All LGAs" ? undefined : targetLga,
-      }
+      },
     );
   };
 
@@ -666,7 +707,8 @@ export function NetworkView({
 
   // Supplier Messaging Modal
   const [supplierMsgModal, setSupplierMsgModal] = useState(false);
-  const [selectedReseller, setSelectedReseller] = useState<ResellerMirror | null>(null);
+  const [selectedReseller, setSelectedReseller] =
+    useState<ResellerMirror | null>(null);
   const [supplierMsgText, setSupplierMsgText] = useState("");
 
   // Resellers permission states
@@ -883,22 +925,23 @@ export function NetworkView({
 
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
-            {isPro
+        <ViewTitleHeading
+          size="lg"
+          titleHeading={
+            isPro
               ? "My Resellers & Distribution Network"
               : isGrowth
-              ? "Wholesale Network (Resellers & Suppliers)"
-              : "Supplier Network & Wholesale Directory"}
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-            {isPro
+                ? "Wholesale Network (Resellers & Suppliers)"
+                : "Supplier Network & Wholesale Directory"
+          }
+          description={
+            isPro
               ? "Manage your network of independent retailers, mirror your catalog with custom split rules, and track subaccount settlements."
               : isGrowth
-              ? "Manage both your downstream dropshipper network and upstream wholesale suppliers with dynamic Monnify split settlements."
-              : "Partner with verified Nigerian wholesale importers, mirror live product stock, and split payments via Monnify."}
-          </p>
-        </div>
+                ? "Manage both your downstream dropshipper network and upstream wholesale suppliers with dynamic Monnify split settlements."
+                : "Partner with verified Nigerian wholesale importers, mirror live product stock, and split payments via Monnify."
+          }
+        />
         <div className="flex items-center gap-2">
           {onOpenTour && (
             <button
@@ -928,7 +971,10 @@ export function NetworkView({
       </div>
 
       {/* Main Tab Strip: Adapts to Pro (Resellers) vs Starter/Growth/Reseller (Suppliers) */}
-      <div data-tour="network-tabs" className="flex border-b border-gray-200 text-xs font-semibold gap-6 overflow-x-auto pb-0.5">
+      <div
+        data-tour="network-tabs"
+        className="flex border-b border-gray-200 text-xs font-semibold gap-6 overflow-x-auto pb-0.5"
+      >
         {showResellersTab && (
           <button
             onClick={() => setActiveTab("my-resellers")}
@@ -1485,7 +1531,7 @@ export function NetworkView({
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setOpenProductMenuSku((prev) =>
-                                    prev === p.sku ? null : p.sku
+                                    prev === p.sku ? null : p.sku,
                                   );
                                 }}
                                 aria-label="Product actions"
@@ -1508,7 +1554,11 @@ export function NetworkView({
                                     className="w-full px-3.5 py-2 text-xs font-semibold text-gray-800 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2 cursor-pointer"
                                   >
                                     <span>{isSelected ? "✓" : "✨"}</span>
-                                    <span>{isSelected ? "Remove Mirror Selection" : "Mirror SKU to Store"}</span>
+                                    <span>
+                                      {isSelected
+                                        ? "Remove Mirror Selection"
+                                        : "Mirror SKU to Store"}
+                                    </span>
                                   </button>
 
                                   {p.isBookable !== false && (
@@ -1517,7 +1567,10 @@ export function NetworkView({
                                       disabled={!isTierEligibleForBooking(p)}
                                       onClick={() => {
                                         setOpenProductMenuSku(null);
-                                        openSupplierBookingModal(selectedSupplier, p);
+                                        openSupplierBookingModal(
+                                          selectedSupplier,
+                                          p,
+                                        );
                                       }}
                                       className="w-full px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-45 flex items-center gap-2 cursor-pointer"
                                     >
@@ -1603,7 +1656,9 @@ export function NetworkView({
 
             {directoryShippingFilter === "MY_STATE" && (
               <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-gray-100">
-                <span className="font-bold text-gray-900">📍 Target State:</span>
+                <span className="font-bold text-gray-900">
+                  📍 Target State:
+                </span>
                 <select
                   value={resellerState}
                   onChange={(e) => {
@@ -1639,10 +1694,16 @@ export function NetworkView({
           {(() => {
             const q = directorySearch.trim().toLowerCase();
             const filteredSuppliers = directorySuppliers.filter((sup) => {
-              if (directoryShippingFilter === "NATIONWIDE" && sup.shippingScope !== "NATIONWIDE") {
+              if (
+                directoryShippingFilter === "NATIONWIDE" &&
+                sup.shippingScope !== "NATIONWIDE"
+              ) {
                 return false;
               }
-              if (directoryShippingFilter === "MY_STATE" && !isSupplierDeliverable(sup)) {
+              if (
+                directoryShippingFilter === "MY_STATE" &&
+                !isSupplierDeliverable(sup)
+              ) {
                 return false;
               }
               if (!q) return true;
@@ -1655,7 +1716,7 @@ export function NetworkView({
                 (p) =>
                   p.name.toLowerCase().includes(q) ||
                   p.sku.toLowerCase().includes(q) ||
-                  p.category.toLowerCase().includes(q)
+                  p.category.toLowerCase().includes(q),
               );
               return matchesSupplier || matchesProduct;
             });
@@ -1688,8 +1749,8 @@ export function NetworkView({
             }
 
             return (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {filteredSuppliers.map((sup) => {
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {filteredSuppliers.map((sup) => {
                   const deliverable = isSupplierDeliverable(sup);
                   const badge = getShippingBadge(sup);
 
@@ -1803,7 +1864,7 @@ export function NetworkView({
                     </div>
                   );
                 })}
-            </div>
+              </div>
             );
           })()}
         </div>
@@ -1816,15 +1877,13 @@ export function NetworkView({
         <div className="space-y-6">
           <div className="bg-white rounded-3xl border border-gray-100 p-6 sm:p-8 shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-bold text-gray-900">
-                  My Resellers Network
-                </h2>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Manage sub-resellers authorized to mirror your products and
-                  sell downstream.
-                </p>
-              </div>
+              <ViewTitleHeading
+                size="md"
+                titleHeading={"My Resellers Network"}
+                description={
+                  "Manage sub-resellers authorized to mirror your products and sell downstream."
+                }
+              />
               <div className="flex items-center gap-2">
                 <input
                   type="email"
@@ -1924,7 +1983,13 @@ export function NetworkView({
                         <td className="px-5 py-3.5 font-semibold text-gray-900">
                           <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold text-xs flex items-center justify-center shrink-0">
-                              {(mirror.supplierName || mirror.supplierSlug || "R").slice(0, 1).toUpperCase()}
+                              {(
+                                mirror.supplierName ||
+                                mirror.supplierSlug ||
+                                "R"
+                              )
+                                .slice(0, 1)
+                                .toUpperCase()}
                             </div>
                             <div className="min-w-0">
                               <div className="font-bold text-gray-900 group-hover:text-emerald-700 transition-colors truncate">
@@ -1994,16 +2059,23 @@ export function NetworkView({
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3.5">
                   <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-black text-lg flex items-center justify-center shrink-0">
-                    {(selectedReseller.supplierName || selectedReseller.supplierSlug || "R")
+                    {(
+                      selectedReseller.supplierName ||
+                      selectedReseller.supplierSlug ||
+                      "R"
+                    )
                       .slice(0, 1)
                       .toUpperCase()}
                   </div>
                   <div>
                     <h3 className="text-base font-extrabold text-slate-900">
-                      {selectedReseller.supplierName || selectedReseller.supplierSlug}
+                      {selectedReseller.supplierName ||
+                        selectedReseller.supplierSlug}
                     </h3>
                     <p className="text-xs font-mono text-slate-500">
-                      @{selectedReseller.supplierSlug || selectedReseller.supplierId}
+                      @
+                      {selectedReseller.supplierSlug ||
+                        selectedReseller.supplierId}
                     </p>
                   </div>
                 </div>
@@ -2018,19 +2090,25 @@ export function NetworkView({
 
               <div className="grid grid-cols-3 gap-2.5 text-center">
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Mirrored</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">
+                    Mirrored
+                  </div>
                   <div className="text-sm font-black text-slate-900 mt-0.5">
                     {selectedReseller.mirroredProductSkus.length} SKUs
                   </div>
                 </div>
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Markup</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">
+                    Markup
+                  </div>
                   <div className="text-sm font-black text-emerald-700 mt-0.5">
                     +{(selectedReseller.defaultMarkupBps / 100).toFixed(0)}%
                   </div>
                 </div>
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Status</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">
+                    Status
+                  </div>
                   <div className="text-xs font-extrabold text-emerald-700 mt-1">
                     {selectedReseller.status}
                   </div>
@@ -2076,7 +2154,7 @@ export function NetworkView({
               </div>
             </div>
           </div>,
-          document.body
+          document.body,
         )}
 
       {/* Message Supplier Modal */}
@@ -2229,8 +2307,11 @@ export function NetworkView({
                     {bookingTarget.product.name}
                   </h3>
                   <p className="text-[11px] text-gray-500">
-                    Supplier: <strong>{bookingTarget.supplier.name}</strong> · Wholesale Unit Cost:{" "}
-                    <strong>₦{bookingTarget.product.wholesaleCost.toLocaleString()}</strong>
+                    Supplier: <strong>{bookingTarget.supplier.name}</strong> ·
+                    Wholesale Unit Cost:{" "}
+                    <strong>
+                      ₦{bookingTarget.product.wholesaleCost.toLocaleString()}
+                    </strong>
                   </p>
                 </div>
                 <button
@@ -2245,19 +2326,31 @@ export function NetworkView({
               {/* Supplier Enforced Rules Summary */}
               <div className="grid grid-cols-3 gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-center">
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-slate-500">Min. Order (MOQ)</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500">
+                    Min. Order (MOQ)
+                  </div>
                   <div className="text-sm font-black text-slate-900 mt-0.5">
-                    {Math.max(1, bookingTarget.product.moq || bookingTarget.supplier.wholesaleTerms.moqWholesale || 1)} units
+                    {Math.max(
+                      1,
+                      bookingTarget.product.moq ||
+                        bookingTarget.supplier.wholesaleTerms.moqWholesale ||
+                        1,
+                    )}{" "}
+                    units
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-slate-500">Escrow Deposit</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500">
+                    Escrow Deposit
+                  </div>
                   <div className="text-sm font-black text-emerald-700 mt-0.5">
                     {bookingTarget.product.bookingDepositPercent ?? 30}%
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-slate-500">Lead Time</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500">
+                    Lead Time
+                  </div>
                   <div className="text-sm font-black text-slate-900 mt-0.5">
                     {bookingTarget.product.bookingLeadTimeDays ?? 7} days
                   </div>
@@ -2265,7 +2358,10 @@ export function NetworkView({
               </div>
 
               {bookingStep === "DETAILS" ? (
-                <form onSubmit={handleProceedToBookingPayment} className="space-y-4">
+                <form
+                  onSubmit={handleProceedToBookingPayment}
+                  className="space-y-4"
+                >
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-bold text-gray-700 mb-1">
@@ -2288,16 +2384,18 @@ export function NetworkView({
                           Math.max(
                             1,
                             bookingTarget.product.moq ||
-                              bookingTarget.supplier.wholesaleTerms.moqWholesale ||
-                              1
+                              bookingTarget.supplier.wholesaleTerms
+                                .moqWholesale ||
+                              1,
                           ) && (
                           <p className="text-[10px] font-bold text-rose-600 mt-1">
                             Minimum order quantity is{" "}
                             {Math.max(
                               1,
                               bookingTarget.product.moq ||
-                                bookingTarget.supplier.wholesaleTerms.moqWholesale ||
-                                1
+                                bookingTarget.supplier.wholesaleTerms
+                                  .moqWholesale ||
+                                1,
                             )}{" "}
                             units.
                           </p>
@@ -2312,11 +2410,14 @@ export function NetworkView({
                         required
                         min={new Date(
                           Date.now() +
-                            Math.max(1, bookingTarget.product.bookingLeadTimeDays ?? 7) *
+                            Math.max(
+                              1,
+                              bookingTarget.product.bookingLeadTimeDays ?? 7,
+                            ) *
                               24 *
                               60 *
                               60 *
-                              1000
+                              1000,
                         )
                           .toISOString()
                           .slice(0, 10)}
@@ -2342,10 +2443,14 @@ export function NetworkView({
 
                   <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1">
                     <div className="text-[11px] font-semibold text-emerald-900">
-                      Total Value: ₦{(bookingTarget.product.wholesaleCost * bookingQty).toLocaleString()}
+                      Total Value: ₦
+                      {(
+                        bookingTarget.product.wholesaleCost * bookingQty
+                      ).toLocaleString()}
                     </div>
                     <div className="text-xs font-black text-emerald-800">
-                      {(bookingTarget.product.bookingDepositPercent ?? 30) >= 100
+                      {(bookingTarget.product.bookingDepositPercent ?? 30) >=
+                      100
                         ? "Required Full Payment (100%)"
                         : `Required Upfront Escrow Deposit (${bookingTarget.product.bookingDepositPercent ?? 30}%)`}
                       : ₦
@@ -2353,11 +2458,12 @@ export function NetworkView({
                         (bookingTarget.product.wholesaleCost *
                           bookingQty *
                           (bookingTarget.product.bookingDepositPercent ?? 30)) /
-                          100
+                          100,
                       ).toLocaleString()}
                     </div>
                     <p className="text-[10px] text-emerald-700">
-                      🔒 Booking cannot be confirmed until the specified upfront payment is completed.
+                      🔒 Booking cannot be confirmed until the specified upfront
+                      payment is completed.
                     </p>
                   </div>
 
@@ -2378,11 +2484,18 @@ export function NetworkView({
                   </div>
                 </form>
               ) : (
-                <form onSubmit={handleSubmitSupplierBooking} className="space-y-4">
+                <form
+                  onSubmit={handleSubmitSupplierBooking}
+                  className="space-y-4"
+                >
                   {(() => {
-                    const depositPct = bookingTarget.product.bookingDepositPercent ?? 30;
+                    const depositPct =
+                      bookingTarget.product.bookingDepositPercent ?? 30;
                     const depositDue = Math.round(
-                      (bookingTarget.product.wholesaleCost * bookingQty * depositPct) / 100
+                      (bookingTarget.product.wholesaleCost *
+                        bookingQty *
+                        depositPct) /
+                        100,
                     );
                     const hasEnoughWallet = availableBalanceNaira >= depositDue;
                     return (
@@ -2390,14 +2503,19 @@ export function NetworkView({
                         <div className="p-4 rounded-2xl bg-slate-900 text-white flex items-center justify-between gap-3">
                           <div>
                             <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                              Step 2 of 2 · {depositPct >= 100 ? "Full Payment" : `${depositPct}% Upfront Deposit`}
+                              Step 2 of 2 ·{" "}
+                              {depositPct >= 100
+                                ? "Full Payment"
+                                : `${depositPct}% Upfront Deposit`}
                             </div>
                             <div className="text-2xl font-black text-white mt-0.5">
                               ₦{depositDue.toLocaleString()}
                             </div>
                           </div>
                           <div className="text-right text-[11px] text-slate-300">
-                            <div className="font-mono text-emerald-300">{bookingInvoiceCode}</div>
+                            <div className="font-mono text-emerald-300">
+                              {bookingInvoiceCode}
+                            </div>
                             <div>{bookingTarget.supplier.name}</div>
                           </div>
                         </div>
@@ -2406,9 +2524,21 @@ export function NetworkView({
                         <div className="grid grid-cols-3 gap-2">
                           {(
                             [
-                              { id: "WALLET_BALANCE", icon: "💰", label: "Business Balance" },
-                              { id: "CARD", icon: "💳", label: "Debit / Credit Card" },
-                              { id: "BANK_TRANSFER", icon: "🏦", label: "Bank Transfer" },
+                              {
+                                id: "WALLET_BALANCE",
+                                icon: "💰",
+                                label: "Business Balance",
+                              },
+                              {
+                                id: "CARD",
+                                icon: "💳",
+                                label: "Debit / Credit Card",
+                              },
+                              {
+                                id: "BANK_TRANSFER",
+                                icon: "🏦",
+                                label: "Bank Transfer",
+                              },
                             ] as const
                           ).map((pm) => (
                             <button
@@ -2422,7 +2552,9 @@ export function NetworkView({
                               }`}
                             >
                               <div className="text-base">{pm.icon}</div>
-                              <div className="text-[10px] mt-0.5 leading-tight">{pm.label}</div>
+                              <div className="text-[10px] mt-0.5 leading-tight">
+                                {pm.label}
+                              </div>
                             </button>
                           ))}
                         </div>
@@ -2467,7 +2599,7 @@ export function NetworkView({
                                     e.target.value
                                       .replace(/\D/g, "")
                                       .slice(0, 16)
-                                      .replace(/(\d{4})(?=\d)/g, "$1 ")
+                                      .replace(/(\d{4})(?=\d)/g, "$1 "),
                                   )
                                 }
                                 placeholder="5399 4100 0000 0000"
@@ -2484,7 +2616,9 @@ export function NetworkView({
                                   required
                                   maxLength={5}
                                   value={bookingCardExpiry}
-                                  onChange={(e) => setBookingCardExpiry(e.target.value)}
+                                  onChange={(e) =>
+                                    setBookingCardExpiry(e.target.value)
+                                  }
                                   placeholder="08/28"
                                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white font-mono text-xs text-gray-900"
                                 />
@@ -2500,7 +2634,11 @@ export function NetworkView({
                                   maxLength={4}
                                   value={bookingCardCvv}
                                   onChange={(e) =>
-                                    setBookingCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4))
+                                    setBookingCardCvv(
+                                      e.target.value
+                                        .replace(/\D/g, "")
+                                        .slice(0, 4),
+                                    )
                                   }
                                   placeholder="•••"
                                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white font-mono text-xs text-gray-900"
@@ -2515,10 +2653,22 @@ export function NetworkView({
                           <div className="space-y-3">
                             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] space-y-0.5 text-slate-700">
                               <div>
-                                Account: <strong>{bookingTarget.supplier.name} (Caterlog Escrow)</strong>
+                                Account:{" "}
+                                <strong>
+                                  {bookingTarget.supplier.name} (Caterlog
+                                  Escrow)
+                                </strong>
                               </div>
                               <div>
-                                Subaccount: <strong className="font-mono">{bookingTarget.supplier.subAccountCode || "Monnify Escrow Desk"}</strong> · Ref: <strong className="font-mono text-emerald-700">{bookingInvoiceCode}</strong>
+                                Subaccount:{" "}
+                                <strong className="font-mono">
+                                  {bookingTarget.supplier.subAccountCode ||
+                                    "Monnify Escrow Desk"}
+                                </strong>{" "}
+                                · Ref:{" "}
+                                <strong className="font-mono text-emerald-700">
+                                  {bookingInvoiceCode}
+                                </strong>
                               </div>
                             </div>
                             <input
@@ -2526,7 +2676,9 @@ export function NetworkView({
                               required
                               minLength={5}
                               value={bookingPaymentRef}
-                              onChange={(e) => setBookingPaymentRef(e.target.value)}
+                              onChange={(e) =>
+                                setBookingPaymentRef(e.target.value)
+                              }
                               placeholder="Enter bank transfer reference..."
                               className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-mono text-xs text-gray-900"
                             />
@@ -2534,11 +2686,14 @@ export function NetworkView({
                               <input
                                 type="checkbox"
                                 checked={bookingPaymentConfirmed}
-                                onChange={(e) => setBookingPaymentConfirmed(e.target.checked)}
+                                onChange={(e) =>
+                                  setBookingPaymentConfirmed(e.target.checked)
+                                }
                                 className="mt-0.5 rounded text-emerald-600 cursor-pointer"
                               />
                               <span>
-                                I confirm I transferred <strong>₦{depositDue.toLocaleString()}</strong>.
+                                I confirm I transferred{" "}
+                                <strong>₦{depositDue.toLocaleString()}</strong>.
                               </span>
                             </label>
                           </div>
@@ -2556,9 +2711,11 @@ export function NetworkView({
                             type="submit"
                             disabled={
                               submittingBooking ||
-                              (bookingPayMethod === "WALLET_BALANCE" && !hasEnoughWallet) ||
+                              (bookingPayMethod === "WALLET_BALANCE" &&
+                                !hasEnoughWallet) ||
                               (bookingPayMethod === "BANK_TRANSFER" &&
-                                (!bookingPaymentConfirmed || bookingPaymentRef.trim().length < 5))
+                                (!bookingPaymentConfirmed ||
+                                  bookingPaymentRef.trim().length < 5))
                             }
                             className="px-5 py-2.5 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] disabled:opacity-50 text-white font-extrabold cursor-pointer"
                           >
@@ -2574,7 +2731,7 @@ export function NetworkView({
               )}
             </div>
           </div>,
-          document.body
+          document.body,
         )}
     </div>
   );

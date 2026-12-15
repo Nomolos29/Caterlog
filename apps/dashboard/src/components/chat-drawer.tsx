@@ -1,7 +1,13 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import type { BuyerSession, ChatMessage, Order, Product, Vendor } from "@/lib/types";
+import type {
+  BuyerSession,
+  ChatMessage,
+  Order,
+  Product,
+  Vendor,
+} from "@/lib/types";
 import {
   CloseIcon,
   WhatsAppBadgeIcon,
@@ -9,7 +15,7 @@ import {
   FacebookMessengerBadgeIcon,
 } from "./icons";
 import { api, resolveImageUrl } from "@/lib/api";
-import { notify } from "./ui/feedback-provider";
+import { notify } from "./utility/feedback-provider";
 
 export interface ChatDrawerProps {
   isOpen: boolean;
@@ -26,10 +32,13 @@ export interface ChatDrawerProps {
     buyerPhone?: string,
     buyerName?: string,
     attachedImageUrl?: string,
-    sourceChannel?: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK"
+    sourceChannel?: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK",
   ) => Promise<void>;
   onSendVendorManualEcho: (text: string, buyerPhone?: string) => Promise<void>;
-  onSimulateTransfer?: (orderCode: string, amountNaira: number) => Promise<void>;
+  onSimulateTransfer?: (
+    orderCode: string,
+    amountNaira: number,
+  ) => Promise<void>;
   onNavigateToAnalytics?: () => void;
   onNavigateToOrders?: () => void;
 }
@@ -40,14 +49,16 @@ const BUYER_PRESETS = [
     phone: "+2348099887766",
     instagramHandle: "@chidinma_style",
     facebookName: "Chidinma Okafor (Facebook)",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80",
+    avatar:
+      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80",
   },
   {
     name: "Babatunde Adebayo",
     phone: "+2348123456789",
     instagramHandle: "@babatunde_fits",
     facebookName: "Babatunde Adebayo (Facebook)",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80",
+    avatar:
+      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80",
   },
 ];
 
@@ -67,17 +78,25 @@ export function ChatDrawer({
   onNavigateToOrders,
 }: ChatDrawerProps) {
   // Mode: Customer Shopping Mode vs Store Owner Admin Mode
-  const [activeChannel, setActiveChannel] = useState<"BUYER_SHOP_WA" | "VENDOR_ADMIN_WA">("BUYER_SHOP_WA");
+  const [activeChannel, setActiveChannel] = useState<
+    "BUYER_SHOP_WA" | "VENDOR_ADMIN_WA"
+  >("BUYER_SHOP_WA");
   // Social Channel: WhatsApp, Instagram, or Facebook
-  const [activeSocialChannel, setActiveSocialChannel] = useState<"WHATSAPP" | "INSTAGRAM" | "FACEBOOK">("WHATSAPP");
+  const [activeSocialChannel, setActiveSocialChannel] = useState<
+    "WHATSAPP" | "INSTAGRAM" | "FACEBOOK"
+  >("WHATSAPP");
   // Frame Mode: Side Drawer vs Smartphone Device Mockup
   const [frameMode, setFrameMode] = useState<"drawer" | "phone">("drawer");
   // Mobile Controls Collapse State so chat messages have room on mobile phones
   const [mobileControlsExpanded, setMobileControlsExpanded] = useState(false);
   // Thread Filter: Active channel only vs All omnichannel messages
-  const [threadFilter, setThreadFilter] = useState<"ACTIVE_CHANNEL" | "ALL_CHANNELS">("ACTIVE_CHANNEL");
+  const [threadFilter, setThreadFilter] = useState<
+    "ACTIVE_CHANNEL" | "ALL_CHANNELS"
+  >("ACTIVE_CHANNEL");
 
-  const [senderRole, setSenderRole] = useState<"CUSTOMER" | "VENDOR_ASSIST">("CUSTOMER");
+  const [senderRole, setSenderRole] = useState<"CUSTOMER" | "VENDOR_ASSIST">(
+    "CUSTOMER",
+  );
   const [inputText, setInputText] = useState("");
   const [attachedImage, setAttachedImage] = useState("");
   const [sending, setSending] = useState(false);
@@ -111,10 +130,12 @@ export function ChatDrawer({
         }
         notify.success(
           `Voice note processed as ${res.intent}${res.bookingId ? " (Booking created)" : ""}.`,
-          "🎤 Voice Note Processed"
+          "🎤 Voice Note Processed",
         );
       } catch (err) {
-        notify.error(err instanceof Error ? err.message : "Failed to process voice note.");
+        notify.error(
+          err instanceof Error ? err.message : "Failed to process voice note.",
+        );
       } finally {
         setSending(false);
       }
@@ -122,10 +143,13 @@ export function ChatDrawer({
     }
 
     // 3. Otherwise record live microphone audio via MediaRecorder
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
       notify.info(
         "Type a sample voice-note message in the box (e.g. 'I want to book 10 bags for next week') and tap 🎤 to test voice orders & bookings.",
-        "Voice Note Simulator"
+        "Voice Note Simulator",
       );
       return;
     }
@@ -138,7 +162,9 @@ export function ChatDrawer({
       };
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        const blob = new Blob(voiceChunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
         const reader = new FileReader();
         reader.onloadend = async () => {
           const base64 = typeof reader.result === "string" ? reader.result : "";
@@ -153,17 +179,24 @@ export function ChatDrawer({
             });
             if (typeof window !== "undefined" && "BroadcastChannel" in window) {
               const bc = new BroadcastChannel("caterlog_realtime_sync");
-              bc.postMessage({ type: "VOICE_NOTE_PROCESSED", intent: res.intent });
+              bc.postMessage({
+                type: "VOICE_NOTE_PROCESSED",
+                intent: res.intent,
+              });
               bc.close();
             }
             notify.success(
               res.transcript
                 ? `Heard: "${res.transcript}" → ${res.intent}`
                 : "Voice note received.",
-              "🎤 Voice Note Processed"
+              "🎤 Voice Note Processed",
             );
           } catch (err) {
-            notify.error(err instanceof Error ? err.message : "Failed to transcribe voice note.");
+            notify.error(
+              err instanceof Error
+                ? err.message
+                : "Failed to transcribe voice note.",
+            );
           } finally {
             setSending(false);
           }
@@ -176,7 +209,7 @@ export function ChatDrawer({
     } catch {
       notify.warning(
         "Microphone permission denied. You can still type a spoken message in the box and tap 🎤 to simulate a voice note.",
-        "Microphone Unavailable"
+        "Microphone Unavailable",
       );
     }
   };
@@ -236,8 +269,10 @@ export function ChatDrawer({
 
   // Check if there is an order awaiting payment
   const pendingPaymentOrder =
-    orders.find((o) => o.status === "PENDING_PAYMENT" && o.customerPhone === currentBuyerPhone) ||
-    orders.find((o) => o.status === "PENDING_PAYMENT");
+    orders.find(
+      (o) =>
+        o.status === "PENDING_PAYMENT" && o.customerPhone === currentBuyerPhone,
+    ) || orders.find((o) => o.status === "PENDING_PAYMENT");
 
   if (!isOpen) return null;
 
@@ -261,7 +296,10 @@ export function ChatDrawer({
     setSendError(null);
     try {
       if (activeChannel === "VENDOR_ADMIN_WA") {
-        await onSendVendorKeyword(inputText.trim(), attachedImage.trim() || undefined);
+        await onSendVendorKeyword(
+          inputText.trim(),
+          attachedImage.trim() || undefined,
+        );
       } else if (senderRole === "VENDOR_ASSIST") {
         await onSendVendorManualEcho(inputText.trim(), currentBuyerPhone);
       } else {
@@ -269,8 +307,8 @@ export function ChatDrawer({
           activeSocialChannel === "INSTAGRAM"
             ? currentBuyerHandle
             : activeSocialChannel === "FACEBOOK"
-            ? currentBuyerFb
-            : currentBuyerName;
+              ? currentBuyerFb
+              : currentBuyerName;
 
         await rawOnSendBuyerInquiry(
           inputText.trim(),
@@ -278,13 +316,17 @@ export function ChatDrawer({
           currentBuyerPhone,
           effectiveBuyerName,
           attachedImage.trim() || undefined,
-          activeSocialChannel
+          activeSocialChannel,
         );
       }
       setInputText("");
       setAttachedImage("");
     } catch (err) {
-      setSendError(err instanceof Error ? err.message : "Failed to send message. Check API connection.");
+      setSendError(
+        err instanceof Error
+          ? err.message
+          : "Failed to send message. Check API connection.",
+      );
     } finally {
       setSending(false);
     }
@@ -301,8 +343,8 @@ export function ChatDrawer({
           activeSocialChannel === "INSTAGRAM"
             ? currentBuyerHandle
             : activeSocialChannel === "FACEBOOK"
-            ? currentBuyerFb
-            : currentBuyerName;
+              ? currentBuyerFb
+              : currentBuyerName;
 
         await rawOnSendBuyerInquiry(
           msg,
@@ -310,11 +352,13 @@ export function ChatDrawer({
           currentBuyerPhone,
           effectiveBuyerName,
           undefined,
-          activeSocialChannel
+          activeSocialChannel,
         );
       }
     } catch (err) {
-      setSendError(err instanceof Error ? err.message : "Failed to send quick message.");
+      setSendError(
+        err instanceof Error ? err.message : "Failed to send quick message.",
+      );
     } finally {
       setSending(false);
     }
@@ -327,7 +371,9 @@ export function ChatDrawer({
     try {
       const amountNaira = Number(order.totalAmountKobo) / 100;
       await onSimulateTransfer(order.shortCode, amountNaira);
-      setTransferSuccess(`Paid ₦${amountNaira.toLocaleString()} for ${order.shortCode} via ${order.salesChannel || activeSocialChannel}!`);
+      setTransferSuccess(
+        `Paid ₦${amountNaira.toLocaleString()} for ${order.shortCode} via ${order.salesChannel || activeSocialChannel}!`,
+      );
       setTimeout(() => setTransferSuccess(null), 5000);
     } finally {
       setTransferring(false);
@@ -335,23 +381,26 @@ export function ChatDrawer({
   };
 
   // Theming definitions based on activeSocialChannel
-  const isInstagram = activeSocialChannel === "INSTAGRAM" && activeChannel === "BUYER_SHOP_WA";
-  const isFacebook = activeSocialChannel === "FACEBOOK" && activeChannel === "BUYER_SHOP_WA";
-  const isWhatsApp = activeSocialChannel === "WHATSAPP" || activeChannel === "VENDOR_ADMIN_WA";
+  const isInstagram =
+    activeSocialChannel === "INSTAGRAM" && activeChannel === "BUYER_SHOP_WA";
+  const isFacebook =
+    activeSocialChannel === "FACEBOOK" && activeChannel === "BUYER_SHOP_WA";
+  const isWhatsApp =
+    activeSocialChannel === "WHATSAPP" || activeChannel === "VENDOR_ADMIN_WA";
 
   const channelTitle = isInstagram
     ? "Instagram Direct"
     : isFacebook
-    ? "Facebook Messenger"
-    : activeChannel === "VENDOR_ADMIN_WA"
-    ? "WhatsApp Store Owner"
-    : "WhatsApp Business";
+      ? "Facebook Messenger"
+      : activeChannel === "VENDOR_ADMIN_WA"
+        ? "WhatsApp Store Owner"
+        : "WhatsApp Business";
 
   const channelBadgeClass = isInstagram
     ? "bg-gradient-to-r from-purple-500 via-pink-500 to-amber-500 text-white"
     : isFacebook
-    ? "bg-blue-600 text-white"
-    : "bg-emerald-600 text-white";
+      ? "bg-blue-600 text-white"
+      : "bg-emerald-600 text-white";
 
   // Renders the entire simulator viewport content
   const simulatorContent = (
@@ -362,8 +411,8 @@ export function ChatDrawer({
           isInstagram
             ? "bg-gradient-to-r from-[#262626] via-[#1a1a1a] to-[#000000] border-b border-gray-800"
             : isFacebook
-            ? "bg-gradient-to-r from-[#0084FF] to-[#0062BD] border-b border-blue-700"
-            : "bg-[#075E54] border-b border-[#054D44]"
+              ? "bg-gradient-to-r from-[#0084FF] to-[#0062BD] border-b border-blue-700"
+              : "bg-[#075E54] border-b border-[#054D44]"
         }`}
       >
         <div className="flex items-center justify-between">
@@ -394,17 +443,19 @@ export function ChatDrawer({
                   {activeChannel === "VENDOR_ADMIN_WA"
                     ? `${vendor?.businessName || "Caterlog"} (Owner Admin)`
                     : isInstagram
-                    ? `@${(vendor?.businessName || "caterlog_store").toLowerCase().replace(/\s+/g, "_")}`
-                    : isFacebook
-                    ? `${vendor?.businessName || "Caterlog"} Store Page`
-                    : `${vendor?.businessName || "Caterlog"} WhatsApp Co-Pilot`}
+                      ? `@${(vendor?.businessName || "caterlog_store").toLowerCase().replace(/\s+/g, "_")}`
+                      : isFacebook
+                        ? `${vendor?.businessName || "Caterlog"} Store Page`
+                        : `${vendor?.businessName || "Caterlog"} WhatsApp Co-Pilot`}
                 </span>
                 <span className="text-[10px] text-emerald-300">✓</span>
               </div>
               <div className="text-[10px] opacity-80 truncate flex items-center gap-1">
                 <span>{channelTitle}</span>
                 <span>·</span>
-                <span className="text-emerald-300 font-medium">Co-Pilot Online</span>
+                <span className="text-emerald-300 font-medium">
+                  Co-Pilot Online
+                </span>
               </div>
             </div>
           </div>
@@ -421,11 +472,19 @@ export function ChatDrawer({
 
             {/* Device / Frame Mode Toggle */}
             <button
-              onClick={() => setFrameMode((m) => (m === "drawer" ? "phone" : "drawer"))}
+              onClick={() =>
+                setFrameMode((m) => (m === "drawer" ? "phone" : "drawer"))
+              }
               className="hidden sm:inline-flex px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/90 text-[11px] font-semibold transition-colors cursor-pointer"
-              title={frameMode === "drawer" ? "Switch to Smartphone Device Frame" : "Switch to Slide-over Drawer"}
+              title={
+                frameMode === "drawer"
+                  ? "Switch to Smartphone Device Frame"
+                  : "Switch to Slide-over Drawer"
+              }
             >
-              <span>{frameMode === "drawer" ? "📱 Phone Frame" : "📑 Drawer"}</span>
+              <span>
+                {frameMode === "drawer" ? "📱 Phone Frame" : "📑 Drawer"}
+              </span>
             </button>
 
             {/* Close Button */}
@@ -531,8 +590,8 @@ export function ChatDrawer({
                     {activeSocialChannel === "INSTAGRAM"
                       ? currentBuyerHandle
                       : activeSocialChannel === "FACEBOOK"
-                      ? currentBuyerFb
-                      : `${currentBuyerName} (${currentBuyerPhone})`}
+                        ? currentBuyerFb
+                        : `${currentBuyerName} (${currentBuyerPhone})`}
                   </span>
                 </div>
 
@@ -541,12 +600,16 @@ export function ChatDrawer({
                   <button
                     onClick={() =>
                       setThreadFilter((f) =>
-                        f === "ACTIVE_CHANNEL" ? "ALL_CHANNELS" : "ACTIVE_CHANNEL"
+                        f === "ACTIVE_CHANNEL"
+                          ? "ALL_CHANNELS"
+                          : "ACTIVE_CHANNEL",
                       )
                     }
                     className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 cursor-pointer"
                   >
-                    {threadFilter === "ACTIVE_CHANNEL" ? "Active Only" : "All Channels"}
+                    {threadFilter === "ACTIVE_CHANNEL"
+                      ? "Active Only"
+                      : "All Channels"}
                   </button>
                 </div>
               </div>
@@ -626,10 +689,15 @@ export function ChatDrawer({
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
-                  <span className="truncate">Customer Requested Human Store Owner!</span>
+                  <span className="truncate">
+                    Customer Requested Human Store Owner!
+                  </span>
                 </div>
                 <div className="text-[10px] text-amber-700 truncate">
-                  &ldquo;{activeBuyerSession.assistanceInquiry || "Buyer requested assistance"}&rdquo;
+                  &ldquo;
+                  {activeBuyerSession.assistanceInquiry ||
+                    "Buyer requested assistance"}
+                  &rdquo;
                 </div>
               </div>
               <button
@@ -639,19 +707,24 @@ export function ChatDrawer({
                 💬 Assist Customer
               </button>
             </div>
-          ) : activeBuyerSession?.state === "ASSISTING" || activeBuyerSession?.copilotPaused ? (
+          ) : activeBuyerSession?.state === "ASSISTING" ||
+            activeBuyerSession?.copilotPaused ? (
             <div className="bg-blue-50 border border-blue-300 rounded-xl p-2 flex items-center justify-between gap-2 animate-in fade-in">
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-blue-900 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse shrink-0" />
-                  <span className="truncate">Human Owner Assisting · Co-Pilot Paused</span>
+                  <span className="truncate">
+                    Human Owner Assisting · Co-Pilot Paused
+                  </span>
                 </div>
                 <div className="text-[10px] text-blue-700 truncate">
                   Live 1-on-1 human support session active
                 </div>
               </div>
               <button
-                onClick={() => onSendVendorManualEcho("resume", currentBuyerPhone)}
+                onClick={() =>
+                  onSendVendorManualEcho("resume", currentBuyerPhone)
+                }
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] px-2.5 py-1 rounded-lg shrink-0 cursor-pointer shadow-2xs"
               >
                 🤖 Resume Co-Pilot
@@ -661,13 +734,21 @@ export function ChatDrawer({
             <div className="flex items-center justify-between text-[11px] text-gray-700">
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span className="font-semibold text-emerald-900">Co-Pilot Automated Sales Active</span>
+                <span className="font-semibold text-emerald-900">
+                  Co-Pilot Automated Sales Active
+                </span>
               </div>
               <button
-                onClick={() => setSenderRole((r) => (r === "CUSTOMER" ? "VENDOR_ASSIST" : "CUSTOMER"))}
+                onClick={() =>
+                  setSenderRole((r) =>
+                    r === "CUSTOMER" ? "VENDOR_ASSIST" : "CUSTOMER",
+                  )
+                }
                 className="text-[10px] font-bold text-gray-600 hover:text-gray-950 underline cursor-pointer"
               >
-                {senderRole === "VENDOR_ASSIST" ? "Switch to Customer" : "Step in as Owner"}
+                {senderRole === "VENDOR_ASSIST"
+                  ? "Switch to Customer"
+                  : "Step in as Owner"}
               </button>
             </div>
           )}
@@ -688,26 +769,38 @@ export function ChatDrawer({
               </span>
             </div>
             <span className="font-extrabold text-emerald-900 text-sm">
-              ₦{(Number(pendingPaymentOrder.totalAmountKobo) / 100).toLocaleString()}
+              ₦
+              {(
+                Number(pendingPaymentOrder.totalAmountKobo) / 100
+              ).toLocaleString()}
             </span>
           </div>
 
           <div className="text-[11px] text-emerald-800 flex justify-between bg-white/80 p-1.5 rounded-lg border border-emerald-200/80">
             <span>Dynamic Monnify Account:</span>
             <span className="font-mono font-bold text-emerald-950">
-              {pendingPaymentOrder.accountNumber} ({pendingPaymentOrder.bankName})
+              {pendingPaymentOrder.accountNumber} (
+              {pendingPaymentOrder.bankName})
             </span>
           </div>
 
           {/* Dropship / Reseller Split preview if applicable */}
-          {pendingPaymentOrder.supplierShareKobo && Number(pendingPaymentOrder.supplierShareKobo) > 0 && (
-            <div className="text-[10px] text-emerald-700 flex justify-between px-1">
-              <span>Split Settlement:</span>
-              <span>
-                Supplier: ₦{(Number(pendingPaymentOrder.supplierShareKobo) / 100).toLocaleString()} | Reseller: ₦{(Number(pendingPaymentOrder.resellerShareKobo) / 100).toLocaleString()}
-              </span>
-            </div>
-          )}
+          {pendingPaymentOrder.supplierShareKobo &&
+            Number(pendingPaymentOrder.supplierShareKobo) > 0 && (
+              <div className="text-[10px] text-emerald-700 flex justify-between px-1">
+                <span>Split Settlement:</span>
+                <span>
+                  Supplier: ₦
+                  {(
+                    Number(pendingPaymentOrder.supplierShareKobo) / 100
+                  ).toLocaleString()}{" "}
+                  | Reseller: ₦
+                  {(
+                    Number(pendingPaymentOrder.resellerShareKobo) / 100
+                  ).toLocaleString()}
+                </span>
+              </div>
+            )}
 
           {transferSuccess ? (
             <div className="p-2 bg-emerald-600 text-white rounded-lg text-xs font-bold text-center animate-in zoom-in-95">
@@ -737,19 +830,27 @@ export function ChatDrawer({
             {isInstagram ? (
               <>
                 <button
-                  onClick={() => sendQuickMessage("📸 Saw this on your IG Story! Is size 39 in stock?")}
+                  onClick={() =>
+                    sendQuickMessage(
+                      "📸 Saw this on your IG Story! Is size 39 in stock?",
+                    )
+                  }
                   className="px-2 py-1 bg-white border border-pink-200 rounded-lg text-pink-700 hover:bg-pink-50 font-medium cursor-pointer shadow-2xs"
                 >
                   📸 Story Reply
                 </button>
                 <button
-                  onClick={() => sendQuickMessage("Price for Zara Block Heel (SHOE-01)?")}
+                  onClick={() =>
+                    sendQuickMessage("Price for Zara Block Heel (SHOE-01)?")
+                  }
                   className="px-2 py-1 bg-white border border-pink-200 rounded-lg text-pink-700 hover:bg-pink-50 font-medium cursor-pointer shadow-2xs"
                 >
                   🛍️ Product DM
                 </button>
                 <button
-                  onClick={() => sendQuickMessage("How much is shipping to Lekki Phase 1?")}
+                  onClick={() =>
+                    sendQuickMessage("How much is shipping to Lekki Phase 1?")
+                  }
                   className="px-2 py-1 bg-white border border-gray-200 rounded-lg text-gray-700 hover:bg-gray-50 font-medium cursor-pointer shadow-2xs"
                 >
                   🚚 Shipping to Lekki
@@ -776,7 +877,9 @@ export function ChatDrawer({
                   🚀 Get Started
                 </button>
                 <button
-                  onClick={() => sendQuickMessage("Show me shoes and bags in stock")}
+                  onClick={() =>
+                    sendQuickMessage("Show me shoes and bags in stock")
+                  }
                   className="px-2 py-1 bg-white border border-blue-200 rounded-lg text-blue-700 hover:bg-blue-50 font-medium cursor-pointer shadow-2xs"
                 >
                   🛍️ Browse Catalog
@@ -814,7 +917,9 @@ export function ChatDrawer({
                   ))
                 ) : (
                   <button
-                    onClick={() => sendQuickMessage("I want Zara Block Heel (SHOE-01)")}
+                    onClick={() =>
+                      sendQuickMessage("I want Zara Block Heel (SHOE-01)")
+                    }
                     className="px-2 py-1 bg-white border border-gray-200 rounded-lg text-emerald-800 hover:bg-emerald-50 cursor-pointer font-medium shadow-2xs"
                   >
                     Buy Zara Heel
@@ -846,7 +951,9 @@ export function ChatDrawer({
                 </button>
                 <button
                   onClick={() =>
-                    sendQuickMessage("Can I talk to the store owner? I need custom sizing")
+                    sendQuickMessage(
+                      "Can I talk to the store owner? I need custom sizing",
+                    )
                   }
                   className="px-2 py-1 bg-amber-50 border border-amber-300 rounded-lg text-amber-800 hover:bg-amber-100 font-medium cursor-pointer shadow-2xs"
                 >
@@ -891,9 +998,11 @@ export function ChatDrawer({
             <button
               type="button"
               onClick={() => {
-                setInputText("Zara Block Heel, #25000, sizes: 38 (2), 39 (3), 40 (5)");
+                setInputText(
+                  "Zara Block Heel, #25000, sizes: 38 (2), 39 (3), 40 (5)",
+                );
                 setAttachedImage(
-                  "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=600&q=80"
+                  "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=600&q=80",
                 );
               }}
               className="px-2 py-1 bg-emerald-50 border border-emerald-300 rounded-lg text-emerald-900 hover:bg-emerald-100 font-medium cursor-pointer shadow-2xs"
@@ -910,8 +1019,8 @@ export function ChatDrawer({
           isInstagram
             ? "bg-[#fafafa]"
             : isFacebook
-            ? "bg-[#f5f7fa]"
-            : "bg-[#efeae2]"
+              ? "bg-[#f5f7fa]"
+              : "bg-[#efeae2]"
         }`}
       >
         {filteredMessages.length === 0 ? (
@@ -933,10 +1042,12 @@ export function ChatDrawer({
             const isVendor = m.sender === "VENDOR";
             const isBuyer = m.sender === "BUYER";
             const isBot = m.sender === "CATERLOG_BOT";
-            const isRight = activeChannel === "BUYER_SHOP_WA" ? isBuyer : isVendor;
+            const isRight =
+              activeChannel === "BUYER_SHOP_WA" ? isBuyer : isVendor;
 
             // Channel-specific bubble styling
-            let bubbleStyle = "bg-white text-gray-900 border border-gray-200 rounded-2xl";
+            let bubbleStyle =
+              "bg-white text-gray-900 border border-gray-200 rounded-2xl";
 
             if (isRight) {
               if (isInstagram) {
@@ -946,16 +1057,19 @@ export function ChatDrawer({
                 bubbleStyle = "bg-[#0084FF] text-white rounded-2xl shadow-xs";
               } else {
                 // WhatsApp
-                bubbleStyle = "bg-[#dcf8c6] text-gray-900 rounded-xl shadow-2xs border border-[#c3e6aa]";
+                bubbleStyle =
+                  "bg-[#dcf8c6] text-gray-900 rounded-xl shadow-2xs border border-[#c3e6aa]";
               }
             } else {
               // Incoming message (Bot or Vendor)
               if (isInstagram) {
-                bubbleStyle = "bg-gray-100 text-gray-900 border border-gray-200/60 rounded-3xl";
+                bubbleStyle =
+                  "bg-gray-100 text-gray-900 border border-gray-200/60 rounded-3xl";
               } else if (isFacebook) {
                 bubbleStyle = "bg-[#F0F2F5] text-gray-900 rounded-2xl";
               } else {
-                bubbleStyle = "bg-white text-gray-900 border border-gray-200 rounded-xl shadow-2xs";
+                bubbleStyle =
+                  "bg-white text-gray-900 border border-gray-200 rounded-xl shadow-2xs";
               }
             }
 
@@ -964,7 +1078,9 @@ export function ChatDrawer({
                 key={m.id}
                 className={`flex flex-col ${isRight ? "items-end ml-auto" : "items-start"} max-w-[88%] sm:max-w-[85%] min-w-0`}
               >
-                <div className={`p-3 text-xs leading-relaxed max-w-full min-w-0 ${bubbleStyle}`}>
+                <div
+                  className={`p-3 text-xs leading-relaxed max-w-full min-w-0 ${bubbleStyle}`}
+                >
                   {m.imageUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -978,7 +1094,9 @@ export function ChatDrawer({
                     />
                   )}
 
-                  <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.text}</div>
+                  <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                    {m.text}
+                  </div>
 
                   {/* Interactive Quick Replies */}
                   {m.quickReplies && m.quickReplies.length > 0 && (
@@ -1006,12 +1124,20 @@ export function ChatDrawer({
                   )}
 
                   {isBot ? (
-                    <span className="font-semibold text-emerald-700">🤖 Co-Pilot</span>
+                    <span className="font-semibold text-emerald-700">
+                      🤖 Co-Pilot
+                    </span>
                   ) : isVendor ? (
-                    <span className="font-semibold text-blue-700">👑 Store Owner</span>
+                    <span className="font-semibold text-blue-700">
+                      👑 Store Owner
+                    </span>
                   ) : (
                     <span>
-                      {isInstagram ? currentBuyerHandle : isFacebook ? currentBuyerFb : m.sender}
+                      {isInstagram
+                        ? currentBuyerHandle
+                        : isFacebook
+                          ? currentBuyerFb
+                          : m.sender}
                     </span>
                   )}
 
@@ -1025,7 +1151,9 @@ export function ChatDrawer({
                       : "Just now"}
                   </span>
 
-                  {isRight && isWhatsApp && <span className="text-blue-500 font-bold">✓✓</span>}
+                  {isRight && isWhatsApp && (
+                    <span className="text-blue-500 font-bold">✓✓</span>
+                  )}
                 </div>
               </div>
             );
@@ -1043,11 +1171,20 @@ export function ChatDrawer({
       </div>
 
       {/* 7. Input Form & Composer */}
-      <form onSubmit={handleSend} className="p-2.5 sm:p-3 bg-white border-t border-gray-200 space-y-2 shrink-0">
+      <form
+        onSubmit={handleSend}
+        className="p-2.5 sm:p-3 bg-white border-t border-gray-200 space-y-2 shrink-0"
+      >
         {sendError && (
           <div className="px-2.5 py-1.5 bg-rose-50 border border-rose-200 rounded-lg text-[11px] text-rose-700 flex items-center justify-between gap-2">
             <span className="truncate">{sendError}</span>
-            <button type="button" onClick={() => setSendError(null)} className="font-bold shrink-0 cursor-pointer">✕</button>
+            <button
+              type="button"
+              onClick={() => setSendError(null)}
+              className="font-bold shrink-0 cursor-pointer"
+            >
+              ✕
+            </button>
           </div>
         )}
         {/* Attached photo preview */}
@@ -1063,7 +1200,9 @@ export function ChatDrawer({
               <div className="text-[11px] font-semibold text-emerald-900 truncate">
                 Photo attached
               </div>
-              <div className="text-[10px] text-emerald-700 truncate">{attachedImage}</div>
+              <div className="text-[10px] text-emerald-700 truncate">
+                {attachedImage}
+              </div>
             </div>
             <button
               type="button"
@@ -1101,12 +1240,12 @@ export function ChatDrawer({
               activeChannel === "VENDOR_ADMIN_WA"
                 ? "Send command (e.g. Zara Heel, #25000, sizes: 38 (2), 39 (3))..."
                 : senderRole === "VENDOR_ASSIST"
-                ? `Reply as Store Owner to ${currentBuyerName}...`
-                : isInstagram
-                ? `Send message to @${(vendor?.businessName || "caterlog").toLowerCase().replace(/\s+/g, "_")}...`
-                : isFacebook
-                ? "Send a message on Messenger..."
-                : `Message as ${currentBuyerName}...`
+                  ? `Reply as Store Owner to ${currentBuyerName}...`
+                  : isInstagram
+                    ? `Send message to @${(vendor?.businessName || "caterlog").toLowerCase().replace(/\s+/g, "_")}...`
+                    : isFacebook
+                      ? "Send a message on Messenger..."
+                      : `Message as ${currentBuyerName}...`
             }
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
@@ -1120,8 +1259,8 @@ export function ChatDrawer({
               isInstagram
                 ? "bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90"
                 : isFacebook
-                ? "bg-[#0084FF] hover:bg-blue-600"
-                : "bg-[#0d5c3a] hover:bg-[#0b4b2f]"
+                  ? "bg-[#0084FF] hover:bg-blue-600"
+                  : "bg-[#0d5c3a] hover:bg-[#0b4b2f]"
             }`}
           >
             {sending ? "..." : "Send"}

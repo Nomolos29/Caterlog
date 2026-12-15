@@ -2,14 +2,14 @@
 
 import React, { useState, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { TableActionMenu } from "../ui/table-action-menu";
+import { TableActionMenu } from "../utility/table-action-menu";
 import {
   UniversalRecordFilter,
   createDefaultUniversalFilter,
   getUniversalDateWindow,
   matchesUniversalDateFilter,
   type UniversalRecordFilterState,
-} from "../ui/universal-record-filter";
+} from "../utility/universal-record-filter";
 import type {
   VendorAnalytics,
   OrderItem,
@@ -49,7 +49,10 @@ function nairaToKoboBigInt(naira: number): bigint {
   return BigInt(Math.round(naira * 100));
 }
 
-function parseKoboBigInt(koboStr?: string | number | bigint, fallbackNaira = 0): bigint {
+function parseKoboBigInt(
+  koboStr?: string | number | bigint,
+  fallbackNaira = 0,
+): bigint {
   if (typeof koboStr === "bigint") return koboStr;
   if (typeof koboStr === "number") return BigInt(Math.round(koboStr));
   if (typeof koboStr === "string" && koboStr.trim() !== "") {
@@ -69,7 +72,9 @@ function formatKoboToNaira(kobo: bigint): string {
   return `${isNegative ? "-" : ""}₦${Number(wholeNaira).toLocaleString("en-NG")}`;
 }
 
-function resolveDetailedOriginChannel(order: OrderItem): Exclude<OriginChannelId, "ALL"> {
+function resolveDetailedOriginChannel(
+  order: OrderItem,
+): Exclude<OriginChannelId, "ALL"> {
   const ch = (order.salesChannel || "").toUpperCase();
   if (
     ch === "INSTAGRAM" ||
@@ -78,7 +83,10 @@ function resolveDetailedOriginChannel(order: OrderItem): Exclude<OriginChannelId
   ) {
     return "INSTAGRAM_DM_STORY";
   }
-  if (ch === "FACEBOOK" || order.customerPhone?.toLowerCase().startsWith("fb_")) {
+  if (
+    ch === "FACEBOOK" ||
+    order.customerPhone?.toLowerCase().startsWith("fb_")
+  ) {
     return "FACEBOOK_STORY";
   }
   if (
@@ -114,12 +122,16 @@ export function AnalyticsView({
   onNavigateToProducts,
   onOpenTour,
 }: AnalyticsViewProps) {
-  const [recordFilter, setRecordFilter] = useState<UniversalRecordFilterState>(() =>
-    createDefaultUniversalFilter("30D", "SUMMARY")
+  const [recordFilter, setRecordFilter] = useState<UniversalRecordFilterState>(
+    () => createDefaultUniversalFilter("30D", "SUMMARY"),
   );
-  const dateWindow = useMemo(() => getUniversalDateWindow(recordFilter), [recordFilter]);
+  const dateWindow = useMemo(
+    () => getUniversalDateWindow(recordFilter),
+    [recordFilter],
+  );
   const timeRange = dateWindow.label;
-  const activeChannelFilter = (recordFilter.channel || "ALL") as OriginChannelId;
+  const activeChannelFilter = (recordFilter.channel ||
+    "ALL") as OriginChannelId;
   const setActiveChannelFilter = (ch: OriginChannelId) =>
     setRecordFilter((prev) => ({ ...prev, channel: ch }));
   const activeQuestionTab = (recordFilter.group || "SUMMARY") as
@@ -129,12 +141,15 @@ export function AnalyticsView({
     | "MERCHANDISING"
     | "TRUST";
   const setActiveQuestionTab = (
-    tab: "SUMMARY" | "PROFITABILITY" | "FUNNEL" | "MERCHANDISING" | "TRUST"
+    tab: "SUMMARY" | "PROFITABILITY" | "FUNNEL" | "MERCHANDISING" | "TRUST",
   ) => setRecordFilter((prev) => ({ ...prev, group: tab }));
 
   const dateFilteredOrders = useMemo(
-    () => orders.filter((o) => matchesUniversalDateFilter(o.createdAt, recordFilter)),
-    [orders, recordFilter]
+    () =>
+      orders.filter((o) =>
+        matchesUniversalDateFilter(o.createdAt, recordFilter),
+      ),
+    [orders, recordFilter],
   );
 
   const filteredOrders = useMemo(
@@ -142,9 +157,9 @@ export function AnalyticsView({
       activeChannelFilter === "ALL"
         ? dateFilteredOrders
         : dateFilteredOrders.filter(
-            (o) => resolveDetailedOriginChannel(o) === activeChannelFilter
+            (o) => resolveDetailedOriginChannel(o) === activeChannelFilter,
           ),
-    [dateFilteredOrders, activeChannelFilter]
+    [dateFilteredOrders, activeChannelFilter],
   );
 
   const [chartType, setChartType] = useState<"AREA" | "BAR">("AREA");
@@ -159,7 +174,9 @@ export function AnalyticsView({
     if (!queuedBlastSkus.includes(sku)) {
       setQueuedBlastSkus((prev) => [...prev, sku]);
     }
-    setBlastToast(`Queued "${title}" (${sku}) for next Auto-Scheduler Status & Story Blast!`);
+    setBlastToast(
+      `Queued "${title}" (${sku}) for next Auto-Scheduler Status & Story Blast!`,
+    );
     setTimeout(() => setBlastToast(null), 4500);
   };
 
@@ -199,7 +216,8 @@ export function AnalyticsView({
       const isDropshipOrder =
         Boolean(o.isDropship) ||
         o.salesChannel === "RESELLER_NETWORK" ||
-        (o.supplierShareKobo !== undefined && parseKoboBigInt(o.supplierShareKobo) > 0n);
+        (o.supplierShareKobo !== undefined &&
+          parseKoboBigInt(o.supplierShareKobo) > 0n);
 
       if (o.status === "CANCELLED" || o.status === "EXPIRED") {
         cancelledRtoCount += 1;
@@ -226,15 +244,25 @@ export function AnalyticsView({
         }
 
         // Reseller margin & split calculation
-        const suppShare = parseKoboBigInt(o.supplierShareKobo, Math.round(o.totalAmountNaira * 0.72));
-        const feeShare = parseKoboBigInt(o.platformFeeKobo, Math.round(o.totalAmountNaira * 0.02));
-        const resMarkup = totalKobo > suppShare ? totalKobo - suppShare : (totalKobo * 28n) / 100n;
+        const suppShare = parseKoboBigInt(
+          o.supplierShareKobo,
+          Math.round(o.totalAmountNaira * 0.72),
+        );
+        const feeShare = parseKoboBigInt(
+          o.platformFeeKobo,
+          Math.round(o.totalAmountNaira * 0.02),
+        );
+        const resMarkup =
+          totalKobo > suppShare
+            ? totalKobo - suppShare
+            : (totalKobo * 28n) / 100n;
 
         resellerGrossMarkupKobo += resMarkup;
         platformSplitFeeKobo += feeShare;
 
         if (o.status !== "FULFILLED") {
-          pendingCommissionsKobo += resMarkup > feeShare ? resMarkup - feeShare : resMarkup;
+          pendingCommissionsKobo +=
+            resMarkup > feeShare ? resMarkup - feeShare : resMarkup;
         }
       }
     }
@@ -242,18 +270,26 @@ export function AnalyticsView({
     const totalGmvKobo = directRetailGmvKobo + wholesaleDropshipGmvKobo;
     const vendorCogsKobo = (totalGmvKobo * 68n) / 100n;
     const netRealizedRevenueKobo =
-      totalGmvKobo - vendorCogsKobo - platformSplitFeeKobo - returnShippingDeductionsKobo;
+      totalGmvKobo -
+      vendorCogsKobo -
+      platformSplitFeeKobo -
+      returnShippingDeductionsKobo;
     const netResellerEarnedKobo =
       resellerGrossMarkupKobo > platformSplitFeeKobo
         ? resellerGrossMarkupKobo - platformSplitFeeKobo
         : resellerGrossMarkupKobo;
 
     const directSharePercent =
-      totalGmvKobo > 0n ? Number((directRetailGmvKobo * 100n) / totalGmvKobo) : 0;
-    const wholesaleSharePercent = totalGmvKobo > 0n ? 100 - directSharePercent : 0;
+      totalGmvKobo > 0n
+        ? Number((directRetailGmvKobo * 100n) / totalGmvKobo)
+        : 0;
+    const wholesaleSharePercent =
+      totalGmvKobo > 0n ? 100 - directSharePercent : 0;
 
     const liquidSharePercent =
-      totalGmvKobo > 0n ? Number((liquidWithdrawableKobo * 100n) / totalGmvKobo) : 0;
+      totalGmvKobo > 0n
+        ? Number((liquidWithdrawableKobo * 100n) / totalGmvKobo)
+        : 0;
 
     return {
       totalGmvKobo,
@@ -366,7 +402,11 @@ export function AnalyticsView({
       const bucket = origins.find((b) => b.id === originId);
       if (bucket) {
         const kobo = parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira);
-        if (o.status === "PAID" || o.status === "FULFILLED" || o.status === "OUT_FOR_DELIVERY") {
+        if (
+          o.status === "PAID" ||
+          o.status === "FULFILLED" ||
+          o.status === "OUT_FOR_DELIVERY"
+        ) {
           bucket.baseRevenueKobo += kobo;
           bucket.baseOrders += 1;
         }
@@ -374,7 +414,10 @@ export function AnalyticsView({
       }
     }
 
-    const totalChannelGmvKobo = origins.reduce((acc, c) => acc + c.baseRevenueKobo, 0n);
+    const totalChannelGmvKobo = origins.reduce(
+      (acc, c) => acc + c.baseRevenueKobo,
+      0n,
+    );
 
     const enrichedChannels = origins.map((c) => {
       const sharePercent =
@@ -382,8 +425,11 @@ export function AnalyticsView({
           ? Number((c.baseRevenueKobo * 100n) / totalChannelGmvKobo)
           : 0;
       const convRate =
-        c.baseInquiries > 0 ? ((c.baseOrders / c.baseInquiries) * 100).toFixed(1) : "0.0";
-      const aovKobo = c.baseOrders > 0 ? c.baseRevenueKobo / BigInt(c.baseOrders) : 0n;
+        c.baseInquiries > 0
+          ? ((c.baseOrders / c.baseInquiries) * 100).toFixed(1)
+          : "0.0";
+      const aovKobo =
+        c.baseOrders > 0 ? c.baseRevenueKobo / BigInt(c.baseOrders) : 0n;
       return {
         ...c,
         sharePercent,
@@ -394,16 +440,29 @@ export function AnalyticsView({
 
     // Chat-to-Checkout Conversion Funnel Numbers (live)
     const totalInquiriesTriggered =
-      enrichedChannels.reduce((acc, c) => acc + c.baseInquiries, 0) + chatMessages.length;
-    const verifiedMonnifyPaid = enrichedChannels.reduce((acc, c) => acc + c.baseOrders, 0);
-    const expiredLocksCount = rangeOrders.filter((o) => o.status === "EXPIRED").length;
+      enrichedChannels.reduce((acc, c) => acc + c.baseInquiries, 0) +
+      chatMessages.length;
+    const verifiedMonnifyPaid = enrichedChannels.reduce(
+      (acc, c) => acc + c.baseOrders,
+      0,
+    );
+    const expiredLocksCount = rangeOrders.filter(
+      (o) => o.status === "EXPIRED",
+    ).length;
     const reservationsLocked = rangeOrders.length;
     const expiredLockRate =
-      reservationsLocked > 0 ? ((expiredLocksCount / reservationsLocked) * 100).toFixed(1) : "0.0";
+      reservationsLocked > 0
+        ? ((expiredLocksCount / reservationsLocked) * 100).toFixed(1)
+        : "0.0";
 
     // Inactivity Co-Pilot Performance
-    const offlineInquiriesHandled = chatMessages.filter((m) => m.sender === "CATERLOG_BOT").length;
-    const leadsSavedFromDropoff = Math.min(offlineInquiriesHandled, verifiedMonnifyPaid);
+    const offlineInquiriesHandled = chatMessages.filter(
+      (m) => m.sender === "CATERLOG_BOT",
+    ).length;
+    const leadsSavedFromDropoff = Math.min(
+      offlineInquiriesHandled,
+      verifiedMonnifyPaid,
+    );
     const copilotAutonomousRevenueKobo = totalChannelGmvKobo;
 
     return {
@@ -439,18 +498,29 @@ export function AnalyticsView({
   // ============================================================================
   const merchandisingIntel = useMemo(() => {
     const skuList = products.map((p) => {
-      const availableUnits = Math.max(0, (p.stockTotal ?? 0) - (p.stockReserved ?? 0));
-      const unitCostKobo = nairaToKoboBigInt(Math.round(p.basePriceNaira * 0.68));
+      const availableUnits = Math.max(
+        0,
+        (p.stockTotal ?? 0) - (p.stockReserved ?? 0),
+      );
+      const unitCostKobo = nairaToKoboBigInt(
+        Math.round(p.basePriceNaira * 0.68),
+      );
       const stockValuationAtCostKobo = unitCostKobo * BigInt(availableUnits);
       const skuPaidOrders = filteredOrders.filter(
         (o) =>
           o.productSku === p.skuCode &&
-          (o.status === "PAID" || o.status === "OUT_FOR_DELIVERY" || o.status === "FULFILLED")
+          (o.status === "PAID" ||
+            o.status === "OUT_FOR_DELIVERY" ||
+            o.status === "FULFILLED"),
       );
-      const unitsSold = skuPaidOrders.reduce((acc, o) => acc + (o.quantity || 1), 0);
+      const unitsSold = skuPaidOrders.reduce(
+        (acc, o) => acc + (o.quantity || 1),
+        0,
+      );
       const revenueKobo = skuPaidOrders.reduce(
-        (acc, o) => acc + parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira),
-        0n
+        (acc, o) =>
+          acc + parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira),
+        0n,
       );
       const isLowStock = availableUnits > 0 && availableUnits <= 3;
       const isOutOfStock = availableUnits === 0;
@@ -471,9 +541,11 @@ export function AnalyticsView({
 
     const totalStockValuationAtCostKobo = skuList.reduce(
       (acc, item) => acc + item.stockValuationAtCostKobo,
-      0n
+      0n,
     );
-    const lowStockCount = skuList.filter((s) => s.isLowStock || s.isOutOfStock).length;
+    const lowStockCount = skuList.filter(
+      (s) => s.isLowStock || s.isOutOfStock,
+    ).length;
 
     // 72-Hour Promotion Tracker (New Arrivals in 3-day window graduating at >= 30% conversion)
     const promotionTracker = [
@@ -521,7 +593,8 @@ export function AnalyticsView({
         badgeClass: "bg-amber-100 text-amber-900 border-amber-300",
         sku: products[1]?.skuCode || "BAG-01",
         name: products[1]?.name || "Mini Structured Leather Bag",
-        headline: "42% inquiry-to-purchase rate, but only 12 views in the last 48h",
+        headline:
+          "42% inquiry-to-purchase rate, but only 12 views in the last 48h",
         recommendation:
           "High buyer intent when seen, starved of impressions. Queue for your next 6:00 PM WhatsApp Status & IG Story blast.",
         projectedLift: "+₦128,000 est. weekly GMV",
@@ -533,7 +606,8 @@ export function AnalyticsView({
         badgeClass: "bg-emerald-50 text-emerald-900 border-emerald-200",
         sku: products[0]?.skuCode || "SHOE-01",
         name: products[0]?.name || "Zara Block Heel (Party Edition)",
-        headline: "Rising regional trend in Lagos & Abuja (+64% category demand for December events)",
+        headline:
+          "Rising regional trend in Lagos & Abuja (+64% category demand for December events)",
         recommendation:
           "Include in a 4-in-1 Best-Seller Collage Grid with automated #CL-CODE reply trigger.",
         projectedLift: "+3.2x inquiry velocity",
@@ -545,7 +619,8 @@ export function AnalyticsView({
         badgeClass: "bg-gray-100 text-gray-800 border-gray-200",
         sku: products[2]?.skuCode || "FLASK-01",
         name: products[2]?.name || "Smart Vacuum Temperature Flask",
-        headline: "Slow-moving in single units, but converting at 38% for 3+ bundle inquiries",
+        headline:
+          "Slow-moving in single units, but converting at 38% for 3+ bundle inquiries",
         recommendation:
           "Blast a New Arrival Spotlight featuring corporate & family bundle pricing.",
         projectedLift: "+₦85,000 bundle revenue",
@@ -589,10 +664,11 @@ export function AnalyticsView({
       financialHealth.paidOrdersCount > 0
         ? Number(
             (
-              ((financialHealth.deliveredOrdersCount + financialHealth.awaitingDeliveryCount) /
+              ((financialHealth.deliveredOrdersCount +
+                financialHealth.awaitingDeliveryCount) /
                 Math.max(1, financialHealth.paidOrdersCount)) *
               100
-            ).toFixed(1)
+            ).toFixed(1),
           )
         : 100;
     const disputeRatePct = trustTier?.disputeRatePercent ?? 0;
@@ -600,27 +676,31 @@ export function AnalyticsView({
       cleanOrdersCompleted >= level2Target
         ? "LEVEL_2_INSTANT"
         : cleanOrdersCompleted >= level1Target
-        ? "LEVEL_1_DISPATCH"
-        : "LEVEL_0_DELIVERY";
+          ? "LEVEL_1_DISPATCH"
+          : "LEVEL_0_DELIVERY";
 
     const progressToLevel2Pct = Math.min(
       100,
-      Math.round((cleanOrdersCompleted / level2Target) * 100)
+      Math.round((cleanOrdersCompleted / level2Target) * 100),
     );
 
     const topResellers = resellerMirrors.map((mirror) => {
       const mirrorOrders = filteredOrders.filter(
         (o) =>
-          (o.status === "PAID" || o.status === "OUT_FOR_DELIVERY" || o.status === "FULFILLED") &&
+          (o.status === "PAID" ||
+            o.status === "OUT_FOR_DELIVERY" ||
+            o.status === "FULFILLED") &&
           (o.isDropship || o.salesChannel === "RESELLER_NETWORK") &&
           (mirror.mirroredProductSkus.length === 0 ||
-            mirror.mirroredProductSkus.includes(o.productSku))
+            mirror.mirroredProductSkus.includes(o.productSku)),
       );
       const gmvKobo = mirrorOrders.reduce(
-        (acc, o) => acc + parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira),
-        0n
+        (acc, o) =>
+          acc + parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira),
+        0n,
       );
-      const resellerCommissionKobo = (gmvKobo * BigInt(mirror.defaultMarkupBps || 0)) / 10000n;
+      const resellerCommissionKobo =
+        (gmvKobo * BigInt(mirror.defaultMarkupBps || 0)) / 10000n;
       return {
         id: mirror.id,
         name: mirror.supplierName || mirror.supplierSlug || mirror.supplierId,
@@ -654,7 +734,7 @@ export function AnalyticsView({
     }
     const totalTerritoryGmv = Array.from(territoryMap.values()).reduce(
       (acc, t) => acc + t.gmvKobo,
-      0n
+      0n,
     );
     const geofencedTerritories = Array.from(territoryMap.entries())
       .map(([state, data]) => ({
@@ -689,36 +769,120 @@ export function AnalyticsView({
   const handleExportCsv = () => {
     const headers = ["Section", "Metric", "Value", "Notes / Period"];
     const rows = [
-      ["1. Financial Health", "Total GMV (PAID)", formatKoboToNaira(financialHealth.totalGmvKobo), timeRange],
-      ["1. Financial Health", "Direct Retail Sales", formatKoboToNaira(financialHealth.directRetailGmvKobo), `${financialHealth.directSharePercent}% of GMV`],
-      ["1. Financial Health", "Wholesale/Dropship Volume", formatKoboToNaira(financialHealth.wholesaleDropshipGmvKobo), `${financialHealth.wholesaleSharePercent}% of GMV`],
-      ["1. Financial Health", "Net Realized Revenue", formatKoboToNaira(financialHealth.netRealizedRevenueKobo), "After COGS, Split Fees & RTO"],
-      ["1. Financial Health", "Liquid Withdrawable Cash", formatKoboToNaira(financialHealth.liquidWithdrawableKobo), `${financialHealth.deliveredOrdersCount} DELIVERED orders`],
-      ["1. Financial Health", "Trust-Held Escrow Funds", formatKoboToNaira(financialHealth.trustHeldEscrowKobo), `${financialHealth.awaitingDeliveryCount} awaiting delivery`],
-      ["1. Financial Health", "Reseller Net Markup Earned", formatKoboToNaira(financialHealth.netResellerEarnedKobo), "Net of platform split fees"],
-      ["1. Financial Health", "RTO & Refund Loss Ledger", formatKoboToNaira(financialHealth.totalRtoLossKobo), `${financialHealth.cancelledRtoCount} cancelled/RTO packages`],
-      ["2. Conversion Funnel", "Inquiries / #CL-CODE Triggers", String(funnelAndChannels.funnel.totalInquiriesTriggered), "Top of funnel"],
-      ["2. Conversion Funnel", "15-Min Reservation Locks", String(funnelAndChannels.funnel.reservationsLocked), `${funnelAndChannels.funnel.inquiryToLockPct}% lock rate`],
-      ["2. Conversion Funnel", "Verified Monnify Paid", String(funnelAndChannels.funnel.verifiedMonnifyPaid), `${funnelAndChannels.funnel.lockToPaidPct}% settlement rate`],
-      ["2. Conversion Funnel", "Expired 15-Min Lock Rate", `${funnelAndChannels.funnel.expiredLockRate}%`, `${funnelAndChannels.funnel.expiredLocksCount} timed out`],
-      ["2. Conversion Funnel", "Inactivity Co-Pilot Closed Revenue", formatKoboToNaira(funnelAndChannels.copilot.copilotAutonomousRevenueKobo), `${funnelAndChannels.copilot.leadsSavedFromDropoff} offline leads saved`],
-      ["3. Merchandising", "Remaining Stock Valuation (At Cost)", formatKoboToNaira(merchandisingIntel.totalStockValuationAtCostKobo), `${merchandisingIntel.lowStockCount} low/OOS alerts`],
-      ["4. Trust & Network", "Clean Orders Completed", `${trustAndNetwork.cleanOrdersCompleted} / ${trustAndNetwork.level2Target}`, `Dispute rate ${trustAndNetwork.disputeRatePct}% (<2%)`],
+      [
+        "1. Financial Health",
+        "Total GMV (PAID)",
+        formatKoboToNaira(financialHealth.totalGmvKobo),
+        timeRange,
+      ],
+      [
+        "1. Financial Health",
+        "Direct Retail Sales",
+        formatKoboToNaira(financialHealth.directRetailGmvKobo),
+        `${financialHealth.directSharePercent}% of GMV`,
+      ],
+      [
+        "1. Financial Health",
+        "Wholesale/Dropship Volume",
+        formatKoboToNaira(financialHealth.wholesaleDropshipGmvKobo),
+        `${financialHealth.wholesaleSharePercent}% of GMV`,
+      ],
+      [
+        "1. Financial Health",
+        "Net Realized Revenue",
+        formatKoboToNaira(financialHealth.netRealizedRevenueKobo),
+        "After COGS, Split Fees & RTO",
+      ],
+      [
+        "1. Financial Health",
+        "Liquid Withdrawable Cash",
+        formatKoboToNaira(financialHealth.liquidWithdrawableKobo),
+        `${financialHealth.deliveredOrdersCount} DELIVERED orders`,
+      ],
+      [
+        "1. Financial Health",
+        "Trust-Held Escrow Funds",
+        formatKoboToNaira(financialHealth.trustHeldEscrowKobo),
+        `${financialHealth.awaitingDeliveryCount} awaiting delivery`,
+      ],
+      [
+        "1. Financial Health",
+        "Reseller Net Markup Earned",
+        formatKoboToNaira(financialHealth.netResellerEarnedKobo),
+        "Net of platform split fees",
+      ],
+      [
+        "1. Financial Health",
+        "RTO & Refund Loss Ledger",
+        formatKoboToNaira(financialHealth.totalRtoLossKobo),
+        `${financialHealth.cancelledRtoCount} cancelled/RTO packages`,
+      ],
+      [
+        "2. Conversion Funnel",
+        "Inquiries / #CL-CODE Triggers",
+        String(funnelAndChannels.funnel.totalInquiriesTriggered),
+        "Top of funnel",
+      ],
+      [
+        "2. Conversion Funnel",
+        "15-Min Reservation Locks",
+        String(funnelAndChannels.funnel.reservationsLocked),
+        `${funnelAndChannels.funnel.inquiryToLockPct}% lock rate`,
+      ],
+      [
+        "2. Conversion Funnel",
+        "Verified Monnify Paid",
+        String(funnelAndChannels.funnel.verifiedMonnifyPaid),
+        `${funnelAndChannels.funnel.lockToPaidPct}% settlement rate`,
+      ],
+      [
+        "2. Conversion Funnel",
+        "Expired 15-Min Lock Rate",
+        `${funnelAndChannels.funnel.expiredLockRate}%`,
+        `${funnelAndChannels.funnel.expiredLocksCount} timed out`,
+      ],
+      [
+        "2. Conversion Funnel",
+        "Inactivity Co-Pilot Closed Revenue",
+        formatKoboToNaira(
+          funnelAndChannels.copilot.copilotAutonomousRevenueKobo,
+        ),
+        `${funnelAndChannels.copilot.leadsSavedFromDropoff} offline leads saved`,
+      ],
+      [
+        "3. Merchandising",
+        "Remaining Stock Valuation (At Cost)",
+        formatKoboToNaira(merchandisingIntel.totalStockValuationAtCostKobo),
+        `${merchandisingIntel.lowStockCount} low/OOS alerts`,
+      ],
+      [
+        "4. Trust & Network",
+        "Clean Orders Completed",
+        `${trustAndNetwork.cleanOrdersCompleted} / ${trustAndNetwork.level2Target}`,
+        `Dispute rate ${trustAndNetwork.disputeRatePct}% (<2%)`,
+      ],
     ];
 
     const csv =
       "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((r) => r.map((v) => `"${v}"`).join(","))].join("\n");
+      [
+        headers.join(","),
+        ...rows.map((r) => r.map((v) => `"${v}"`).join(",")),
+      ].join("\n");
     const link = document.createElement("a");
     link.setAttribute("href", encodeURI(csv));
-    link.setAttribute("download", `caterlog-merchant-analytics-${timeRange.toLowerCase()}.csv`);
+    link.setAttribute(
+      "download",
+      `caterlog-merchant-analytics-${timeRange.toLowerCase()}.csv`,
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
-  const showSection = (sec: "PROFITABILITY" | "FUNNEL" | "MERCHANDISING" | "TRUST") =>
-    activeQuestionTab === sec;
+  const showSection = (
+    sec: "PROFITABILITY" | "FUNNEL" | "MERCHANDISING" | "TRUST",
+  ) => activeQuestionTab === sec;
 
   // ============================================================================
   // 5. LIVE CHART SERIES GENERATOR (RESPONDS TO TIME RANGE, CHANNEL & ORDERS)
@@ -726,7 +890,20 @@ export function AnalyticsView({
   const chartData = useMemo(() => {
     const now = new Date();
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const monthNames = [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec",
+    ];
 
     const buckets: Array<{
       label: string;
@@ -751,7 +928,11 @@ export function AnalyticsView({
       }
     } else if (recordFilter.preset === "7D") {
       for (let i = 6; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const d = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate() - i,
+        );
         const startMs = d.getTime();
         buckets.push({
           label: i === 0 ? "Today" : dayNames[d.getDay()] || "",
@@ -761,8 +942,15 @@ export function AnalyticsView({
           ordersCount: 0,
         });
       }
-    } else if (dateWindow.startMs !== null && dateWindow.endMs !== null && recordFilter.preset !== "THIS_YEAR") {
-      const spanMs = Math.max(24 * 60 * 60 * 1000, dateWindow.endMs - dateWindow.startMs);
+    } else if (
+      dateWindow.startMs !== null &&
+      dateWindow.endMs !== null &&
+      recordFilter.preset !== "THIS_YEAR"
+    ) {
+      const spanMs = Math.max(
+        24 * 60 * 60 * 1000,
+        dateWindow.endMs - dateWindow.startMs,
+      );
       const bucketCount = 8;
       const stepMs = spanMs / bucketCount;
       for (let i = 0; i < bucketCount; i++) {
@@ -800,12 +988,17 @@ export function AnalyticsView({
       ) {
         continue;
       }
-      if (activeChannelFilter !== "ALL" && resolveDetailedOriginChannel(o) !== activeChannelFilter) {
+      if (
+        activeChannelFilter !== "ALL" &&
+        resolveDetailedOriginChannel(o) !== activeChannelFilter
+      ) {
         continue;
       }
       const ts = new Date(o.createdAt).getTime();
       if (Number.isNaN(ts)) continue;
-      const b = buckets.find((bucket) => ts >= bucket.startMs && ts < bucket.endMs);
+      const b = buckets.find(
+        (bucket) => ts >= bucket.startMs && ts < bucket.endMs,
+      );
       if (b) {
         // Only count cash that belongs to this tier (excludes shipping fee & supplier cost for resellers)
         const subtotalNaira = Number(o.subtotalKobo || 0) / 100;
@@ -849,12 +1042,12 @@ export function AnalyticsView({
     const paidCnt = financialHealth.deliveredOrdersCount;
     const escrowCnt = financialHealth.awaitingDeliveryCount;
     const pendingFiltered = filteredOrders.filter(
-      (o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID"
+      (o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID",
     );
     const pendingCnt = pendingFiltered.length;
     const pendingTotalKobo = pendingFiltered.reduce(
       (sum, o) => sum + parseKoboBigInt(o.totalAmountKobo, o.totalAmountNaira),
-      0n
+      0n,
     );
     const expiredRtoCnt = financialHealth.cancelledRtoCount;
     const totalStatusCnt = paidCnt + escrowCnt + pendingCnt + expiredRtoCnt;
@@ -867,7 +1060,9 @@ export function AnalyticsView({
         count: paidCnt,
         pct: totalStatusCnt > 0 ? Math.round((paidCnt / safeDenom) * 100) : 0,
         color: "#0d5c3a",
-        amountFormatted: formatKoboToNaira(financialHealth.liquidWithdrawableKobo),
+        amountFormatted: formatKoboToNaira(
+          financialHealth.liquidWithdrawableKobo,
+        ),
       },
       {
         id: "ESCROW",
@@ -881,7 +1076,8 @@ export function AnalyticsView({
         id: "PENDING",
         label: "Awaiting Transfer (15m Lock)",
         count: pendingCnt,
-        pct: totalStatusCnt > 0 ? Math.round((pendingCnt / safeDenom) * 100) : 0,
+        pct:
+          totalStatusCnt > 0 ? Math.round((pendingCnt / safeDenom) * 100) : 0,
         color: "#f59e0b",
         amountFormatted: formatKoboToNaira(pendingTotalKobo),
       },
@@ -889,7 +1085,10 @@ export function AnalyticsView({
         id: "EXPIRED",
         label: "Expired / RTO Cancelled",
         count: expiredRtoCnt,
-        pct: totalStatusCnt > 0 ? Math.round((expiredRtoCnt / safeDenom) * 100) : 0,
+        pct:
+          totalStatusCnt > 0
+            ? Math.round((expiredRtoCnt / safeDenom) * 100)
+            : 0,
         color: "#e11d48",
         amountFormatted: formatKoboToNaira(financialHealth.totalRtoLossKobo),
       },
@@ -935,7 +1134,9 @@ export function AnalyticsView({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            Answers the 4 critical merchant questions: Am I profitable, what is moving, where are customers dropping off, and how close am I to instant payouts?
+            Answers the 4 critical merchant questions: Am I profitable, what is
+            moving, where are customers dropping off, and how close am I to
+            instant payouts?
           </p>
         </div>
 
@@ -1017,7 +1218,9 @@ export function AnalyticsView({
               </div>
               <div className="flex items-center justify-between pt-2.5 border-t border-gray-100 text-[11px] font-bold text-[#0d5c3a]">
                 <span>Click for Profit Digest</span>
-                <span className="group-hover:translate-x-0.5 transition-transform">→</span>
+                <span className="group-hover:translate-x-0.5 transition-transform">
+                  →
+                </span>
               </div>
             </div>
 
@@ -1047,7 +1250,9 @@ export function AnalyticsView({
               </div>
               <div className="flex items-center justify-between pt-2.5 border-t border-gray-100 text-[11px] font-bold text-[#0d5c3a]">
                 <span>Inspect Escrow Split</span>
-                <span className="group-hover:translate-x-0.5 transition-transform">→</span>
+                <span className="group-hover:translate-x-0.5 transition-transform">
+                  →
+                </span>
               </div>
             </div>
 
@@ -1075,7 +1280,9 @@ export function AnalyticsView({
               </div>
               <div className="flex items-center justify-between pt-2.5 border-t border-gray-100 text-[11px] font-bold text-[#0d5c3a]">
                 <span>Open Funnel Digest</span>
-                <span className="group-hover:translate-x-0.5 transition-transform">→</span>
+                <span className="group-hover:translate-x-0.5 transition-transform">
+                  →
+                </span>
               </div>
             </div>
 
@@ -1094,7 +1301,8 @@ export function AnalyticsView({
               </div>
               <div className="my-3">
                 <div className="text-2xl font-extrabold text-gray-900">
-                  {trustAndNetwork.cleanOrdersCompleted} / {trustAndNetwork.level2Target}
+                  {trustAndNetwork.cleanOrdersCompleted} /{" "}
+                  {trustAndNetwork.level2Target}
                 </div>
                 <div className="text-xs text-gray-500 mt-0.5">
                   {trustAndNetwork.progressToLevel2Pct}% to 0-Sec Instant Split
@@ -1102,7 +1310,9 @@ export function AnalyticsView({
               </div>
               <div className="flex items-center justify-between pt-2.5 border-t border-gray-100 text-[11px] font-bold text-[#0d5c3a]">
                 <span>Open Trust &amp; Rep Digest</span>
-                <span className="group-hover:translate-x-0.5 transition-transform">→</span>
+                <span className="group-hover:translate-x-0.5 transition-transform">
+                  →
+                </span>
               </div>
             </div>
           </div>
@@ -1121,12 +1331,14 @@ export function AnalyticsView({
                       {timeRange} ·{" "}
                       {activeChannelFilter === "ALL"
                         ? "All Channels"
-                        : funnelAndChannels.channels.find((c) => c.id === activeChannelFilter)
-                            ?.shortLabel}
+                        : funnelAndChannels.channels.find(
+                            (c) => c.id === activeChannelFilter,
+                          )?.shortLabel}
                     </span>
                   </div>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Hover or tap any data point to inspect period GMV, net profit, and paid order count
+                    Hover or tap any data point to inspect period GMV, net
+                    profit, and paid order count
                   </p>
                 </div>
 
@@ -1160,14 +1372,17 @@ export function AnalyticsView({
               {/* Active Hover Readout Pill */}
               {(() => {
                 const activePt =
-                  hoveredBucketIdx !== null && chartData.series[hoveredBucketIdx]
+                  hoveredBucketIdx !== null &&
+                  chartData.series[hoveredBucketIdx]
                     ? chartData.series[hoveredBucketIdx]!
                     : chartData.series[chartData.series.length - 1]!;
                 return (
                   <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200/70 text-xs">
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#0d5c3a]" />
-                      <span className="font-bold text-gray-900">Period: {activePt.label}</span>
+                      <span className="font-bold text-gray-900">
+                        Period: {activePt.label}
+                      </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-4">
                       <div>
@@ -1184,7 +1399,9 @@ export function AnalyticsView({
                       </div>
                       <div>
                         <span className="text-gray-500">Orders: </span>
-                        <strong className="text-gray-900">{activePt.ordersCount} paid</strong>
+                        <strong className="text-gray-900">
+                          {activePt.ordersCount} paid
+                        </strong>
                       </div>
                     </div>
                   </div>
@@ -1195,9 +1412,15 @@ export function AnalyticsView({
               {(() => {
                 const pts = chartData.series.map((s, idx) => {
                   const x =
-                    Math.round((idx / Math.max(1, chartData.series.length - 1)) * 520) + 30;
-                  const yRev = Math.round(165 - (s.revenueNaira / chartData.maxRevenue) * 130);
-                  const yProf = Math.round(165 - (s.netProfitNaira / chartData.maxRevenue) * 130);
+                    Math.round(
+                      (idx / Math.max(1, chartData.series.length - 1)) * 520,
+                    ) + 30;
+                  const yRev = Math.round(
+                    165 - (s.revenueNaira / chartData.maxRevenue) * 130,
+                  );
+                  const yProf = Math.round(
+                    165 - (s.netProfitNaira / chartData.maxRevenue) * 130,
+                  );
                   return { ...s, idx, x, yRev, yProf };
                 });
 
@@ -1218,9 +1441,23 @@ export function AnalyticsView({
                         onMouseLeave={() => setHoveredBucketIdx(null)}
                       >
                         <defs>
-                          <linearGradient id="analyticsAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#0d5c3a" stopOpacity="0.28" />
-                            <stop offset="100%" stopColor="#00c068" stopOpacity="0.02" />
+                          <linearGradient
+                            id="analyticsAreaGrad"
+                            x1="0"
+                            y1="0"
+                            x2="0"
+                            y2="1"
+                          >
+                            <stop
+                              offset="0%"
+                              stopColor="#0d5c3a"
+                              stopOpacity="0.28"
+                            />
+                            <stop
+                              offset="100%"
+                              stopColor="#00c068"
+                              stopOpacity="0.02"
+                            />
                           </linearGradient>
                         </defs>
 
@@ -1279,7 +1516,9 @@ export function AnalyticsView({
                                 <g
                                   key={p.idx}
                                   className="cursor-pointer"
-                                  onMouseEnter={() => setHoveredBucketIdx(p.idx)}
+                                  onMouseEnter={() =>
+                                    setHoveredBucketIdx(p.idx)
+                                  }
                                   onClick={() => setHoveredBucketIdx(p.idx)}
                                 >
                                   {isHovered && (
@@ -1316,7 +1555,10 @@ export function AnalyticsView({
                         ) : (
                           <>
                             {pts.map((p) => {
-                              const barWidth = Math.max(14, Math.round(360 / pts.length));
+                              const barWidth = Math.max(
+                                14,
+                                Math.round(360 / pts.length),
+                              );
                               const revHeight = Math.max(6, 172 - p.yRev);
                               const profHeight = Math.max(4, 172 - p.yProf);
                               const isHovered = hoveredBucketIdx === p.idx;
@@ -1324,7 +1566,9 @@ export function AnalyticsView({
                                 <g
                                   key={p.idx}
                                   className="cursor-pointer"
-                                  onMouseEnter={() => setHoveredBucketIdx(p.idx)}
+                                  onMouseEnter={() =>
+                                    setHoveredBucketIdx(p.idx)
+                                  }
                                   onClick={() => setHoveredBucketIdx(p.idx)}
                                 >
                                   <rect
@@ -1360,7 +1604,9 @@ export function AnalyticsView({
                           onMouseEnter={() => setHoveredBucketIdx(p.idx)}
                           onClick={() => setHoveredBucketIdx(p.idx)}
                           className={`cursor-pointer transition-colors ${
-                            hoveredBucketIdx === p.idx ? "text-[#0d5c3a] font-extrabold" : ""
+                            hoveredBucketIdx === p.idx
+                              ? "text-[#0d5c3a] font-extrabold"
+                              : ""
                           }`}
                         >
                           {p.label}
@@ -1423,7 +1669,8 @@ export function AnalyticsView({
                     />
                     {chartData.donutSegments.map((seg) => {
                       const isActive =
-                        activeChannelFilter === "ALL" || activeChannelFilter === seg.id;
+                        activeChannelFilter === "ALL" ||
+                        activeChannelFilter === seg.id;
                       return (
                         <circle
                           key={seg.id}
@@ -1432,14 +1679,16 @@ export function AnalyticsView({
                           r="15.9155"
                           fill="transparent"
                           stroke={seg.color}
-                          strokeWidth={activeChannelFilter === seg.id ? "6.8" : "5.5"}
+                          strokeWidth={
+                            activeChannelFilter === seg.id ? "6.8" : "5.5"
+                          }
                           strokeDasharray={`${seg.pct} ${100 - seg.pct}`}
                           strokeDashoffset={-seg.startPct}
                           strokeOpacity={isActive ? 1 : 0.28}
                           className="cursor-pointer transition-all duration-300"
                           onClick={() =>
                             setActiveChannelFilter(
-                              activeChannelFilter === seg.id ? "ALL" : seg.id
+                              activeChannelFilter === seg.id ? "ALL" : seg.id,
                             )
                           }
                         >
@@ -1452,11 +1701,16 @@ export function AnalyticsView({
                     <span className="text-[10px] font-bold uppercase text-gray-400">
                       {activeChannelFilter === "ALL"
                         ? "Total GMV"
-                        : chartData.donutSegments.find((d) => d.id === activeChannelFilter)
-                            ?.shortLabel}
+                        : chartData.donutSegments.find(
+                            (d) => d.id === activeChannelFilter,
+                          )?.shortLabel}
                     </span>
                     <span className="text-sm font-black text-gray-900 mt-0.5">
-                      ₦{Math.round(chartData.activeGmvNaira / 1000).toLocaleString()}k
+                      ₦
+                      {Math.round(
+                        chartData.activeGmvNaira / 1000,
+                      ).toLocaleString()}
+                      k
                     </span>
                     <span className="text-[10px] font-semibold text-emerald-700">
                       {chartData.activeOrderCount} orders
@@ -1487,7 +1741,9 @@ export function AnalyticsView({
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: seg.color }}
                         />
-                        <span className="truncate text-gray-800">{seg.shortLabel}</span>
+                        <span className="truncate text-gray-800">
+                          {seg.shortLabel}
+                        </span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="font-bold text-gray-900">
@@ -1525,7 +1781,10 @@ export function AnalyticsView({
                 {chartData.statusSegments.map((st) => (
                   <div
                     key={st.id}
-                    style={{ width: `${Math.max(4, st.pct)}%`, backgroundColor: st.color }}
+                    style={{
+                      width: `${Math.max(4, st.pct)}%`,
+                      backgroundColor: st.color,
+                    }}
                     className="h-full first:rounded-l-full last:rounded-r-full transition-all duration-300"
                     title={`${st.label}: ${st.count} (${st.pct}%)`}
                   />
@@ -1544,8 +1803,12 @@ export function AnalyticsView({
                         style={{ backgroundColor: st.color }}
                       />
                       <div>
-                        <div className="font-bold text-gray-900 text-[11px]">{st.label}</div>
-                        <div className="text-[10px] text-gray-400">{st.count} orders ({st.pct}%)</div>
+                        <div className="font-bold text-gray-900 text-[11px]">
+                          {st.label}
+                        </div>
+                        <div className="text-[10px] text-gray-400">
+                          {st.count} orders ({st.pct}%)
+                        </div>
                       </div>
                     </div>
                     <span className="font-extrabold text-gray-900 text-xs">
@@ -1599,15 +1862,20 @@ export function AnalyticsView({
                     count: funnelAndChannels.funnel.verifiedMonnifyPaid,
                     pct: Math.round(
                       (funnelAndChannels.funnel.verifiedMonnifyPaid /
-                        Math.max(1, funnelAndChannels.funnel.totalInquiriesTriggered)) *
-                        100
+                        Math.max(
+                          1,
+                          funnelAndChannels.funnel.totalInquiriesTriggered,
+                        )) *
+                        100,
                     ),
                     color: "bg-[#0d5c3a]",
                   },
                 ].map((st) => (
                   <div key={st.step} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-gray-700">{st.step}</span>
+                      <span className="font-semibold text-gray-700">
+                        {st.step}
+                      </span>
                       <span className="font-extrabold text-gray-900">
                         {st.count} ({st.pct}%)
                       </span>
@@ -1626,7 +1894,8 @@ export function AnalyticsView({
                     🤖 Co-Pilot Offline Rescue:
                   </span>
                   <span className="font-extrabold text-[#0d5c3a]">
-                    {funnelAndChannels.copilot.leadsSavedFromDropoff} leads saved
+                    {funnelAndChannels.copilot.leadsSavedFromDropoff} leads
+                    saved
                   </span>
                 </div>
               </div>
@@ -1659,11 +1928,14 @@ export function AnalyticsView({
               <div className="space-y-3 my-auto">
                 {merchandisingIntel.skuList.slice(0, 4).map((item, idx) => {
                   const maxSkuRev = Number(
-                    merchandisingIntel.skuList[0]?.revenueKobo || 1n
+                    merchandisingIntel.skuList[0]?.revenueKobo || 1n,
                   );
                   const pct = Math.max(
                     12,
-                    Math.min(100, Math.round((Number(item.revenueKobo) / maxSkuRev) * 100))
+                    Math.min(
+                      100,
+                      Math.round((Number(item.revenueKobo) / maxSkuRev) * 100),
+                    ),
                   );
                   return (
                     <div key={item.id} className="space-y-1">
@@ -1714,11 +1986,13 @@ export function AnalyticsView({
                   Pillar 1
                 </span>
                 <h2 className="text-base sm:text-lg font-bold text-gray-900">
-                  Financial &amp; Cash-Flow Health — &ldquo;Am I Profitable?&rdquo;
+                  Financial &amp; Cash-Flow Health — &ldquo;Am I
+                  Profitable?&rdquo;
                 </h2>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Strict integer-kobo reconciliation of PAID orders, bank-settled liquid cash vs. escrow holds, reseller markups, and RTO losses.
+                Strict integer-kobo reconciliation of PAID orders, bank-settled
+                liquid cash vs. escrow holds, reseller markups, and RTO losses.
               </p>
             </div>
             {onNavigateToPayments && (
@@ -1747,21 +2021,29 @@ export function AnalyticsView({
                   {formatKoboToNaira(financialHealth.totalGmvKobo)}
                 </div>
                 <div className="text-xs font-bold text-emerald-700 mt-0.5">
-                  Net Realized: {formatKoboToNaira(financialHealth.netRealizedRevenueKobo)}
+                  Net Realized:{" "}
+                  {formatKoboToNaira(financialHealth.netRealizedRevenueKobo)}
                 </div>
               </div>
 
               <div className="space-y-2 pt-3 border-t border-gray-100 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-500">Direct Retail Sales ({financialHealth.directSharePercent}%)</span>
+                  <span className="text-gray-500">
+                    Direct Retail Sales ({financialHealth.directSharePercent}%)
+                  </span>
                   <span className="font-bold text-gray-900">
                     {formatKoboToNaira(financialHealth.directRetailGmvKobo)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-500">Wholesale / Dropship ({financialHealth.wholesaleSharePercent}%)</span>
+                  <span className="text-gray-500">
+                    Wholesale / Dropship (
+                    {financialHealth.wholesaleSharePercent}%)
+                  </span>
                   <span className="font-bold text-gray-800">
-                    {formatKoboToNaira(financialHealth.wholesaleDropshipGmvKobo)}
+                    {formatKoboToNaira(
+                      financialHealth.wholesaleDropshipGmvKobo,
+                    )}
                   </span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-gray-100 overflow-hidden flex">
@@ -1771,7 +2053,9 @@ export function AnalyticsView({
                   />
                   <div
                     className="h-full bg-gray-700"
-                    style={{ width: `${financialHealth.wholesaleSharePercent}%` }}
+                    style={{
+                      width: `${financialHealth.wholesaleSharePercent}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -1792,19 +2076,23 @@ export function AnalyticsView({
                   {formatKoboToNaira(financialHealth.liquidWithdrawableKobo)}
                 </div>
                 <div className="text-xs text-gray-500 mt-0.5">
-                  Settled to Bank ({financialHealth.deliveredOrdersCount} DELIVERED)
+                  Settled to Bank ({financialHealth.deliveredOrdersCount}{" "}
+                  DELIVERED)
                 </div>
               </div>
 
               <div className="space-y-2 pt-3 border-t border-gray-100 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-700 font-semibold">Trust-Held (Awaiting Delivery)</span>
+                  <span className="text-gray-700 font-semibold">
+                    Trust-Held (Awaiting Delivery)
+                  </span>
                   <span className="font-extrabold text-gray-900">
                     {formatKoboToNaira(financialHealth.trustHeldEscrowKobo)}
                   </span>
                 </div>
                 <div className="text-[11px] text-gray-400">
-                  {financialHealth.awaitingDeliveryCount} orders awaiting DELIVERED webhook confirmation
+                  {financialHealth.awaitingDeliveryCount} orders awaiting
+                  DELIVERED webhook confirmation
                 </div>
                 <div className="w-full h-2 rounded-full bg-gray-100 overflow-hidden">
                   <div
@@ -1823,7 +2111,9 @@ export function AnalyticsView({
                     Reseller Margin &amp; Splits
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200">
-                    {workspaceRole === "reseller" ? "Your Markup" : "Network Splits"}
+                    {workspaceRole === "reseller"
+                      ? "Your Markup"
+                      : "Network Splits"}
                   </span>
                 </div>
                 <div className="text-2xl font-extrabold text-gray-900 mt-2">
@@ -1848,7 +2138,9 @@ export function AnalyticsView({
                   </span>
                 </div>
                 <div className="flex items-center justify-between pt-1 border-t border-gray-50">
-                  <span className="text-gray-700 font-semibold">Pending Commissions</span>
+                  <span className="text-gray-700 font-semibold">
+                    Pending Commissions
+                  </span>
                   <span className="font-extrabold text-gray-900">
                     {formatKoboToNaira(financialHealth.pendingCommissionsKobo)}
                   </span>
@@ -1877,15 +2169,22 @@ export function AnalyticsView({
 
               <div className="space-y-1.5 pt-3 border-t border-gray-100 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-500">Cancelled / Rejected Value</span>
+                  <span className="text-gray-500">
+                    Cancelled / Rejected Value
+                  </span>
                   <span className="font-semibold text-gray-800">
                     {formatKoboToNaira(financialHealth.rtoCancelledValueKobo)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-500">Return Shipping Deductions</span>
+                  <span className="text-gray-500">
+                    Return Shipping Deductions
+                  </span>
                   <span className="font-bold text-rose-700">
-                    -{formatKoboToNaira(financialHealth.returnShippingDeductionsKobo)}
+                    -
+                    {formatKoboToNaira(
+                      financialHealth.returnShippingDeductionsKobo,
+                    )}
                   </span>
                 </div>
                 <div className="text-[11px] text-emerald-700 font-medium pt-1">
@@ -1909,11 +2208,13 @@ export function AnalyticsView({
                   Pillar 2
                 </span>
                 <h2 className="text-base sm:text-lg font-bold text-gray-900">
-                  Sales Funnel &amp; Conversational Conversion — &ldquo;Where Are Customers Dropping Off?&rdquo;
+                  Sales Funnel &amp; Conversational Conversion — &ldquo;Where
+                  Are Customers Dropping Off?&rdquo;
                 </h2>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Origin channel attribution, 15-minute inventory lock conversion funnel, expired cart abandonment, and offline Co-Pilot rescues.
+                Origin channel attribution, 15-minute inventory lock conversion
+                funnel, expired cart abandonment, and offline Co-Pilot rescues.
               </p>
             </div>
           </div>
@@ -1925,7 +2226,9 @@ export function AnalyticsView({
               return (
                 <div
                   key={ch.id}
-                  onClick={() => setActiveChannelFilter(isSelected ? "ALL" : ch.id)}
+                  onClick={() =>
+                    setActiveChannelFilter(isSelected ? "ALL" : ch.id)
+                  }
                   className={`bg-white p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between space-y-3 ${
                     isSelected
                       ? "border-emerald-600 ring-2 ring-emerald-500/20 shadow-md"
@@ -1934,11 +2237,15 @@ export function AnalyticsView({
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${ch.badgeClass}`}>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${ch.badgeClass}`}
+                      >
                         <span>{ch.icon}</span>
                         <span>{ch.shortLabel}</span>
                       </span>
-                      <span className="text-xs font-extrabold text-gray-900">{ch.sharePercent}%</span>
+                      <span className="text-xs font-extrabold text-gray-900">
+                        {ch.sharePercent}%
+                      </span>
                     </div>
 
                     <div>
@@ -1959,8 +2266,12 @@ export function AnalyticsView({
                   </div>
 
                   <div className="pt-2 border-t border-gray-100">
-                    <div className="text-[10px] font-bold uppercase text-gray-400">Top Mover</div>
-                    <div className="text-[11px] font-semibold text-gray-800 truncate">{ch.topSku}</div>
+                    <div className="text-[10px] font-bold uppercase text-gray-400">
+                      Top Mover
+                    </div>
+                    <div className="text-[11px] font-semibold text-gray-800 truncate">
+                      {ch.topSku}
+                    </div>
                   </div>
                 </div>
               );
@@ -1974,10 +2285,12 @@ export function AnalyticsView({
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm sm:text-base font-bold text-gray-900">
-                    Chat-to-Checkout Conversion &amp; 15-Min Reservation Lock Funnel
+                    Chat-to-Checkout Conversion &amp; 15-Min Reservation Lock
+                    Funnel
                   </h3>
                   <p className="text-xs text-gray-500">
-                    Tracks buyer progression from #CL-CODE / photo inquiry to Monnify dynamic NUBAN settlement
+                    Tracks buyer progression from #CL-CODE / photo inquiry to
+                    Monnify dynamic NUBAN settlement
                   </p>
                 </div>
                 <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-gray-100 text-gray-800">
@@ -1993,14 +2306,16 @@ export function AnalyticsView({
                       1. Product Inquiries &amp; #CL-CODE Triggers Received
                     </span>
                     <span className="font-extrabold text-gray-900 text-sm">
-                      {funnelAndChannels.funnel.totalInquiriesTriggered} inquiries (100%)
+                      {funnelAndChannels.funnel.totalInquiriesTriggered}{" "}
+                      inquiries (100%)
                     </span>
                   </div>
                   <div className="w-full h-2.5 rounded-full bg-gray-200 overflow-hidden">
                     <div className="h-full bg-gray-700 rounded-full w-full" />
                   </div>
                   <div className="text-[11px] text-gray-500">
-                    Includes WhatsApp pHash status matches, IG story replies, and #CL-CODE keyword DMs
+                    Includes WhatsApp pHash status matches, IG story replies,
+                    and #CL-CODE keyword DMs
                   </div>
                 </div>
 
@@ -2008,20 +2323,25 @@ export function AnalyticsView({
                 <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200/70 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-gray-900">
-                      2. 15-Minute Inventory Reservation Locks Initiated (RESERVED)
+                      2. 15-Minute Inventory Reservation Locks Initiated
+                      (RESERVED)
                     </span>
                     <span className="font-extrabold text-gray-900 text-sm">
-                      {funnelAndChannels.funnel.reservationsLocked} locks ({funnelAndChannels.funnel.inquiryToLockPct}%)
+                      {funnelAndChannels.funnel.reservationsLocked} locks (
+                      {funnelAndChannels.funnel.inquiryToLockPct}%)
                     </span>
                   </div>
                   <div className="w-full h-2.5 rounded-full bg-gray-200 overflow-hidden">
                     <div
                       className="h-full bg-gray-800 rounded-full"
-                      style={{ width: `${funnelAndChannels.funnel.inquiryToLockPct}%` }}
+                      style={{
+                        width: `${funnelAndChannels.funnel.inquiryToLockPct}%`,
+                      }}
                     />
                   </div>
                   <div className="text-[11px] text-gray-500">
-                    Atomic stock hold + 10-digit Monnify Dynamic NUBAN issued to buyer thread
+                    Atomic stock hold + 10-digit Monnify Dynamic NUBAN issued to
+                    buyer thread
                   </div>
                 </div>
 
@@ -2032,17 +2352,21 @@ export function AnalyticsView({
                       3. Verified Monnify Payments Completed (PAID)
                     </span>
                     <span className="font-extrabold text-emerald-800 text-sm">
-                      {funnelAndChannels.funnel.verifiedMonnifyPaid} paid ({funnelAndChannels.funnel.lockToPaidPct}% of locks)
+                      {funnelAndChannels.funnel.verifiedMonnifyPaid} paid (
+                      {funnelAndChannels.funnel.lockToPaidPct}% of locks)
                     </span>
                   </div>
                   <div className="w-full h-2.5 rounded-full bg-emerald-200/80 overflow-hidden">
                     <div
                       className="h-full bg-[#0d5c3a] rounded-full"
-                      style={{ width: `${funnelAndChannels.funnel.lockToPaidPct}%` }}
+                      style={{
+                        width: `${funnelAndChannels.funnel.lockToPaidPct}%`,
+                      }}
                     />
                   </div>
                   <div className="text-[11px] text-emerald-800">
-                    HMAC-SHA512 verified bank transfer reconciled &amp; waybill generated
+                    HMAC-SHA512 verified bank transfer reconciled &amp; waybill
+                    generated
                   </div>
                 </div>
 
@@ -2052,11 +2376,14 @@ export function AnalyticsView({
                     <div className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
                       <span>⏱️</span>
                       <span>
-                        Cart Abandonment / Expired 15-Minute Lock Rate: {funnelAndChannels.funnel.expiredLockRate}%
+                        Cart Abandonment / Expired 15-Minute Lock Rate:{" "}
+                        {funnelAndChannels.funnel.expiredLockRate}%
                       </span>
                     </div>
                     <p className="text-[11px] text-gray-500 mt-0.5">
-                      {funnelAndChannels.funnel.expiredLocksCount} orders timed out after 15 minutes without payment. Inventory was automatically released back to active catalog stock.
+                      {funnelAndChannels.funnel.expiredLocksCount} orders timed
+                      out after 15 minutes without payment. Inventory was
+                      automatically released back to active catalog stock.
                     </p>
                   </div>
                   <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white text-gray-700 border border-gray-200 shrink-0">
@@ -2076,46 +2403,66 @@ export function AnalyticsView({
                   <span className="text-lg">🤖</span>
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-gray-900">Inactivity Co-Pilot Performance</h3>
+                  <h3 className="text-base font-bold text-gray-900">
+                    Inactivity Co-Pilot Performance
+                  </h3>
                   <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
-                    Measures leads rescued and orders closed autonomously when the store owner is offline or busy for &gt;60 seconds.
+                    Measures leads rescued and orders closed autonomously when
+                    the store owner is offline or busy for &gt;60 seconds.
                   </p>
                 </div>
 
                 <div className="space-y-2.5 pt-2">
                   <div className="bg-gray-50 rounded-xl p-3 border border-gray-200/80">
-                    <div className="text-[11px] text-gray-500">Autonomous Revenue Closed</div>
+                    <div className="text-[11px] text-gray-500">
+                      Autonomous Revenue Closed
+                    </div>
                     <div className="text-2xl font-extrabold text-emerald-700 mt-0.5">
-                      {formatKoboToNaira(funnelAndChannels.copilot.copilotAutonomousRevenueKobo)}
+                      {formatKoboToNaira(
+                        funnelAndChannels.copilot.copilotAutonomousRevenueKobo,
+                      )}
                     </div>
                     <div className="text-[11px] text-gray-600 font-semibold mt-0.5">
-                      {funnelAndChannels.copilot.autonomousSharePct}% of total store GMV
+                      {funnelAndChannels.copilot.autonomousSharePct}% of total
+                      store GMV
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="bg-gray-50 rounded-xl p-3 border border-gray-200/80">
-                      <div className="text-[10px] text-gray-500 uppercase font-bold">Offline Inquiries</div>
+                      <div className="text-[10px] text-gray-500 uppercase font-bold">
+                        Offline Inquiries
+                      </div>
                       <div className="text-lg font-extrabold text-gray-900 mt-0.5">
                         {funnelAndChannels.copilot.offlineInquiriesHandled}
                       </div>
-                      <div className="text-[10px] text-gray-400">Handled while idle</div>
+                      <div className="text-[10px] text-gray-400">
+                        Handled while idle
+                      </div>
                     </div>
 
                     <div className="bg-gray-50 rounded-xl p-3 border border-gray-200/80">
-                      <div className="text-[10px] text-gray-500 uppercase font-bold">Leads Rescued</div>
+                      <div className="text-[10px] text-gray-500 uppercase font-bold">
+                        Leads Rescued
+                      </div>
                       <div className="text-lg font-extrabold text-emerald-700 mt-0.5">
                         {funnelAndChannels.copilot.leadsSavedFromDropoff}
                       </div>
-                      <div className="text-[10px] text-gray-400">Saved from drop-off</div>
+                      <div className="text-[10px] text-gray-400">
+                        Saved from drop-off
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
 
               <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
-                <span className="text-gray-500">Avg. Idle Takeover Latency</span>
-                <span className="font-extrabold text-gray-900">60.0s Zero-Drop</span>
+                <span className="text-gray-500">
+                  Avg. Idle Takeover Latency
+                </span>
+                <span className="font-extrabold text-gray-900">
+                  60.0s Zero-Drop
+                </span>
               </div>
             </div>
           </div>
@@ -2134,11 +2481,13 @@ export function AnalyticsView({
                   Pillar 3
                 </span>
                 <h2 className="text-base sm:text-lg font-bold text-gray-900">
-                  Merchandising &amp; Predictive Product Intelligence — &ldquo;What Is Moving?&rdquo;
+                  Merchandising &amp; Predictive Product Intelligence —
+                  &ldquo;What Is Moving?&rdquo;
                 </h2>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                SKU velocity, stock valuation at cost, 72-hour New Arrival graduation tracker (&ge;30% threshold), and Hidden Gem alerts.
+                SKU velocity, stock valuation at cost, 72-hour New Arrival
+                graduation tracker (&ge;30% threshold), and Hidden Gem alerts.
               </p>
             </div>
             {onNavigateToProducts && (
@@ -2172,14 +2521,17 @@ export function AnalyticsView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="p-4 rounded-xl bg-gray-50 border border-gray-200/80 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-gray-900">✨ New Arrival Spotlights</span>
+                    <span className="text-xs font-bold text-gray-900">
+                      ✨ New Arrival Spotlights
+                    </span>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border text-gray-700">
                       Single Hero SKU
                     </span>
                   </div>
                   <div className="text-xl font-extrabold text-gray-900">
                     {formatKoboToNaira(
-                      merchandisingIntel.storyFormatComparison.newArrivalSpotlights.gmvKobo
+                      merchandisingIntel.storyFormatComparison
+                        .newArrivalSpotlights.gmvKobo,
                     )}
                   </div>
                   <div className="text-[11px] text-gray-600 space-y-1 pt-1 border-t border-gray-200/60">
@@ -2192,8 +2544,16 @@ export function AnalyticsView({
                     <div className="flex justify-between">
                       <span>DM / Status Replies:</span>
                       <span className="font-bold text-emerald-700">
-                        {merchandisingIntel.storyFormatComparison.newArrivalSpotlights.replies} (
-                        {merchandisingIntel.storyFormatComparison.newArrivalSpotlights.replyRatePct})
+                        {
+                          merchandisingIntel.storyFormatComparison
+                            .newArrivalSpotlights.replies
+                        }{" "}
+                        (
+                        {
+                          merchandisingIntel.storyFormatComparison
+                            .newArrivalSpotlights.replyRatePct
+                        }
+                        )
                       </span>
                     </div>
                   </div>
@@ -2201,14 +2561,17 @@ export function AnalyticsView({
 
                 <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-emerald-950">🔥 4-in-1 Best-Seller Grids</span>
+                    <span className="text-xs font-bold text-emerald-950">
+                      🔥 4-in-1 Best-Seller Grids
+                    </span>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-700 text-white">
                       Top Converter
                     </span>
                   </div>
                   <div className="text-xl font-extrabold text-emerald-900">
                     {formatKoboToNaira(
-                      merchandisingIntel.storyFormatComparison.bestSellerCollageGrids.gmvKobo
+                      merchandisingIntel.storyFormatComparison
+                        .bestSellerCollageGrids.gmvKobo,
                     )}
                   </div>
                   <div className="text-[11px] text-emerald-900 space-y-1 pt-1 border-t border-emerald-200/60">
@@ -2221,8 +2584,16 @@ export function AnalyticsView({
                     <div className="flex justify-between">
                       <span>DM / Status Replies:</span>
                       <span className="font-extrabold text-emerald-800">
-                        {merchandisingIntel.storyFormatComparison.bestSellerCollageGrids.replies} (
-                        {merchandisingIntel.storyFormatComparison.bestSellerCollageGrids.replyRatePct})
+                        {
+                          merchandisingIntel.storyFormatComparison
+                            .bestSellerCollageGrids.replies
+                        }{" "}
+                        (
+                        {
+                          merchandisingIntel.storyFormatComparison
+                            .bestSellerCollageGrids.replyRatePct
+                        }
+                        )
                       </span>
                     </div>
                   </div>
@@ -2238,7 +2609,8 @@ export function AnalyticsView({
                     72-Hour New Arrival Promotion Tracker
                   </h3>
                   <p className="text-xs text-gray-500">
-                    SKUs hitting &ge;30% inquiry-to-order conversion inside 72h auto-graduate to BEST SELLER
+                    SKUs hitting &ge;30% inquiry-to-order conversion inside 72h
+                    auto-graduate to BEST SELLER
                   </p>
                 </div>
                 <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">
@@ -2256,8 +2628,12 @@ export function AnalyticsView({
                     >
                       <div className="flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-gray-900">{item.name}</span>
-                          <span className="font-mono text-[10px] text-gray-400">{item.sku}</span>
+                          <span className="font-bold text-gray-900">
+                            {item.name}
+                          </span>
+                          <span className="font-mono text-[10px] text-gray-400">
+                            {item.sku}
+                          </span>
                         </div>
                         <span
                           className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
@@ -2277,16 +2653,20 @@ export function AnalyticsView({
                           className={`h-full rounded-full ${
                             hitThreshold ? "bg-emerald-600" : "bg-amber-500"
                           }`}
-                          style={{ width: `${Math.min(100, (item.conversionPct / 35) * 100)}%` }}
+                          style={{
+                            width: `${Math.min(100, (item.conversionPct / 35) * 100)}%`,
+                          }}
                         />
                       </div>
 
                       <div className="flex items-center justify-between text-[11px] text-gray-500">
                         <span>
-                          Window: {item.hoursElapsed}h / {item.windowHours}h elapsed
+                          Window: {item.hoursElapsed}h / {item.windowHours}h
+                          elapsed
                         </span>
                         <span>
-                          {item.views} views → {item.inquiries} inquiries → {item.orders} paid orders
+                          {item.views} views → {item.inquiries} inquiries →{" "}
+                          {item.orders} paid orders
                         </span>
                       </div>
                     </div>
@@ -2307,7 +2687,8 @@ export function AnalyticsView({
                   &ldquo;Hidden Gems&rdquo; &amp; Seasonal Opportunity Alerts
                 </h3>
                 <p className="text-xs text-gray-500">
-                  High-converting SKUs starved of views and slow-movers matching upcoming seasonal retail peaks.
+                  High-converting SKUs starved of views and slow-movers matching
+                  upcoming seasonal retail peaks.
                 </p>
               </div>
             </div>
@@ -2322,13 +2703,21 @@ export function AnalyticsView({
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${alert.badgeClass}`}>
+                        <span
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${alert.badgeClass}`}
+                        >
                           {alert.badge}
                         </span>
-                        <span className="text-[11px] font-mono text-gray-400">{alert.sku}</span>
+                        <span className="text-[11px] font-mono text-gray-400">
+                          {alert.sku}
+                        </span>
                       </div>
-                      <div className="font-bold text-sm text-gray-900">{alert.name}</div>
-                      <div className="text-xs font-semibold text-gray-800">{alert.headline}</div>
+                      <div className="font-bold text-sm text-gray-900">
+                        {alert.name}
+                      </div>
+                      <div className="text-xs font-semibold text-gray-800">
+                        {alert.headline}
+                      </div>
                       <p className="text-[11px] text-gray-500 leading-relaxed">
                         {alert.recommendation}
                       </p>
@@ -2339,14 +2728,20 @@ export function AnalyticsView({
                         Projected Impact: {alert.projectedLift}
                       </div>
                       <button
-                        onClick={() => handleQueueForBlast(alert.sku, alert.name)}
+                        onClick={() =>
+                          handleQueueForBlast(alert.sku, alert.name)
+                        }
                         className={`w-full py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                           isQueued
                             ? "bg-emerald-700 text-white"
                             : "bg-white text-gray-800 border border-gray-300 hover:bg-gray-100 shadow-2xs"
                         }`}
                       >
-                        <span>{isQueued ? "✓ Queued for Next Status Blast" : "⚡ 1-Click Queue for Status Blast"}</span>
+                        <span>
+                          {isQueued
+                            ? "✓ Queued for Next Status Blast"
+                            : "⚡ 1-Click Queue for Status Blast"}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -2365,7 +2760,9 @@ export function AnalyticsView({
                 <p className="text-xs text-gray-500">
                   Total Remaining Inventory Valuation (At Cost):{" "}
                   <span className="font-extrabold text-gray-900">
-                    {formatKoboToNaira(merchandisingIntel.totalStockValuationAtCostKobo)}
+                    {formatKoboToNaira(
+                      merchandisingIntel.totalStockValuationAtCostKobo,
+                    )}
                   </span>{" "}
                   · {merchandisingIntel.lowStockCount} Low/OOS Alerts
                 </p>
@@ -2376,21 +2773,40 @@ export function AnalyticsView({
               <table className="w-full text-left text-xs min-w-[780px]">
                 <thead className="bg-gray-50/80 border-b border-gray-100 text-[11px] font-bold text-gray-400 uppercase whitespace-nowrap">
                   <tr>
-                    <th className="py-3 px-5 whitespace-nowrap">SKU / Product</th>
+                    <th className="py-3 px-5 whitespace-nowrap">
+                      SKU / Product
+                    </th>
                     <th className="py-3 px-4 whitespace-nowrap">Units Sold</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Gross Revenue</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Remaining Stock</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Stock Valuation (At Cost)</th>
-                    <th className="py-3 px-4 whitespace-nowrap">OOS Duration</th>
-                    <th className="py-3 px-5 text-right whitespace-nowrap">Actions</th>
+                    <th className="py-3 px-4 whitespace-nowrap">
+                      Gross Revenue
+                    </th>
+                    <th className="py-3 px-4 whitespace-nowrap">
+                      Remaining Stock
+                    </th>
+                    <th className="py-3 px-4 whitespace-nowrap">
+                      Stock Valuation (At Cost)
+                    </th>
+                    <th className="py-3 px-4 whitespace-nowrap">
+                      OOS Duration
+                    </th>
+                    <th className="py-3 px-5 text-right whitespace-nowrap">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 whitespace-nowrap">
                   {merchandisingIntel.skuList.map((item) => (
-                    <tr key={item.id} className="hover:bg-gray-50/60 whitespace-nowrap">
+                    <tr
+                      key={item.id}
+                      className="hover:bg-gray-50/60 whitespace-nowrap"
+                    >
                       <td className="py-3.5 px-5 whitespace-nowrap">
-                        <div className="font-bold text-gray-900 whitespace-nowrap">{item.name}</div>
-                        <div className="text-[10px] text-gray-400 font-mono whitespace-nowrap">{item.skuCode}</div>
+                        <div className="font-bold text-gray-900 whitespace-nowrap">
+                          {item.name}
+                        </div>
+                        <div className="text-[10px] text-gray-400 font-mono whitespace-nowrap">
+                          {item.skuCode}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 font-extrabold text-gray-900 whitespace-nowrap">
                         {item.unitsSold} units
@@ -2404,8 +2820,8 @@ export function AnalyticsView({
                             item.isOutOfStock
                               ? "bg-rose-100 text-rose-800"
                               : item.isLowStock
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-emerald-50 text-emerald-800"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-50 text-emerald-800"
                           }`}
                         >
                           {item.availableUnits} units left
@@ -2420,7 +2836,9 @@ export function AnalyticsView({
                             {item.oosDurationHours}h OOS / Low
                           </span>
                         ) : (
-                          <span className="text-gray-400 whitespace-nowrap">0h (100% In-Stock)</span>
+                          <span className="text-gray-400 whitespace-nowrap">
+                            0h (100% In-Stock)
+                          </span>
                         )}
                       </td>
                       <td className="py-3.5 px-5 text-right whitespace-nowrap">
@@ -2430,7 +2848,8 @@ export function AnalyticsView({
                               label: "Queue for Status & Story Blast",
                               icon: "⚡",
                               variant: "emerald",
-                              onClick: () => handleQueueForBlast(item.skuCode, item.name),
+                              onClick: () =>
+                                handleQueueForBlast(item.skuCode, item.name),
                             },
                             ...(onNavigateToProducts
                               ? [
@@ -2465,11 +2884,14 @@ export function AnalyticsView({
                   Pillar 4
                 </span>
                 <h2 className="text-base sm:text-lg font-bold text-gray-900">
-                  Trust Score &amp; Dropshipping Network — &ldquo;How Close Am I to Instant Payouts?&rdquo;
+                  Trust Score &amp; Dropshipping Network — &ldquo;How Close Am I
+                  to Instant Payouts?&rdquo;
                 </h2>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Track SLA compliance and dispute rates (&lt;2%) toward Level 2 (0-Second Instant Split Settlement), plus Market Boost reseller performance.
+                Track SLA compliance and dispute rates (&lt;2%) toward Level 2
+                (0-Second Instant Split Settlement), plus Market Boost reseller
+                performance.
               </p>
             </div>
           </div>
@@ -2496,9 +2918,12 @@ export function AnalyticsView({
               </div>
               <div className="text-right">
                 <div className="text-2xl font-extrabold text-emerald-700">
-                  {trustAndNetwork.cleanOrdersCompleted} / {trustAndNetwork.level2Target}
+                  {trustAndNetwork.cleanOrdersCompleted} /{" "}
+                  {trustAndNetwork.level2Target}
                 </div>
-                <div className="text-[11px] text-gray-500">Clean Orders Completed</div>
+                <div className="text-[11px] text-gray-500">
+                  Clean Orders Completed
+                </div>
               </div>
             </div>
 
@@ -2512,16 +2937,28 @@ export function AnalyticsView({
               </div>
               <div className="grid grid-cols-3 text-[11px] font-bold text-gray-600 pt-1">
                 <div>
-                  <span className="text-emerald-700">✓ Tier 0: Escrow Hold</span>
-                  <div className="text-[10px] font-normal text-gray-400">Payout on DELIVERED webhook</div>
+                  <span className="text-emerald-700">
+                    ✓ Tier 0: Escrow Hold
+                  </span>
+                  <div className="text-[10px] font-normal text-gray-400">
+                    Payout on DELIVERED webhook
+                  </div>
                 </div>
                 <div className="text-center">
-                  <span className="text-emerald-700">✓ Level 1: Dispatch Release (10 Orders)</span>
-                  <div className="text-[10px] font-normal text-gray-400">Payout on Rider Waybill Dispatch</div>
+                  <span className="text-emerald-700">
+                    ✓ Level 1: Dispatch Release (10 Orders)
+                  </span>
+                  <div className="text-[10px] font-normal text-gray-400">
+                    Payout on Rider Waybill Dispatch
+                  </div>
                 </div>
                 <div className="text-right">
-                  <span className="text-gray-900">⚡ Level 2: 0-Sec Instant Split (25 Orders)</span>
-                  <div className="text-[10px] font-normal text-gray-400">Direct Monnify Subaccount Settlement</div>
+                  <span className="text-gray-900">
+                    ⚡ Level 2: 0-Sec Instant Split (25 Orders)
+                  </span>
+                  <div className="text-[10px] font-normal text-gray-400">
+                    Direct Monnify Subaccount Settlement
+                  </div>
                 </div>
               </div>
             </div>
@@ -2530,33 +2967,45 @@ export function AnalyticsView({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-gray-100">
               <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200/60 flex items-center justify-between">
                 <div>
-                  <div className="text-[11px] font-bold uppercase text-gray-400">Fulfillment SLA Compliance</div>
+                  <div className="text-[11px] font-bold uppercase text-gray-400">
+                    Fulfillment SLA Compliance
+                  </div>
                   <div className="text-lg font-extrabold text-gray-900 mt-0.5">
                     {trustAndNetwork.onTimeDispatchPct}% On-Time
                   </div>
-                  <div className="text-[11px] text-emerald-700 font-medium">Target: &ge;95.0% within 24h</div>
+                  <div className="text-[11px] text-emerald-700 font-medium">
+                    Target: &ge;95.0% within 24h
+                  </div>
                 </div>
                 <span className="text-xl">🚚</span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200/60 flex items-center justify-between">
                 <div>
-                  <div className="text-[11px] font-bold uppercase text-gray-400">Dispute &amp; Refund Rate</div>
+                  <div className="text-[11px] font-bold uppercase text-gray-400">
+                    Dispute &amp; Refund Rate
+                  </div>
                   <div className="text-lg font-extrabold text-emerald-700 mt-0.5">
                     {trustAndNetwork.disputeRatePct}% Disputes
                   </div>
-                  <div className="text-[11px] text-emerald-700 font-medium">Strictly &lt;2.0% threshold ✓</div>
+                  <div className="text-[11px] text-emerald-700 font-medium">
+                    Strictly &lt;2.0% threshold ✓
+                  </div>
                 </div>
                 <span className="text-xl">🛡️</span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200/60 flex items-center justify-between">
                 <div>
-                  <div className="text-[11px] font-bold uppercase text-gray-400">Active Reseller Reps</div>
+                  <div className="text-[11px] font-bold uppercase text-gray-400">
+                    Active Reseller Reps
+                  </div>
                   <div className="text-lg font-extrabold text-gray-900 mt-0.5">
                     {trustAndNetwork.activeSalesRepsCount} Mirroring Reps
                   </div>
-                  <div className="text-[11px] text-gray-500 font-medium">Market Boost Network</div>
+                  <div className="text-[11px] text-gray-500 font-medium">
+                    Market Boost Network
+                  </div>
                 </div>
                 <span className="text-xl">🤝</span>
               </div>
@@ -2573,7 +3022,8 @@ export function AnalyticsView({
                     Top-Performing Resellers Mirroring Your Catalog
                   </h3>
                   <p className="text-xs text-gray-500">
-                    Ranked by settled GMV and automated Monnify subaccount split commissions
+                    Ranked by settled GMV and automated Monnify subaccount split
+                    commissions
                   </p>
                 </div>
               </div>
@@ -2589,7 +3039,9 @@ export function AnalyticsView({
                         #{idx + 1}
                       </div>
                       <div className="min-w-0">
-                        <div className="font-bold text-xs text-gray-900 truncate">{rep.name}</div>
+                        <div className="font-bold text-xs text-gray-900 truncate">
+                          {rep.name}
+                        </div>
                         <div className="text-[11px] text-gray-500 truncate">
                           {rep.handle} · {rep.territory}
                         </div>
@@ -2601,7 +3053,8 @@ export function AnalyticsView({
                         {formatKoboToNaira(rep.gmvKobo)} GMV
                       </div>
                       <div className="text-[11px] text-emerald-700 font-semibold">
-                        {rep.ordersClosed} orders · Split: {formatKoboToNaira(rep.resellerCommissionKobo)}
+                        {rep.ordersClosed} orders · Split:{" "}
+                        {formatKoboToNaira(rep.resellerCommissionKobo)}
                       </div>
                     </div>
                   </div>
@@ -2616,7 +3069,8 @@ export function AnalyticsView({
                   Geofenced State &amp; LGA Delivery Breakdown
                 </h3>
                 <p className="text-xs text-gray-500">
-                  Regional order concentration across your enabled Nigerian States and LGAs
+                  Regional order concentration across your enabled Nigerian
+                  States and LGAs
                 </p>
               </div>
 
@@ -2625,8 +3079,12 @@ export function AnalyticsView({
                   <div key={t.state} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <div>
-                        <span className="font-bold text-gray-900">{t.state}</span>
-                        <span className="text-[11px] text-gray-500 ml-1.5">({t.lgas})</span>
+                        <span className="font-bold text-gray-900">
+                          {t.state}
+                        </span>
+                        <span className="text-[11px] text-gray-500 ml-1.5">
+                          ({t.lgas})
+                        </span>
                       </div>
                       <span className="font-extrabold text-gray-900">
                         {formatKoboToNaira(t.gmvKobo)} ({t.sharePct}%)
@@ -2699,19 +3157,32 @@ export function AnalyticsView({
                         {formatKoboToNaira(financialHealth.totalGmvKobo)}
                       </div>
                       <div className="text-sm font-bold text-[#0d5c3a]">
-                        Net Profit: {formatKoboToNaira(financialHealth.netRealizedRevenueKobo)}
+                        Net Profit:{" "}
+                        {formatKoboToNaira(
+                          financialHealth.netRealizedRevenueKobo,
+                        )}
                       </div>
                       <div className="pt-2 border-t border-gray-200 space-y-1 text-gray-600">
                         <div className="flex justify-between">
-                          <span>Direct Retail ({financialHealth.directSharePercent}%):</span>
+                          <span>
+                            Direct Retail ({financialHealth.directSharePercent}
+                            %):
+                          </span>
                           <strong className="text-gray-900">
-                            {formatKoboToNaira(financialHealth.directRetailGmvKobo)}
+                            {formatKoboToNaira(
+                              financialHealth.directRetailGmvKobo,
+                            )}
                           </strong>
                         </div>
                         <div className="flex justify-between">
-                          <span>Wholesale / Dropship ({financialHealth.wholesaleSharePercent}%):</span>
+                          <span>
+                            Wholesale / Dropship (
+                            {financialHealth.wholesaleSharePercent}%):
+                          </span>
                           <strong className="text-gray-900">
-                            {formatKoboToNaira(financialHealth.wholesaleDropshipGmvKobo)}
+                            {formatKoboToNaira(
+                              financialHealth.wholesaleDropshipGmvKobo,
+                            )}
                           </strong>
                         </div>
                       </div>
@@ -2722,57 +3193,95 @@ export function AnalyticsView({
                         Liquid Bank Cash vs. Monnify Escrow
                       </div>
                       <div className="text-2xl font-extrabold text-[#0d5c3a]">
-                        {formatKoboToNaira(financialHealth.liquidWithdrawableKobo)}
+                        {formatKoboToNaira(
+                          financialHealth.liquidWithdrawableKobo,
+                        )}
                       </div>
                       <div className="text-sm font-bold text-gray-800">
-                        Escrow Hold: {formatKoboToNaira(financialHealth.trustHeldEscrowKobo)}
+                        Escrow Hold:{" "}
+                        {formatKoboToNaira(financialHealth.trustHeldEscrowKobo)}
                       </div>
                       <div className="pt-2 border-t border-emerald-200/70 space-y-1 text-gray-600">
                         <div className="flex justify-between">
                           <span>Delivered &amp; Settled Orders:</span>
-                          <strong className="text-gray-900">{financialHealth.deliveredOrdersCount}</strong>
+                          <strong className="text-gray-900">
+                            {financialHealth.deliveredOrdersCount}
+                          </strong>
                         </div>
                         <div className="flex justify-between">
                           <span>In-Transit Escrow Orders:</span>
-                          <strong className="text-gray-900">{financialHealth.awaitingDeliveryCount}</strong>
+                          <strong className="text-gray-900">
+                            {financialHealth.awaitingDeliveryCount}
+                          </strong>
                         </div>
                       </div>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-1.5">
-                      <div className="font-bold text-gray-900">Reseller Margin &amp; Platform Split</div>
-                      <div className="flex justify-between">
-                        <span className="text-gray-500">Gross Markup Spread:</span>
-                        <strong>{formatKoboToNaira(financialHealth.resellerGrossMarkupKobo)}</strong>
+                      <div className="font-bold text-gray-900">
+                        Reseller Margin &amp; Platform Split
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-500">Platform Split Fees:</span>
+                        <span className="text-gray-500">
+                          Gross Markup Spread:
+                        </span>
+                        <strong>
+                          {formatKoboToNaira(
+                            financialHealth.resellerGrossMarkupKobo,
+                          )}
+                        </strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">
+                          Platform Split Fees:
+                        </span>
                         <strong className="text-rose-600">
-                          -{formatKoboToNaira(financialHealth.platformSplitFeeKobo)}
+                          -
+                          {formatKoboToNaira(
+                            financialHealth.platformSplitFeeKobo,
+                          )}
                         </strong>
                       </div>
                       <div className="flex justify-between pt-1 border-t border-gray-200">
-                        <span className="font-bold text-gray-800">Net Reseller Markup Earned:</span>
+                        <span className="font-bold text-gray-800">
+                          Net Reseller Markup Earned:
+                        </span>
                         <strong className="text-[#0d5c3a]">
-                          {formatKoboToNaira(financialHealth.netResellerEarnedKobo)}
+                          {formatKoboToNaira(
+                            financialHealth.netResellerEarnedKobo,
+                          )}
                         </strong>
                       </div>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-rose-50/40 border border-rose-200 space-y-1.5">
-                      <div className="font-bold text-rose-950">RTO &amp; Cancelled Order Ledger</div>
-                      <div className="flex justify-between">
-                        <span className="text-rose-800">Cancelled / Expired Value:</span>
-                        <strong>{formatKoboToNaira(financialHealth.rtoCancelledValueKobo)}</strong>
+                      <div className="font-bold text-rose-950">
+                        RTO &amp; Cancelled Order Ledger
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-rose-800">Reverse Logistics Cost:</span>
+                        <span className="text-rose-800">
+                          Cancelled / Expired Value:
+                        </span>
+                        <strong>
+                          {formatKoboToNaira(
+                            financialHealth.rtoCancelledValueKobo,
+                          )}
+                        </strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-rose-800">
+                          Reverse Logistics Cost:
+                        </span>
                         <strong className="text-rose-700">
-                          -{formatKoboToNaira(financialHealth.returnShippingDeductionsKobo)}
+                          -
+                          {formatKoboToNaira(
+                            financialHealth.returnShippingDeductionsKobo,
+                          )}
                         </strong>
                       </div>
                       <div className="text-[11px] text-emerald-800 font-semibold pt-1">
-                        ✓ Pre-paid Monnify virtual accounts eliminate Cash-on-Delivery rejection losses.
+                        ✓ Pre-paid Monnify virtual accounts eliminate
+                        Cash-on-Delivery rejection losses.
                       </div>
                     </div>
                   </div>
@@ -2782,7 +3291,9 @@ export function AnalyticsView({
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
-                        <div className="text-[10px] font-bold uppercase text-gray-400">1. Total Inquiries</div>
+                        <div className="text-[10px] font-bold uppercase text-gray-400">
+                          1. Total Inquiries
+                        </div>
                         <div className="text-xl font-extrabold text-gray-900 mt-1">
                           {funnelAndChannels.funnel.totalInquiriesTriggered}
                         </div>
@@ -2791,27 +3302,36 @@ export function AnalyticsView({
                         </div>
                       </div>
                       <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
-                        <div className="text-[10px] font-bold uppercase text-gray-400">2. 15-Min Stock Locks</div>
+                        <div className="text-[10px] font-bold uppercase text-gray-400">
+                          2. 15-Min Stock Locks
+                        </div>
                         <div className="text-xl font-extrabold text-gray-900 mt-1">
-                          {funnelAndChannels.funnel.reservationsLocked} ({funnelAndChannels.funnel.inquiryToLockPct}%)
+                          {funnelAndChannels.funnel.reservationsLocked} (
+                          {funnelAndChannels.funnel.inquiryToLockPct}%)
                         </div>
                         <div className="text-[11px] text-gray-500 mt-0.5">
                           Dynamic Monnify NUBAN issued
                         </div>
                       </div>
                       <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
-                        <div className="text-[10px] font-bold uppercase text-emerald-800">3. Verified Paid</div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-800">
+                          3. Verified Paid
+                        </div>
                         <div className="text-xl font-extrabold text-[#0d5c3a] mt-1">
-                          {funnelAndChannels.funnel.verifiedMonnifyPaid} ({funnelAndChannels.funnel.lockToPaidPct}%)
+                          {funnelAndChannels.funnel.verifiedMonnifyPaid} (
+                          {funnelAndChannels.funnel.lockToPaidPct}%)
                         </div>
                         <div className="text-[11px] text-emerald-800 mt-0.5">
-                          Expired Lock Rate: {funnelAndChannels.funnel.expiredLockRate}%
+                          Expired Lock Rate:{" "}
+                          {funnelAndChannels.funnel.expiredLockRate}%
                         </div>
                       </div>
                     </div>
 
                     <div className="space-y-2">
-                      <div className="font-bold text-gray-900">Channel Breakdown</div>
+                      <div className="font-bold text-gray-900">
+                        Channel Breakdown
+                      </div>
                       {funnelAndChannels.channels.map((ch) => (
                         <div
                           key={ch.id}
@@ -2820,9 +3340,12 @@ export function AnalyticsView({
                           <div className="flex items-center gap-2">
                             <span>{ch.icon}</span>
                             <div>
-                              <div className="font-bold text-gray-900">{ch.label}</div>
+                              <div className="font-bold text-gray-900">
+                                {ch.label}
+                              </div>
                               <div className="text-[11px] text-gray-500">
-                                {ch.baseInquiries} inquiries → {ch.baseOrders} paid ({ch.convRate}% conv.)
+                                {ch.baseInquiries} inquiries → {ch.baseOrders}{" "}
+                                paid ({ch.convRate}% conv.)
                               </div>
                             </div>
                           </div>
@@ -2849,16 +3372,26 @@ export function AnalyticsView({
                           className="p-4 rounded-2xl bg-gray-50 border border-gray-200 flex flex-col justify-between space-y-3"
                         >
                           <div className="space-y-1.5">
-                            <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${alert.badgeClass}`}>
+                            <span
+                              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${alert.badgeClass}`}
+                            >
                               {alert.badge}
                             </span>
-                            <div className="font-bold text-gray-900">{alert.name}</div>
-                            <div className="text-[11px] text-gray-700 font-medium">{alert.headline}</div>
-                            <p className="text-[11px] text-gray-500">{alert.recommendation}</p>
+                            <div className="font-bold text-gray-900">
+                              {alert.name}
+                            </div>
+                            <div className="text-[11px] text-gray-700 font-medium">
+                              {alert.headline}
+                            </div>
+                            <p className="text-[11px] text-gray-500">
+                              {alert.recommendation}
+                            </p>
                           </div>
                           <button
                             type="button"
-                            onClick={() => handleQueueForBlast(alert.sku, alert.name)}
+                            onClick={() =>
+                              handleQueueForBlast(alert.sku, alert.name)
+                            }
                             className="w-full py-2 rounded-xl bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white font-bold text-xs cursor-pointer"
                           >
                             ⚡ Queue for Next Status Blast
@@ -2874,10 +3407,14 @@ export function AnalyticsView({
                     <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex items-center justify-between">
                       <div>
                         <div className="font-bold text-gray-900 text-sm">
-                          Trust Tier Progression ({trustAndNetwork.cleanOrdersCompleted} / {trustAndNetwork.level2Target} Clean Orders)
+                          Trust Tier Progression (
+                          {trustAndNetwork.cleanOrdersCompleted} /{" "}
+                          {trustAndNetwork.level2Target} Clean Orders)
                         </div>
                         <p className="text-[11px] text-gray-600 mt-0.5">
-                          On-time SLA: {trustAndNetwork.onTimeDispatchPct}% · Dispute Rate: {trustAndNetwork.disputeRatePct}% (&lt;2% required)
+                          On-time SLA: {trustAndNetwork.onTimeDispatchPct}% ·
+                          Dispute Rate: {trustAndNetwork.disputeRatePct}%
+                          (&lt;2% required)
                         </p>
                       </div>
                       <span className="font-extrabold text-[#0d5c3a] text-base">
@@ -2886,15 +3423,21 @@ export function AnalyticsView({
                     </div>
 
                     <div className="space-y-2">
-                      <div className="font-bold text-gray-900">Top Resellers Mirroring Your Catalog</div>
+                      <div className="font-bold text-gray-900">
+                        Top Resellers Mirroring Your Catalog
+                      </div>
                       {trustAndNetwork.topResellers.map((rep) => (
                         <div
                           key={rep.id}
                           className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between"
                         >
                           <div>
-                            <div className="font-bold text-gray-900">{rep.name} ({rep.handle})</div>
-                            <div className="text-[11px] text-gray-500">{rep.territory}</div>
+                            <div className="font-bold text-gray-900">
+                              {rep.name} ({rep.handle})
+                            </div>
+                            <div className="text-[11px] text-gray-500">
+                              {rep.territory}
+                            </div>
                           </div>
                           <div className="text-right">
                             <div className="font-extrabold text-gray-900">
@@ -2933,7 +3476,7 @@ export function AnalyticsView({
               </div>
             </div>
           </div>,
-          document.body
+          document.body,
         )}
     </div>
   );

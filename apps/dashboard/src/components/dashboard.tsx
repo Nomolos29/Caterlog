@@ -2,9 +2,14 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
-import { api, ApiError, getStoredSessionToken, setStoredSessionToken } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  getStoredSessionToken,
+  setStoredSessionToken,
+} from "@/lib/api";
 import { subscribeToNeonRealtime } from "@/lib/neon-realtime";
-import { notify } from "./ui/feedback-provider";
+import { notify } from "./utility/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
   isResellerRole,
@@ -60,7 +65,11 @@ export function Dashboard() {
   const [state, setState] = useState<VendorState | null>(null);
   const [currentView, setCurrentView] = useState<NavView>("overview");
   const [networkInitialTab, setNetworkInitialTab] = useState<
-    "my-suppliers" | "find-suppliers" | "supplier-catalog" | "my-resellers" | undefined
+    | "my-suppliers"
+    | "find-suppliers"
+    | "supplier-catalog"
+    | "my-resellers"
+    | undefined
   >(undefined);
   const [marketBoostInitialTab, setMarketBoostInitialTab] = useState<
     "visibility" | "setup" | "subscription" | undefined
@@ -99,7 +108,13 @@ export function Dashboard() {
     if (impersonatedStaffRole === "Dispatch Coordinator") {
       allowedViews = ["overview", "orders", "notifications", "profile"];
     } else if (impersonatedStaffRole === "Catalog Editor") {
-      allowedViews = ["overview", "products", "storefront", "notifications", "profile"];
+      allowedViews = [
+        "overview",
+        "products",
+        "storefront",
+        "notifications",
+        "profile",
+      ];
     } else if (impersonatedStaffRole === "Accountant") {
       allowedViews = ["overview", "payments", "notifications", "profile"];
     } else if (impersonatedStaffRole === "Store Attendant") {
@@ -215,10 +230,13 @@ export function Dashboard() {
   const [twoFactorPrompt, setTwoFactorPrompt] = useState<
     "FIRST_PRODUCT" | "FIRST_MIRROR" | null
   >(null);
-  const [twoFactorPromptDismissed, setTwoFactorPromptDismissed] = useState(false);
+  const [twoFactorPromptDismissed, setTwoFactorPromptDismissed] =
+    useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [authInitialMode, setAuthInitialMode] = useState<"login" | "onboarding">("login");
+  const [authInitialMode, setAuthInitialMode] = useState<
+    "login" | "onboarding"
+  >("login");
   const [authClaimSlug, setAuthClaimSlug] = useState<string>("");
 
   const handleOpenTour = (chapter?: NavView) => {
@@ -269,7 +287,8 @@ export function Dashboard() {
       if (detail) setState(detail);
     };
     window.addEventListener("caterlog:vendor-state", onVendorState);
-    return () => window.removeEventListener("caterlog:vendor-state", onVendorState);
+    return () =>
+      window.removeEventListener("caterlog:vendor-state", onVendorState);
   }, []);
 
   useEffect(() => {
@@ -278,7 +297,11 @@ export function Dashboard() {
     setGraceNowMs(Date.now());
     const id = window.setInterval(() => setGraceNowMs(Date.now()), 30_000);
     return () => window.clearInterval(id);
-  }, [state?.subscription?.inGracePeriod, state?.subscription?.gracePeriodExhausted, state?.subscription?.gracePeriodEndsAt]);
+  }, [
+    state?.subscription?.inGracePeriod,
+    state?.subscription?.gracePeriodExhausted,
+    state?.subscription?.gracePeriodEndsAt,
+  ]);
 
   const graceCountdownLabel = (() => {
     const sub = state?.subscription;
@@ -327,7 +350,9 @@ export function Dashboard() {
       const res = await api.lockStandbySession();
       if (res.standbyExpiresAt) setStandbyExpiresAt(res.standbyExpiresAt);
     } catch {
-      setStandbyExpiresAt(new Date(Date.now() + STANDBY_HARD_LIMIT_MS).toISOString());
+      setStandbyExpiresAt(
+        new Date(Date.now() + STANDBY_HARD_LIMIT_MS).toISOString(),
+      );
     }
   }, []);
 
@@ -351,7 +376,9 @@ export function Dashboard() {
         let hasNewEvent = false;
         // Seed seen keys on first fetch so existing history doesn't spam toasts on reload
         if (!liveNotifInitializedRef.current) {
-          res.notifications.forEach((n) => seenLiveNotifKeysRef.current.add(n.notificationKey));
+          res.notifications.forEach((n) =>
+            seenLiveNotifKeysRef.current.add(n.notificationKey),
+          );
           liveNotifInitializedRef.current = true;
         } else {
           for (const n of res.notifications) {
@@ -359,7 +386,10 @@ export function Dashboard() {
               seenLiveNotifKeysRef.current.add(n.notificationKey);
               hasNewEvent = true;
               if (!n.isRead && !n.isDismissed) {
-                notify.info(n.message, n.category === "ANNOUNCEMENT" ? `📢 ${n.title}` : n.title);
+                notify.info(
+                  n.message,
+                  n.category === "ANNOUNCEMENT" ? `📢 ${n.title}` : n.title,
+                );
               }
             }
           }
@@ -368,10 +398,16 @@ export function Dashboard() {
         setState((prev) => {
           if (!prev) return prev;
           const prevKeySig = (prev.notifications || [])
-            .map((n) => `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`)
+            .map(
+              (n) =>
+                `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`,
+            )
             .join("|");
           const nextKeySig = res.notifications
-            .map((n) => `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`)
+            .map(
+              (n) =>
+                `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`,
+            )
             .join("|");
           if (prevKeySig === nextKeySig) return prev;
           return { ...prev, notifications: res.notifications };
@@ -387,7 +423,10 @@ export function Dashboard() {
     };
 
     void pollLiveNotifications();
-    const intervalId = window.setInterval(() => void pollLiveNotifications(), 30_000);
+    const intervalId = window.setInterval(
+      () => void pollLiveNotifications(),
+      30_000,
+    );
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") {
         void pollLiveNotifications();
@@ -408,13 +447,21 @@ export function Dashboard() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onStandbyEvent = (evt: Event) => {
-      const detail = (evt as CustomEvent<{ standbyExpiresAt?: string; hasSecurityPin?: boolean }>).detail;
-      if (detail?.standbyExpiresAt) setStandbyExpiresAt(detail.standbyExpiresAt);
-      if (typeof detail?.hasSecurityPin === "boolean") setHasSecurityPin(detail.hasSecurityPin);
+      const detail = (
+        evt as CustomEvent<{
+          standbyExpiresAt?: string;
+          hasSecurityPin?: boolean;
+        }>
+      ).detail;
+      if (detail?.standbyExpiresAt)
+        setStandbyExpiresAt(detail.standbyExpiresAt);
+      if (typeof detail?.hasSecurityPin === "boolean")
+        setHasSecurityPin(detail.hasSecurityPin);
       setStandbyLocked(true);
     };
     window.addEventListener("caterlog:standby-locked", onStandbyEvent);
-    return () => window.removeEventListener("caterlog:standby-locked", onStandbyEvent);
+    return () =>
+      window.removeEventListener("caterlog:standby-locked", onStandbyEvent);
   }, []);
 
   // 2-Tier Bank-Grade Inactivity & Standby Watchdog (15m idle -> 6-digit Standby, 2h idle -> Full Re-Login)
@@ -433,21 +480,27 @@ export function Dashboard() {
     const evaluateInactivity = () => {
       const now = Date.now();
       if (sessionExpiresAt && now >= new Date(sessionExpiresAt).getTime()) {
-        handleForceFullLogout("Your 8-hour security session expired. Please sign in again.");
+        handleForceFullLogout(
+          "Your 8-hour security session expired. Please sign in again.",
+        );
         return;
       }
-      const lastActive = Number(localStorage.getItem("caterlog_last_active_at") || now);
+      const lastActive = Number(
+        localStorage.getItem("caterlog_last_active_at") || now,
+      );
       const idleMs = Math.max(0, now - lastActive);
 
       if (idleMs >= STANDBY_HARD_LIMIT_MS) {
         handleForceFullLogout(
-          "Your session expired after extended inactivity. Please sign in again to protect your business."
+          "Your session expired after extended inactivity. Please sign in again to protect your business.",
         );
         return;
       }
 
       if (!standbyLocked && idleMs >= INACTIVITY_STANDBY_MS) {
-        setStandbyExpiresAt(new Date(lastActive + STANDBY_HARD_LIMIT_MS).toISOString());
+        setStandbyExpiresAt(
+          new Date(lastActive + STANDBY_HARD_LIMIT_MS).toISOString(),
+        );
         void handleTriggerStandbyLock();
       }
     };
@@ -468,7 +521,9 @@ export function Dashboard() {
       }
     };
 
-    events.forEach((ev) => window.addEventListener(ev, throttledActivity, { passive: true }));
+    events.forEach((ev) =>
+      window.addEventListener(ev, throttledActivity, { passive: true }),
+    );
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
         evaluateInactivity();
@@ -486,7 +541,13 @@ export function Dashboard() {
       document.removeEventListener("visibilitychange", onVisibilityOrFocus);
       window.clearInterval(intervalId);
     };
-  }, [authSession, standbyLocked, sessionExpiresAt, handleForceFullLogout, handleTriggerStandbyLock]);
+  }, [
+    authSession,
+    standbyLocked,
+    sessionExpiresAt,
+    handleForceFullLogout,
+    handleTriggerStandbyLock,
+  ]);
 
   const loadState = useCallback(async () => {
     try {
@@ -519,9 +580,16 @@ export function Dashboard() {
       if (typeof window !== "undefined") {
         const params = new URLSearchParams(window.location.search);
         const authIntent = (params.get("auth") || "").trim().toLowerCase();
-        const claimSlug = (params.get("claim") || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+        const claimSlug = (params.get("claim") || "")
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9-]/g, "");
 
-        if (authIntent === "signup" || authIntent === "register" || authIntent === "login") {
+        if (
+          authIntent === "signup" ||
+          authIntent === "register" ||
+          authIntent === "login"
+        ) {
           setAuthInitialMode(authIntent === "login" ? "login" : "onboarding");
           if (claimSlug) setAuthClaimSlug(claimSlug);
           try {
@@ -558,7 +626,7 @@ export function Dashboard() {
             if (me.lastActiveAt) {
               localStorage.setItem(
                 "caterlog_last_active_at",
-                String(new Date(me.lastActiveAt).getTime())
+                String(new Date(me.lastActiveAt).getTime()),
               );
             }
           }
@@ -702,12 +770,18 @@ export function Dashboard() {
           setAuthSession(user);
           setStandbyLocked(false);
           setStandbyExpiresAt(null);
-          setSessionExpiresAt(new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString());
+          setSessionExpiresAt(
+            new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
+          );
           if (typeof window !== "undefined") {
             localStorage.setItem("caterlog_auth", JSON.stringify(user));
             localStorage.setItem("caterlog_last_active_at", String(Date.now()));
             if (window.location.search.includes("auth=")) {
-              window.history.replaceState({}, document.title, window.location.pathname);
+              window.history.replaceState(
+                {},
+                document.title,
+                window.location.pathname,
+              );
             }
           }
           const roleMap: Record<string, PlatformRole> = {
@@ -1417,10 +1491,7 @@ export function Dashboard() {
         {/* Dismissible Super Admin Broadcast Announcement Banner */}
         {(() => {
           const unreadAnnouncement = (state.notifications || []).find(
-            (n) =>
-              n.category === "ANNOUNCEMENT" &&
-              !n.isRead &&
-              !n.isDismissed
+            (n) => n.category === "ANNOUNCEMENT" && !n.isRead && !n.isDismissed,
           );
           if (!unreadAnnouncement) return null;
           return (
@@ -1429,8 +1500,12 @@ export function Dashboard() {
                 <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider shrink-0">
                   📢 Announcement
                 </span>
-                <span className="font-bold truncate">{unreadAnnouncement.title}:</span>
-                <span className="text-indigo-100 truncate">{unreadAnnouncement.message}</span>
+                <span className="font-bold truncate">
+                  {unreadAnnouncement.title}:
+                </span>
+                <span className="text-indigo-100 truncate">
+                  {unreadAnnouncement.message}
+                </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -1458,30 +1533,38 @@ export function Dashboard() {
         })()}
 
         {/* Adaptive Grace Period Banner — shown ONLY during the 1-week grace period */}
-        {state.subscription?.inGracePeriod && !state.subscription?.gracePeriodExhausted && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 font-black text-[11px]">
-                ⏳ {graceCountdownLabel}
-              </span>
-              <span className="font-semibold">
-                Your 1-week subscription grace period is active. Renew before it ends to keep all premium features active.
-              </span>
+        {state.subscription?.inGracePeriod &&
+          !state.subscription?.gracePeriodExhausted && (
+            <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 font-black text-[11px]">
+                  ⏳ {graceCountdownLabel}
+                </span>
+                <span className="font-semibold">
+                  Your 1-week subscription grace period is active. Renew before
+                  it ends to keep all premium features active.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentView("subscriptions")}
+                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer"
+              >
+                Renew Plan →
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setCurrentView("subscriptions")}
-              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer"
-            >
-              Renew Plan →
-            </button>
-          </div>
-        )}
+          )}
 
         {/* View Surface */}
         <main className="flex-1 p-3 sm:p-6 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0">
           {state.subscription?.gracePeriodExhausted &&
-          ["storefront", "market-boost", "analytics", "bookings", "team"].includes(currentView) ? (
+          [
+            "storefront",
+            "market-boost",
+            "analytics",
+            "bookings",
+            "team",
+          ].includes(currentView) ? (
             <div className="max-w-lg mx-auto my-12 bg-white rounded-3xl border border-rose-200/80 shadow-[0_24px_70px_-15px_rgba(15,23,42,0.12)] p-8 text-center space-y-5">
               <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-3xl mx-auto">
                 🔒
@@ -1494,9 +1577,10 @@ export function Dashboard() {
                   Reactivate Your Subscription to Access This Premium Feature
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  You have exhausted your 1-week grace period. To continue using premium features
-                  (Storefront Studio, Market Boost, Bookings, Team, and Advanced Analytics), please
-                  reactivate your subscription. All your products, customers, and orders remain
+                  You have exhausted your 1-week grace period. To continue using
+                  premium features (Storefront Studio, Market Boost, Bookings,
+                  Team, and Advanced Analytics), please reactivate your
+                  subscription. All your products, customers, and orders remain
                   safely preserved.
                 </p>
               </div>
@@ -1519,364 +1603,369 @@ export function Dashboard() {
             </div>
           ) : (
             <>
-          {error && (
-            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex justify-between items-center animate-popup-spring">
-              <span>{error}</span>
-              <button
-                onClick={() => setError(null)}
-                className="text-rose-500 hover:text-rose-700"
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          <div key={`${currentView}-${settingsTab}-${profileTab}-${activeWorkspace}`} className="animate-view-transition">
-          {currentView === "overview" && (
-            <OverviewView
-              analytics={state.analytics}
-              vendor={state.vendor}
-              workspaceRole={activeWorkspace}
-              orders={state.orders}
-              products={state.products}
-              onSelectOrder={(ord) => {
-                handleSelectOrder(ord);
-                setCurrentView("orders");
-              }}
-              onViewAllOrders={() => {
-                setOrdersFilter("ALL");
-                handleSelectOrder(null);
-                setCurrentView("orders");
-              }}
-              onNavigateToPayments={() => setCurrentView("payments")}
-              onNavigateToNetwork={() => setCurrentView("network")}
-              onFilterOrdersByStatus={(status) => {
-                const target =
-                  status === "PENDING"
-                    ? "PENDING_PAYMENT"
-                    : status === "PROCESSING"
-                      ? "OUT_FOR_DELIVERY"
-                      : status;
-                setOrdersFilter(target);
-                handleSelectOrder(null);
-                setCurrentView("orders");
-              }}
-              onNavigateToProducts={() => setCurrentView("products")}
-              onNavigateToSettings={(tab) => {
-                if (tab) setSettingsTab(tab);
-                setCurrentView("settings");
-              }}
-              onOpenSimulator={() => setSimulatorOpen(true)}
-              onOpenTour={() => handleOpenTour("overview")}
-            />
-          )}
-
-          {currentView === "orders" && (
-            <OrdersView
-              orders={state.orders}
-              products={state.products}
-              shippingZones={state.shippingZones}
-              discounts={state.discounts}
-              selectedOrder={selectedOrder}
-              vendor={state.vendor}
-              workspaceRole={activeWorkspace}
-              onStateChange={setState}
-              initialStatusFilter={ordersFilter}
-              onSelectOrder={handleSelectOrder}
-              onSimulateTransfer={handleSimulateTransfer}
-              onMarkDispatched={handleMarkDispatched}
-              onRefundOrder={handleRefundOrder}
-              onNavigateToPayments={() => setCurrentView("payments")}
-              onNavigateToSettings={() => setCurrentView("settings")}
-              onOpenTour={() => handleOpenTour("orders")}
-            />
-          )}
-
-          {currentView === "products" && (
-            <ProductsView
-              products={state.products}
-              discounts={state.discounts}
-              vendor={state.vendor}
-              bookingCatalogRules={state.bookingCatalogRules}
-              suppliers={state.suppliers}
-              resellerMirrors={state.resellerMirrors}
-              workspaceRole={activeWorkspace}
-              onStateChange={setState}
-              initialTab={productsTab}
-              initialEditResellSku={editResellSku}
-              onConsumeEditResellSku={() => setEditResellSku(null)}
-              onAddProduct={handleAddProduct}
-              onUpdateProduct={handleUpdateProduct}
-              onUpdateStock={handleUpdateStock}
-              onDeleteProduct={handleDeleteProduct}
-              onNavigateToNetwork={() => setCurrentView("network")}
-              onNavigateToSettings={() => setCurrentView("settings")}
-              onSyncWhatsAppCatalog={handleSyncWhatsAppCatalog}
-              onOpenTour={() => handleOpenTour("products")}
-              onNavigateToBookings={() => setCurrentView("bookings")}
-            />
-          )}
-
-          {currentView === "storefront" && (
-            <StorefrontView
-              state={state}
-              activeWorkspace={activeWorkspace}
-              onStateChange={setState}
-              onNavigateToPlans={() => setCurrentView("subscriptions")}
-            />
-          )}
-
-          {currentView === "bookings" && (
-            <BookingsView
-              products={state.products}
-              orders={state.orders}
-              dbBookings={state.wholesaleBookings}
-              bookingCatalogRules={state.bookingCatalogRules}
-              onStateChange={setState}
-              onNavigateToProducts={() => setCurrentView("products")}
-              onNavigateToPayments={() => setCurrentView("payments")}
-              onNavigateToLegalSettings={() => {
-                setSettingsTab("legal");
-                setCurrentView("settings");
-              }}
-              onOpenTour={() => handleOpenTour("bookings")}
-            />
-          )}
-
-          {currentView === "network" && (
-            <NetworkView
-              initialTab={networkInitialTab}
-              workspaceRole={activeWorkspace}
-              suppliers={state.suppliers}
-              resellerMirrors={state.resellerMirrors}
-              availableBalanceNaira={Math.max(
-                0,
-                (state.analytics?.paidGrossNaira ?? 0) -
-                  (state.payoutWithdrawals || []).reduce(
-                    (sum, w) => sum + Number(w.amountNaira || 0),
-                    0
-                  )
+              {error && (
+                <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex justify-between items-center animate-popup-spring">
+                  <span>{error}</span>
+                  <button
+                    onClick={() => setError(null)}
+                    className="text-rose-500 hover:text-rose-700"
+                  >
+                    ✕
+                  </button>
+                </div>
               )}
-              onStateChange={setState}
-              onMirrorSupplier={handleMirrorSupplier}
-              onMirrorProducts={(skus) => {
-                setProductsTab("reselling");
-                setEditResellSku(skus?.[0] ?? null);
-                setCurrentView("products");
-              }}
-              onOpenTour={() => handleOpenTour("network")}
-            />
-          )}
 
-          {currentView === "customers" && (
-            <CustomersView
-              orders={state.orders}
-              dbCustomers={state.customers}
-              discounts={state.discounts}
-              onStateChange={setState}
-              onSelectOrder={(ord) => {
-                handleSelectOrder(ord);
-                setCurrentView("orders");
-              }}
-              onNavigateToPaymentLinks={(customerName) => {
-                setPaymentLinkCustomer(customerName);
-                setCurrentView("payment-links");
-              }}
-            />
-          )}
+              <div
+                key={`${currentView}-${settingsTab}-${profileTab}-${activeWorkspace}`}
+                className="animate-view-transition"
+              >
+                {currentView === "overview" && (
+                  <OverviewView
+                    analytics={state.analytics}
+                    vendor={state.vendor}
+                    workspaceRole={activeWorkspace}
+                    orders={state.orders}
+                    products={state.products}
+                    onSelectOrder={(ord) => {
+                      handleSelectOrder(ord);
+                      setCurrentView("orders");
+                    }}
+                    onViewAllOrders={() => {
+                      setOrdersFilter("ALL");
+                      handleSelectOrder(null);
+                      setCurrentView("orders");
+                    }}
+                    onNavigateToPayments={() => setCurrentView("payments")}
+                    onNavigateToNetwork={() => setCurrentView("network")}
+                    onFilterOrdersByStatus={(status) => {
+                      const target =
+                        status === "PENDING"
+                          ? "PENDING_PAYMENT"
+                          : status === "PROCESSING"
+                            ? "OUT_FOR_DELIVERY"
+                            : status;
+                      setOrdersFilter(target);
+                      handleSelectOrder(null);
+                      setCurrentView("orders");
+                    }}
+                    onNavigateToProducts={() => setCurrentView("products")}
+                    onNavigateToSettings={(tab) => {
+                      if (tab) setSettingsTab(tab);
+                      setCurrentView("settings");
+                    }}
+                    onOpenSimulator={() => setSimulatorOpen(true)}
+                    onOpenTour={() => handleOpenTour("overview")}
+                  />
+                )}
 
-          {currentView === "marketing" && (
-            <MarketingView
-              vendor={state.vendor}
-              products={state.products}
-              discounts={state.discounts}
-              activeWorkspace={activeWorkspace}
-            />
-          )}
+                {currentView === "orders" && (
+                  <OrdersView
+                    orders={state.orders}
+                    products={state.products}
+                    shippingZones={state.shippingZones}
+                    discounts={state.discounts}
+                    selectedOrder={selectedOrder}
+                    vendor={state.vendor}
+                    workspaceRole={activeWorkspace}
+                    onStateChange={setState}
+                    initialStatusFilter={ordersFilter}
+                    onSelectOrder={handleSelectOrder}
+                    onSimulateTransfer={handleSimulateTransfer}
+                    onMarkDispatched={handleMarkDispatched}
+                    onRefundOrder={handleRefundOrder}
+                    onNavigateToPayments={() => setCurrentView("payments")}
+                    onNavigateToSettings={() => setCurrentView("settings")}
+                    onOpenTour={() => handleOpenTour("orders")}
+                  />
+                )}
 
-          {currentView === "payments" && (
-            <PaymentsView
-              orders={state.orders}
-              vendor={state.vendor}
-              payoutWithdrawals={state.payoutWithdrawals}
-              settlementSplitRules={state.settlementSplitRules}
-              onSaveSplitRule={handleSaveSplitRule}
-              initialOrderCode={selectedOrder?.shortCode}
-              onSimulateTransfer={handleSimulateTransfer}
-              onOpenTour={() => handleOpenTour("payments")}
-              onNavigateToOrder={(code) => {
-                const target =
-                  state.orders.find((o) => o.shortCode === code) ||
-                  state.orders[0];
-                if (target) {
-                  handleSelectOrder(target);
-                  setCurrentView("orders");
-                }
-              }}
-            />
-          )}
+                {currentView === "products" && (
+                  <ProductsView
+                    products={state.products}
+                    discounts={state.discounts}
+                    vendor={state.vendor}
+                    bookingCatalogRules={state.bookingCatalogRules}
+                    suppliers={state.suppliers}
+                    resellerMirrors={state.resellerMirrors}
+                    workspaceRole={activeWorkspace}
+                    onStateChange={setState}
+                    initialTab={productsTab}
+                    initialEditResellSku={editResellSku}
+                    onConsumeEditResellSku={() => setEditResellSku(null)}
+                    onAddProduct={handleAddProduct}
+                    onUpdateProduct={handleUpdateProduct}
+                    onUpdateStock={handleUpdateStock}
+                    onDeleteProduct={handleDeleteProduct}
+                    onNavigateToNetwork={() => setCurrentView("network")}
+                    onNavigateToSettings={() => setCurrentView("settings")}
+                    onSyncWhatsAppCatalog={handleSyncWhatsAppCatalog}
+                    onOpenTour={() => handleOpenTour("products")}
+                    onNavigateToBookings={() => setCurrentView("bookings")}
+                  />
+                )}
 
-          {currentView === "market-boost" && (
-            <MarketBoostView
-              initialTab={marketBoostInitialTab}
-              vendorName={state.vendor.businessName}
-              listing={state.marketBoostListing}
-              products={state.products}
-              suppliers={state.suppliers}
-              resellerMirrors={state.resellerMirrors}
-              onSaveListing={handleSaveMarketBoost}
-            />
-          )}
+                {currentView === "storefront" && (
+                  <StorefrontView
+                    state={state}
+                    activeWorkspace={activeWorkspace}
+                    onStateChange={setState}
+                    onNavigateToPlans={() => setCurrentView("subscriptions")}
+                  />
+                )}
 
-          {currentView === "analytics" && (
-            <AnalyticsView
-              analytics={state.analytics}
-              orders={state.orders}
-              products={state.products}
-              workspaceRole={activeWorkspace}
-              trustTier={state.trustTier}
-              resellerMirrors={state.resellerMirrors}
-              chatMessages={state.chatMessages}
-              onNavigateToOrders={() => setCurrentView("orders")}
-              onNavigateToPayments={() => setCurrentView("payments")}
-              onNavigateToProducts={() => setCurrentView("products")}
-              onOpenTour={() => handleOpenTour("analytics")}
-            />
-          )}
+                {currentView === "bookings" && (
+                  <BookingsView
+                    products={state.products}
+                    orders={state.orders}
+                    dbBookings={state.wholesaleBookings}
+                    bookingCatalogRules={state.bookingCatalogRules}
+                    onStateChange={setState}
+                    onNavigateToProducts={() => setCurrentView("products")}
+                    onNavigateToPayments={() => setCurrentView("payments")}
+                    onNavigateToLegalSettings={() => {
+                      setSettingsTab("legal");
+                      setCurrentView("settings");
+                    }}
+                    onOpenTour={() => handleOpenTour("bookings")}
+                  />
+                )}
 
-          {currentView === "payment-links" && (
-            <PaymentLinksView
-              products={state.products}
-              orders={state.orders}
-              shippingZones={state.shippingZones}
-              discounts={state.discounts}
-              paymentLinks={state.paymentLinks}
-              onStateChange={setState}
-              onCreatePaymentLink={handleCreatePaymentLink}
-              onDeletePaymentLink={handleDeletePaymentLink}
-              vendorName={state.vendor.businessName}
-              initialCustomerName={paymentLinkCustomer}
-            />
-          )}
+                {currentView === "network" && (
+                  <NetworkView
+                    initialTab={networkInitialTab}
+                    workspaceRole={activeWorkspace}
+                    suppliers={state.suppliers}
+                    resellerMirrors={state.resellerMirrors}
+                    availableBalanceNaira={Math.max(
+                      0,
+                      (state.analytics?.paidGrossNaira ?? 0) -
+                        (state.payoutWithdrawals || []).reduce(
+                          (sum, w) => sum + Number(w.amountNaira || 0),
+                          0,
+                        ),
+                    )}
+                    onStateChange={setState}
+                    onMirrorSupplier={handleMirrorSupplier}
+                    onMirrorProducts={(skus) => {
+                      setProductsTab("reselling");
+                      setEditResellSku(skus?.[0] ?? null);
+                      setCurrentView("products");
+                    }}
+                    onOpenTour={() => handleOpenTour("network")}
+                  />
+                )}
 
-          {currentView === "team" && (
-            <TeamView
-              vendorName={state.vendor.businessName}
-              workspaceRole={activeWorkspace}
-              teamMembers={state.teamMembers}
-              commerceEvents={state.commerceEvents}
-              activeImpersonatedRole={impersonatedStaffRole}
-              onImpersonateRole={setImpersonatedStaffRole}
-              onSaveTeamMember={handleSaveTeamMember}
-              onDeleteTeamMember={handleDeleteTeamMember}
-              onOpenTour={() => handleOpenTour("team")}
-            />
-          )}
+                {currentView === "customers" && (
+                  <CustomersView
+                    orders={state.orders}
+                    dbCustomers={state.customers}
+                    discounts={state.discounts}
+                    onStateChange={setState}
+                    onSelectOrder={(ord) => {
+                      handleSelectOrder(ord);
+                      setCurrentView("orders");
+                    }}
+                    onNavigateToPaymentLinks={(customerName) => {
+                      setPaymentLinkCustomer(customerName);
+                      setCurrentView("payment-links");
+                    }}
+                  />
+                )}
 
-          {currentView === "verification" && (
-            <VerificationView
-              vendor={state.vendor}
-              vendorName={state.vendor.businessName}
-              whatsappPhone={state.vendor.whatsappPhone}
-              kycSubmissions={state.kycSubmissions}
-              onSubmitKyc={handleSubmitKyc}
-              onBack={() => setCurrentView("overview")}
-              onComplete={() => setCurrentView("overview")}
-            />
-          )}
+                {currentView === "marketing" && (
+                  <MarketingView
+                    vendor={state.vendor}
+                    products={state.products}
+                    discounts={state.discounts}
+                    activeWorkspace={activeWorkspace}
+                  />
+                )}
 
-          {currentView === "notifications" && (
-            <NotificationsView
-              orders={state.orders}
-              products={state.products}
-              chatMessages={state.chatMessages}
-              dbNotifications={state.notifications}
-              onSyncNotifications={handleSyncNotifications}
-              onNavigateToOrder={(code) => {
-                const target =
-                  state.orders.find((o) => o.shortCode === code) ||
-                  state.orders[0];
-                if (target) {
-                  handleSelectOrder(target);
-                  setCurrentView("orders");
-                }
-              }}
-              onNavigateToPayments={() => setCurrentView("payments")}
-              onNavigateToProducts={() => setCurrentView("products")}
-            />
-          )}
+                {currentView === "payments" && (
+                  <PaymentsView
+                    orders={state.orders}
+                    vendor={state.vendor}
+                    payoutWithdrawals={state.payoutWithdrawals}
+                    settlementSplitRules={state.settlementSplitRules}
+                    onSaveSplitRule={handleSaveSplitRule}
+                    initialOrderCode={selectedOrder?.shortCode}
+                    onSimulateTransfer={handleSimulateTransfer}
+                    onOpenTour={() => handleOpenTour("payments")}
+                    onNavigateToOrder={(code) => {
+                      const target =
+                        state.orders.find((o) => o.shortCode === code) ||
+                        state.orders[0];
+                      if (target) {
+                        handleSelectOrder(target);
+                        setCurrentView("orders");
+                      }
+                    }}
+                  />
+                )}
 
-          {currentView === "subscriptions" && (
-            <SubscriptionsView
-              vendor={state.vendor}
-              subscription={state.subscription}
-              trustTier={state.trustTier}
-              onUpgradePlan={handleUpgradePlan}
-              onNavigateToKyc={() => {
-                setProfileTab("verification");
-                setCurrentView("profile");
-              }}
-              onNavigateToBilling={() => {
-                setProfileTab("billing");
-                setCurrentView("profile");
-              }}
-            />
-          )}
+                {currentView === "market-boost" && (
+                  <MarketBoostView
+                    initialTab={marketBoostInitialTab}
+                    vendorName={state.vendor.businessName}
+                    listing={state.marketBoostListing}
+                    products={state.products}
+                    suppliers={state.suppliers}
+                    resellerMirrors={state.resellerMirrors}
+                    onSaveListing={handleSaveMarketBoost}
+                  />
+                )}
 
-          {currentView === "profile" && (
-            <ProfileView
-              key={profileTab}
-              initialTab={profileTab}
-              vendor={state.vendor}
-              kycSubmissions={state.kycSubmissions}
-              subscription={state.subscription}
-              trustTier={state.trustTier}
-              invoices={state.platformInvoices}
-              onUpdateProfile={handleUpdateProfile}
-              onSubmitKyc={handleSubmitKyc}
-              onUpgradePlan={handleUpgradePlan}
-              onFastTrackTrustTier={handleFastTrackTrustTier}
-            />
-          )}
+                {currentView === "analytics" && (
+                  <AnalyticsView
+                    analytics={state.analytics}
+                    orders={state.orders}
+                    products={state.products}
+                    workspaceRole={activeWorkspace}
+                    trustTier={state.trustTier}
+                    resellerMirrors={state.resellerMirrors}
+                    chatMessages={state.chatMessages}
+                    onNavigateToOrders={() => setCurrentView("orders")}
+                    onNavigateToPayments={() => setCurrentView("payments")}
+                    onNavigateToProducts={() => setCurrentView("products")}
+                    onOpenTour={() => handleOpenTour("analytics")}
+                  />
+                )}
 
-          {currentView === "settings" && (
-            <SettingsView
-              key={settingsTab}
-              initialTab={settingsTab}
-              vendor={state.vendor}
-              workspaceRole={activeWorkspace}
-              bookingCatalogRules={state.bookingCatalogRules}
-              storefrontConfig={state.storefrontConfig ?? state.vendor.storefrontConfig}
-              onStateChange={setState}
-              shippingZones={state.shippingZones}
-              discounts={state.discounts}
-              chatMessages={state.chatMessages}
-              orders={state.orders}
-              activeBuyerSession={state.activeBuyerSession}
-              subscription={state.subscription}
-              trustTier={state.trustTier}
-              invoices={state.platformInvoices}
-              onNavigateToPlans={() => setCurrentView("subscriptions")}
-              onUpgradePlan={handleUpgradePlan}
-              onFastTrackTrustTier={handleFastTrackTrustTier}
-              onSendVendorManualEcho={handleSendVendorManualEcho}
-              onUpdateSettings={handleUpdateSettings}
-              onAddShippingZone={handleAddShippingZone}
-              onDeleteShippingZone={handleDeleteShippingZone}
-              onAddDiscount={handleAddDiscount}
-              onDeleteDiscount={handleDeleteDiscount}
-              onNavigateToOrder={(code) => {
-                const target =
-                  state.orders.find((o) => o.shortCode === code) ||
-                  state.orders[0];
-                if (target) {
-                  handleSelectOrder(target);
-                  setCurrentView("orders");
-                }
-              }}
-            />
-          )}
-          </div>
+                {currentView === "payment-links" && (
+                  <PaymentLinksView
+                    products={state.products}
+                    orders={state.orders}
+                    shippingZones={state.shippingZones}
+                    discounts={state.discounts}
+                    paymentLinks={state.paymentLinks}
+                    onStateChange={setState}
+                    onCreatePaymentLink={handleCreatePaymentLink}
+                    onDeletePaymentLink={handleDeletePaymentLink}
+                    vendorName={state.vendor.businessName}
+                    initialCustomerName={paymentLinkCustomer}
+                  />
+                )}
+
+                {currentView === "team" && (
+                  <TeamView
+                    vendorName={state.vendor.businessName}
+                    workspaceRole={activeWorkspace}
+                    teamMembers={state.teamMembers}
+                    commerceEvents={state.commerceEvents}
+                    activeImpersonatedRole={impersonatedStaffRole}
+                    onImpersonateRole={setImpersonatedStaffRole}
+                    onSaveTeamMember={handleSaveTeamMember}
+                    onDeleteTeamMember={handleDeleteTeamMember}
+                    onOpenTour={() => handleOpenTour("team")}
+                  />
+                )}
+
+                {currentView === "verification" && (
+                  <VerificationView
+                    vendor={state.vendor}
+                    vendorName={state.vendor.businessName}
+                    whatsappPhone={state.vendor.whatsappPhone}
+                    kycSubmissions={state.kycSubmissions}
+                    onSubmitKyc={handleSubmitKyc}
+                    onBack={() => setCurrentView("overview")}
+                    onComplete={() => setCurrentView("overview")}
+                  />
+                )}
+
+                {currentView === "notifications" && (
+                  <NotificationsView
+                    orders={state.orders}
+                    products={state.products}
+                    chatMessages={state.chatMessages}
+                    dbNotifications={state.notifications}
+                    onSyncNotifications={handleSyncNotifications}
+                    onNavigateToOrder={(code) => {
+                      const target =
+                        state.orders.find((o) => o.shortCode === code) ||
+                        state.orders[0];
+                      if (target) {
+                        handleSelectOrder(target);
+                        setCurrentView("orders");
+                      }
+                    }}
+                    onNavigateToPayments={() => setCurrentView("payments")}
+                    onNavigateToProducts={() => setCurrentView("products")}
+                  />
+                )}
+
+                {currentView === "subscriptions" && (
+                  <SubscriptionsView
+                    vendor={state.vendor}
+                    subscription={state.subscription}
+                    trustTier={state.trustTier}
+                    onUpgradePlan={handleUpgradePlan}
+                    onNavigateToKyc={() => {
+                      setProfileTab("verification");
+                      setCurrentView("profile");
+                    }}
+                    onNavigateToBilling={() => {
+                      setProfileTab("billing");
+                      setCurrentView("profile");
+                    }}
+                  />
+                )}
+
+                {currentView === "profile" && (
+                  <ProfileView
+                    key={profileTab}
+                    initialTab={profileTab}
+                    vendor={state.vendor}
+                    kycSubmissions={state.kycSubmissions}
+                    subscription={state.subscription}
+                    trustTier={state.trustTier}
+                    invoices={state.platformInvoices}
+                    onUpdateProfile={handleUpdateProfile}
+                    onSubmitKyc={handleSubmitKyc}
+                    onUpgradePlan={handleUpgradePlan}
+                    onFastTrackTrustTier={handleFastTrackTrustTier}
+                  />
+                )}
+
+                {currentView === "settings" && (
+                  <SettingsView
+                    key={settingsTab}
+                    initialTab={settingsTab}
+                    vendor={state.vendor}
+                    workspaceRole={activeWorkspace}
+                    bookingCatalogRules={state.bookingCatalogRules}
+                    storefrontConfig={
+                      state.storefrontConfig ?? state.vendor.storefrontConfig
+                    }
+                    onStateChange={setState}
+                    shippingZones={state.shippingZones}
+                    discounts={state.discounts}
+                    chatMessages={state.chatMessages}
+                    orders={state.orders}
+                    activeBuyerSession={state.activeBuyerSession}
+                    subscription={state.subscription}
+                    trustTier={state.trustTier}
+                    invoices={state.platformInvoices}
+                    onNavigateToPlans={() => setCurrentView("subscriptions")}
+                    onUpgradePlan={handleUpgradePlan}
+                    onFastTrackTrustTier={handleFastTrackTrustTier}
+                    onSendVendorManualEcho={handleSendVendorManualEcho}
+                    onUpdateSettings={handleUpdateSettings}
+                    onAddShippingZone={handleAddShippingZone}
+                    onDeleteShippingZone={handleDeleteShippingZone}
+                    onAddDiscount={handleAddDiscount}
+                    onDeleteDiscount={handleDeleteDiscount}
+                    onNavigateToOrder={(code) => {
+                      const target =
+                        state.orders.find((o) => o.shortCode === code) ||
+                        state.orders[0];
+                      if (target) {
+                        handleSelectOrder(target);
+                        setCurrentView("orders");
+                      }
+                    }}
+                  />
+                )}
+              </div>
             </>
           )}
         </main>
@@ -1934,7 +2023,10 @@ export function Dashboard() {
         onOrderCreated={(_order, nextState) => {
           setState(nextState);
           setManualOrderOpen(false);
-          notify.success("Order recorded and inventory updated.", "Order Created");
+          notify.success(
+            "Order recorded and inventory updated.",
+            "Order Created",
+          );
         }}
       />
     </div>

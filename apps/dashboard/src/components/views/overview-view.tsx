@@ -1,8 +1,15 @@
 import React, { useState } from "react";
-import type { VendorAnalytics, OrderItem, VendorProfile, ProductItem, PlatformRole } from "@/lib/types";
+import type {
+  VendorAnalytics,
+  OrderItem,
+  VendorProfile,
+  ProductItem,
+  PlatformRole,
+} from "@/lib/types";
 import { isResellerRole } from "@/lib/types";
 import { ClockIcon, CheckIcon, WhatsAppBadgeIcon } from "../icons";
-import { TableActionMenu } from "../ui/table-action-menu";
+import { TableActionMenu } from "../utility/table-action-menu";
+import { ViewTitleHeading } from "../utility";
 
 interface OverviewViewProps {
   analytics: VendorAnalytics;
@@ -16,7 +23,9 @@ interface OverviewViewProps {
   onFilterOrdersByStatus?: (status: "PENDING" | "PAID" | "PROCESSING") => void;
   onNavigateToProducts?: () => void;
   onNavigateToNetwork?: () => void;
-  onNavigateToSettings?: (tab?: "setup" | "conversations" | "detail" | "shipping" | "general") => void;
+  onNavigateToSettings?: (
+    tab?: "setup" | "conversations" | "detail" | "shipping" | "general",
+  ) => void;
   onOpenSimulator?: () => void;
   onOpenTour?: () => void;
 }
@@ -24,7 +33,7 @@ interface OverviewViewProps {
 export function OverviewView({
   analytics,
   vendor,
-  workspaceRole = "growth",
+  workspaceRole,
   orders,
   products = [],
   onSelectOrder,
@@ -41,9 +50,13 @@ export function OverviewView({
   const [period, setPeriod] = useState<"Today" | "7D" | "30D" | "1Y">("Today");
 
   // Derive counts based on orders
-  const pendingOrders = orders.filter((o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID");
+  const pendingOrders = orders.filter(
+    (o) => o.status === "PENDING_PAYMENT" || o.status === "PARTIALLY_PAID",
+  );
   const paidOrders = orders.filter((o) => o.status === "PAID");
-  const processingOrders = orders.filter((o) => o.status === "PROCESSING" || o.status === "OUT_FOR_DELIVERY");
+  const processingOrders = orders.filter(
+    (o) => o.status === "PROCESSING" || o.status === "OUT_FOR_DELIVERY",
+  );
 
   // Onboarding Checklist progress
   const hasProducts = products.length > 0;
@@ -57,35 +70,11 @@ export function OverviewView({
     <div className="space-y-6 sm:space-y-8 max-w-7xl mx-auto">
       {/* Welcome Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
-              Good morning, {vendor.businessName}
-            </h1>
-            <span
-              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                workspaceRole === "reseller"
-                  ? "bg-blue-50 text-blue-800 border-blue-200"
-                  : workspaceRole === "starter"
-                  ? "bg-amber-50 text-amber-900 border-amber-200"
-                  : workspaceRole === "growth"
-                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                  : "bg-purple-50 text-purple-900 border-purple-200"
-              }`}
-            >
-              {workspaceRole === "reseller"
-                ? "Reseller ($5)"
-                : workspaceRole === "starter"
-                ? "Starter Vendor ($10)"
-                : workspaceRole === "growth"
-                ? "Growth Vendor ($15)"
-                : "Pro Concierge ($20)"}
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            Here&apos;s what&apos;s happening with your business today.
-          </p>
-        </div>
+        <ViewTitleHeading
+          size="lg"
+          titleHeading={"Good morning, " + vendor.businessName + "."}
+          description={"Here's what's happening with your business today."}
+        />
         <div className="flex items-center gap-2">
           {onOpenTour && (
             <button
@@ -115,21 +104,35 @@ export function OverviewView({
 
       {/* Onboarding Checklist for newly connected WhatsApp Business account */}
       {completedSteps < 3 && (
-        <div data-tour="overview-onboarding" className="bg-gradient-to-r from-emerald-950 via-[#0d5c3a] to-emerald-900 text-white rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
+        <div
+          data-tour="overview-onboarding"
+          className="bg-gradient-to-r from-emerald-950 via-[#0d5c3a] to-emerald-900 text-white rounded-3xl p-6 sm:p-8 shadow-sm space-y-5"
+        >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-800/80 text-emerald-200 text-xs font-semibold mb-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>WhatsApp Business Connected: {vendor.whatsappPhone || "+234 Active"}</span>
+                <span>
+                  WhatsApp Business Connected:{" "}
+                  {vendor.whatsappPhone || "+234 Active"}
+                </span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-bold">Welcome to Caterlog, {vendor.businessName}!</h2>
+              <h2 className="text-xl sm:text-2xl font-bold">
+                Welcome to Caterlog, {vendor.businessName}!
+              </h2>
               <p className="text-xs sm:text-sm text-emerald-100/90 mt-1 max-w-xl">
-                Your store and AI Sales Co-Pilot are ready. Complete these setup steps to start receiving automated orders and verified Monnify bank transfers.
+                Your store and AI Sales Co-Pilot are ready. Complete these setup
+                steps to start receiving automated orders and verified Monnify
+                bank transfers.
               </p>
             </div>
             <div className="text-left sm:text-right">
-              <span className="text-3xl font-black text-emerald-300">{completedSteps}/3</span>
-              <div className="text-[11px] text-emerald-200 uppercase tracking-wider font-bold">Setup Completed</div>
+              <span className="text-3xl font-black text-emerald-300">
+                {completedSteps}/3
+              </span>
+              <div className="text-[11px] text-emerald-200 uppercase tracking-wider font-bold">
+                Setup Completed
+              </div>
             </div>
           </div>
 
@@ -141,37 +144,64 @@ export function OverviewView({
               title="Configure Sales Co-Pilot & WhatsApp settings"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-300 uppercase tracking-wider">Step 1 · Ready</span>
-                <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs font-bold shadow-xs">✓</span>
+                <span className="text-xs font-bold text-emerald-300 uppercase tracking-wider">
+                  Step 1 · Ready
+                </span>
+                <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs font-bold shadow-xs">
+                  ✓
+                </span>
               </div>
               <div className="font-bold text-sm text-white group-hover:text-emerald-200 transition-colors flex items-center justify-between">
                 <span>WhatsApp Connected</span>
-                <span className="text-xs text-emerald-300 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">→</span>
+                <span className="text-xs text-emerald-300 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
+                  →
+                </span>
               </div>
               <p className="text-xs text-emerald-100/80">
-                Coexistence engine connected. Tap to manage Co-Pilot auto-pilot rules and away hours.
+                Coexistence engine connected. Tap to manage Co-Pilot auto-pilot
+                rules and away hours.
               </p>
             </div>
 
             {/* Step 2: Add Products or Mirror Wholesale Catalog */}
             <div
-              onClick={isReseller ? (onNavigateToNetwork || onNavigateToProducts) : onNavigateToProducts}
+              onClick={
+                isReseller
+                  ? onNavigateToNetwork || onNavigateToProducts
+                  : onNavigateToProducts
+              }
               className="bg-white/10 hover:bg-white/15 active:scale-[0.99] transition-all cursor-pointer backdrop-blur-xs rounded-2xl p-4 border border-white/15 space-y-2 group shadow-xs hover:border-amber-300/50"
-              title={isReseller ? "Mirror products from wholesale suppliers" : "Manage and add store products"}
+              title={
+                isReseller
+                  ? "Mirror products from wholesale suppliers"
+                  : "Manage and add store products"
+              }
             >
               <div className="flex items-center justify-between">
-                <span className={`text-xs font-bold uppercase tracking-wider ${hasProducts ? "text-emerald-300" : "text-amber-300"}`}>
+                <span
+                  className={`text-xs font-bold uppercase tracking-wider ${hasProducts ? "text-emerald-300" : "text-amber-300"}`}
+                >
                   {hasProducts ? "Step 2 · Done" : "Step 2 · Action Required"}
                 </span>
-                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${
-                  hasProducts ? "bg-emerald-500 text-white" : "bg-amber-400 text-gray-900"
-                }`}>
+                <span
+                  className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${
+                    hasProducts
+                      ? "bg-emerald-500 text-white"
+                      : "bg-amber-400 text-gray-900"
+                  }`}
+                >
                   {hasProducts ? "✓" : "2"}
                 </span>
               </div>
               <div className="font-bold text-sm text-white group-hover:text-amber-200 transition-colors flex items-center justify-between">
-                <span>{isReseller ? "Mirror Supplier Products" : "Add Store Products"}</span>
-                <span className="text-xs text-amber-300 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">→</span>
+                <span>
+                  {isReseller
+                    ? "Mirror Supplier Products"
+                    : "Add Store Products"}
+                </span>
+                <span className="text-xs text-amber-300 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
+                  →
+                </span>
               </div>
               <p className="text-xs text-emerald-100/80">
                 {isReseller
@@ -191,18 +221,26 @@ export function OverviewView({
               title="Open Omnichannel Chat Simulator (WhatsApp, Instagram & Facebook)"
             >
               <div className="flex items-center justify-between">
-                <span className={`text-xs font-bold uppercase tracking-wider ${hasOrders ? "text-emerald-300" : "text-emerald-200/70"}`}>
+                <span
+                  className={`text-xs font-bold uppercase tracking-wider ${hasOrders ? "text-emerald-300" : "text-emerald-200/70"}`}
+                >
                   {hasOrders ? "Step 3 · Verified" : "Step 3 · Verification"}
                 </span>
-                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${
-                  hasOrders ? "bg-emerald-500 text-white" : "bg-white/20 text-white"
-                }`}>
+                <span
+                  className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${
+                    hasOrders
+                      ? "bg-emerald-500 text-white"
+                      : "bg-white/20 text-white"
+                  }`}
+                >
                   {hasOrders ? "✓" : "3"}
                 </span>
               </div>
               <div className="font-bold text-sm text-white group-hover:text-emerald-200 transition-colors flex items-center justify-between">
                 <span>Test Omnichannel Checkout</span>
-                <span className="text-xs text-emerald-300 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">→</span>
+                <span className="text-xs text-emerald-300 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
+                  →
+                </span>
               </div>
               <p className="text-xs text-emerald-100/80">
                 {hasOrders
@@ -215,7 +253,10 @@ export function OverviewView({
       )}
 
       {/* 4 Top KPI Metric Cards (Interactive) */}
-      <div data-tour="overview-kpi-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div
+        data-tour="overview-kpi-grid"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+      >
         {/* TOTAL REVENUE */}
         <div
           onClick={onNavigateToPayments}
@@ -231,7 +272,8 @@ export function OverviewView({
           </div>
           <div className="mt-4">
             <div className="text-2xl font-extrabold text-gray-900">
-              {analytics.netProductRevenueFormatted || analytics.paidGrossFormatted}
+              {analytics.netProductRevenueFormatted ||
+                analytics.paidGrossFormatted}
             </div>
             {orders.length === 0 ? (
               <div className="flex items-center gap-1.5 mt-1 text-xs text-gray-400 font-normal">
@@ -266,8 +308,12 @@ export function OverviewView({
             </div>
           </div>
           <div className="mt-4">
-            <div className="text-2xl font-extrabold text-gray-900">{analytics.pendingOrdersCount}</div>
-            <div className="text-xs text-gray-500 mt-1">Awaiting confirmation</div>
+            <div className="text-2xl font-extrabold text-gray-900">
+              {analytics.pendingOrdersCount}
+            </div>
+            <div className="text-xs text-gray-500 mt-1">
+              Awaiting confirmation
+            </div>
           </div>
         </div>
 
@@ -288,7 +334,9 @@ export function OverviewView({
             </div>
           </div>
           <div className="mt-4">
-            <div className="text-2xl font-extrabold text-gray-900">{analytics.paidOrdersCount}</div>
+            <div className="text-2xl font-extrabold text-gray-900">
+              {analytics.paidOrdersCount}
+            </div>
             <div className="text-xs text-gray-500 mt-1">Confirmed payments</div>
           </div>
         </div>
@@ -306,7 +354,13 @@ export function OverviewView({
               Processing
             </span>
             <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg
+                className="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
                 <rect x="2" y="7" width="20" height="14" rx="2" />
                 <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
               </svg>
@@ -327,8 +381,12 @@ export function OverviewView({
         <div className="lg:col-span-2 bg-white p-5 sm:p-6 rounded-2xl border border-gray-100 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-gray-900">Revenue Summary</h2>
-              <p className="text-xs text-gray-400 mt-0.5">Daily performance tracking</p>
+              <h2 className="text-base font-bold text-gray-900">
+                Revenue Summary
+              </h2>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Daily performance tracking
+              </p>
             </div>
             <div className="flex items-center bg-gray-50 p-1 rounded-xl border border-gray-100 text-xs font-semibold">
               {(["Today", "7D", "30D", "1Y"] as const).map((p) => (
@@ -336,7 +394,9 @@ export function OverviewView({
                   key={p}
                   onClick={() => setPeriod(p)}
                   className={`px-3 py-1 rounded-lg transition-all ${
-                    period === p ? "bg-emerald-600 text-white shadow-2xs" : "text-gray-500 hover:text-gray-900"
+                    period === p
+                      ? "bg-emerald-600 text-white shadow-2xs"
+                      : "text-gray-500 hover:text-gray-900"
                   }`}
                 >
                   {p}
@@ -351,12 +411,18 @@ export function OverviewView({
               <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-4 text-2xl font-bold ring-8 ring-emerald-500/[0.04]">
                 📈
               </div>
-              <h3 className="text-lg font-extrabold text-gray-900 tracking-tight">No Sales Curve Recorded Yet</h3>
+              <h3 className="text-lg font-extrabold text-gray-900 tracking-tight">
+                No Sales Curve Recorded Yet
+              </h3>
               <p className="text-xs sm:text-sm text-gray-500 mt-1.5 max-w-md leading-relaxed font-normal">
-                As buyers purchase products via your WhatsApp Co-Pilot or checkout links, daily revenue and volume curves will graph here automatically.
+                As buyers purchase products via your WhatsApp Co-Pilot or
+                checkout links, daily revenue and volume curves will graph here
+                automatically.
               </p>
               <div className="mt-8 w-full border-b border-dashed border-gray-200 relative">
-                <span className="absolute -top-3 left-0 text-[10px] font-mono text-gray-400 bg-white pr-2">₦0.00</span>
+                <span className="absolute -top-3 left-0 text-[10px] font-mono text-gray-400 bg-white pr-2">
+                  ₦0.00
+                </span>
               </div>
               <div className="w-full flex justify-between text-[10px] font-semibold text-gray-300 mt-2 px-1">
                 <span>Day 1</span>
@@ -369,12 +435,46 @@ export function OverviewView({
           ) : (
             (() => {
               const now = new Date();
-              const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-              const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+              const dayNames = [
+                "Sun",
+                "Mon",
+                "Tue",
+                "Wed",
+                "Thu",
+                "Fri",
+                "Sat",
+              ];
+              const monthNames = [
+                "Jan",
+                "Feb",
+                "Mar",
+                "Apr",
+                "May",
+                "Jun",
+                "Jul",
+                "Aug",
+                "Sep",
+                "Oct",
+                "Nov",
+                "Dec",
+              ];
 
-              const buckets: Array<{ label: string; startMs: number; endMs: number; val: number }> = [];
+              const buckets: Array<{
+                label: string;
+                startMs: number;
+                endMs: number;
+                val: number;
+              }> = [];
               if (period === "Today") {
-                const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+                const startOfDay = new Date(
+                  now.getFullYear(),
+                  now.getMonth(),
+                  now.getDate(),
+                  0,
+                  0,
+                  0,
+                  0,
+                ).getTime();
                 const hourLabels = ["12am", "4am", "8am", "12pm", "4pm", "8pm"];
                 const fourHoursMs = 4 * 60 * 60 * 1000;
                 for (let i = 0; i < 6; i++) {
@@ -388,7 +488,11 @@ export function OverviewView({
                 }
               } else if (period === "7D") {
                 for (let i = 6; i >= 0; i--) {
-                  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+                  const d = new Date(
+                    now.getFullYear(),
+                    now.getMonth(),
+                    now.getDate() - i,
+                  );
                   const startMs = d.getTime();
                   const endMs = startMs + 24 * 60 * 60 * 1000;
                   buckets.push({
@@ -421,7 +525,11 @@ export function OverviewView({
               } else {
                 for (let i = 11; i >= 0; i--) {
                   const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-                  const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+                  const nextMonth = new Date(
+                    d.getFullYear(),
+                    d.getMonth() + 1,
+                    1,
+                  );
                   buckets.push({
                     label: monthNames[d.getMonth()] || "",
                     startMs: d.getTime(),
@@ -442,7 +550,9 @@ export function OverviewView({
                 }
                 const ts = new Date(o.createdAt).getTime();
                 if (Number.isNaN(ts)) continue;
-                const b = buckets.find((bucket) => ts >= bucket.startMs && ts < bucket.endMs);
+                const b = buckets.find(
+                  (bucket) => ts >= bucket.startMs && ts < bucket.endMs,
+                );
                 if (b) {
                   const subtotalNaira = Number(o.subtotalKobo || 0) / 100;
                   const discountNaira = Number(o.discountAmountKobo || 0) / 100;
@@ -454,7 +564,10 @@ export function OverviewView({
                 }
               }
 
-              const pts = buckets.map((b) => ({ label: b.label, val: Math.round(b.val) }));
+              const pts = buckets.map((b) => ({
+                label: b.label,
+                val: Math.round(b.val),
+              }));
               const maxVal = Math.max(...pts.map((p) => p.val), 1);
               const coords = pts.map((p, idx) => {
                 const pctX = (idx / Math.max(1, pts.length - 1)) * 100;
@@ -478,9 +591,23 @@ export function OverviewView({
                       fill="none"
                     >
                       <defs>
-                        <linearGradient id="overviewRevGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#0d5c3a" stopOpacity="0.26" />
-                          <stop offset="100%" stopColor="#10B981" stopOpacity="0.0" />
+                        <linearGradient
+                          id="overviewRevGrad"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop
+                            offset="0%"
+                            stopColor="#0d5c3a"
+                            stopOpacity="0.26"
+                          />
+                          <stop
+                            offset="100%"
+                            stopColor="#10B981"
+                            stopOpacity="0.0"
+                          />
                         </linearGradient>
                       </defs>
                       {[30, 75, 120].map((gy) => (
@@ -531,8 +658,12 @@ export function OverviewView({
         {/* Right 1 Col: Recent Activity */}
         <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-100 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-gray-900">Recent Activity</h2>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Live</span>
+            <h2 className="text-base font-bold text-gray-900">
+              Recent Activity
+            </h2>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+              Live
+            </span>
           </div>
 
           <div className="space-y-3 flex-1 flex flex-col justify-center">
@@ -541,9 +672,12 @@ export function OverviewView({
                 <div className="w-14 h-14 rounded-3xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-3 text-xl font-bold ring-8 ring-emerald-500/[0.04]">
                   ⚡
                 </div>
-                <p className="text-base font-extrabold text-gray-900 tracking-tight">No activity yet</p>
+                <p className="text-base font-extrabold text-gray-900 tracking-tight">
+                  No activity yet
+                </p>
                 <p className="text-xs text-gray-400 mt-1.5 max-w-[220px] leading-relaxed">
-                  Incoming orders, buyer WhatsApp conversations, and Monnify escrow payments will appear here in real time.
+                  Incoming orders, buyer WhatsApp conversations, and Monnify
+                  escrow payments will appear here in real time.
                 </p>
               </div>
             ) : (
@@ -558,7 +692,8 @@ export function OverviewView({
                   </div>
                   <div className="text-xs min-w-0 flex-1">
                     <div className="text-gray-900 truncate">
-                      <span className="font-semibold">{o.customerName}</span> ordered{" "}
+                      <span className="font-semibold">{o.customerName}</span>{" "}
+                      ordered{" "}
                       <span className="font-medium">
                         {o.items && o.items.length > 1
                           ? `${o.items.length} items (${o.items[0].productName} + ${o.items.length - 1} more)`
@@ -568,9 +703,17 @@ export function OverviewView({
                     <div className="text-gray-400 text-[11px] mt-0.5 flex items-center gap-1.5">
                       <span>{o.shortCode}</span>
                       <span>•</span>
-                      <span className="font-medium text-gray-700">{o.totalAmountFormatted}</span>
+                      <span className="font-medium text-gray-700">
+                        {o.totalAmountFormatted}
+                      </span>
                       <span>•</span>
-                      <span className={o.status === "PAID" ? "text-emerald-600 font-semibold" : "text-amber-600 font-medium"}>
+                      <span
+                        className={
+                          o.status === "PAID"
+                            ? "text-emerald-600 font-semibold"
+                            : "text-amber-600 font-medium"
+                        }
+                      >
                         {o.status}
                       </span>
                     </div>
@@ -586,7 +729,9 @@ export function OverviewView({
       <div className="bg-white rounded-2xl border border-gray-100 shadow-2xs overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-base font-bold text-gray-900">Needs Attention</h2>
+            <h2 className="text-base font-bold text-gray-900">
+              Needs Attention
+            </h2>
             {needsAttention.length > 0 && (
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-100">
                 {needsAttention.length} URGENT
@@ -606,9 +751,12 @@ export function OverviewView({
             <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-4 text-2xl font-bold ring-8 ring-emerald-500/[0.04]">
               ✓
             </div>
-            <p className="text-xl font-black text-gray-900 tracking-tight">All Caught Up!</p>
+            <p className="text-xl font-black text-gray-900 tracking-tight">
+              All Caught Up!
+            </p>
             <p className="text-xs sm:text-sm text-gray-500 mt-1 max-w-md">
-              No pending orders or expiring checkout holds requiring attention right now.
+              No pending orders or expiring checkout holds requiring attention
+              right now.
             </p>
           </div>
         ) : (
@@ -617,10 +765,16 @@ export function OverviewView({
               <thead className="bg-gray-50/50 text-[11px] uppercase font-bold text-gray-400 border-b border-gray-100 whitespace-nowrap">
                 <tr>
                   <th className="py-3 px-6 whitespace-nowrap">Customer</th>
-                  <th className="py-3 px-6 whitespace-nowrap">Order Reference</th>
-                  <th className="py-3 px-6 whitespace-nowrap">Status / Time Remaining</th>
+                  <th className="py-3 px-6 whitespace-nowrap">
+                    Order Reference
+                  </th>
+                  <th className="py-3 px-6 whitespace-nowrap">
+                    Status / Time Remaining
+                  </th>
                   <th className="py-3 px-6 whitespace-nowrap">Amount</th>
-                  <th className="py-3 px-6 text-right whitespace-nowrap">Actions</th>
+                  <th className="py-3 px-6 text-right whitespace-nowrap">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 whitespace-nowrap">
@@ -636,8 +790,12 @@ export function OverviewView({
                           {order.customerName.charAt(0)}
                         </div>
                         <div className="whitespace-nowrap">
-                          <div className="font-semibold text-gray-900 text-xs whitespace-nowrap">{order.customerName}</div>
-                          <div className="text-[11px] text-gray-400 whitespace-nowrap">{order.customerPhone}</div>
+                          <div className="font-semibold text-gray-900 text-xs whitespace-nowrap">
+                            {order.customerName}
+                          </div>
+                          <div className="text-[11px] text-gray-400 whitespace-nowrap">
+                            {order.customerPhone}
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -647,7 +805,9 @@ export function OverviewView({
                     <td className="py-4 px-6 whitespace-nowrap">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-600 whitespace-nowrap">
                         <ClockIcon className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                        <span className="whitespace-nowrap">Awaiting Transfer</span>
+                        <span className="whitespace-nowrap">
+                          Awaiting Transfer
+                        </span>
                       </div>
                     </td>
                     <td className="py-4 px-6 font-bold text-gray-900 text-xs whitespace-nowrap">
@@ -668,7 +828,7 @@ export function OverviewView({
                             onClick: () =>
                               window.open(
                                 `https://wa.me/${order.customerPhone.replace(/\+/g, "")}`,
-                                "_blank"
+                                "_blank",
                               ),
                           },
                         ]}

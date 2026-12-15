@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import type { ReactNode } from "react";
-import { FeedbackProvider } from "@/components/ui/feedback-provider";
+import { FeedbackProvider } from "@/components/utility/feedback-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
