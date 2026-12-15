@@ -1791,7 +1791,7 @@ export function Dashboard() {
                     initialOrderCode={selectedOrder?.shortCode}
                     onSimulateTransfer={handleSimulateTransfer}
                     onOpenTour={() => handleOpenTour("payments")}
-                    onNavigateToOrder={(code) => {
+                    onNavigateToOrder={(code: string) => {
                       const target =
                         state.orders.find((o) => o.shortCode === code) ||
                         state.orders[0];
@@ -1879,7 +1879,7 @@ export function Dashboard() {
                     chatMessages={state.chatMessages}
                     dbNotifications={state.notifications}
                     onSyncNotifications={handleSyncNotifications}
-                    onNavigateToOrder={(code) => {
+                    onNavigateToOrder={(code: string) => {
                       const target =
                         state.orders.find((o) => o.shortCode === code) ||
                         state.orders[0];
@@ -1954,7 +1954,7 @@ export function Dashboard() {
                     onDeleteShippingZone={handleDeleteShippingZone}
                     onAddDiscount={handleAddDiscount}
                     onDeleteDiscount={handleDeleteDiscount}
-                    onNavigateToOrder={(code) => {
+                    onNavigateToOrder={(code: string) => {
                       const target =
                         state.orders.find((o) => o.shortCode === code) ||
                         state.orders[0];
