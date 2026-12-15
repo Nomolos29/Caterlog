@@ -1,6 +1,6 @@
 "use client";
 
-import { createPortal } from "react-dom";
+import { ModalShell } from "../../utility/modal-shell";
 
 type DigestCategory = "PROFITABILITY" | "FUNNEL" | "MERCHANDISING" | "TRUST";
 
@@ -27,47 +27,45 @@ export function CategoryDigestModal({
   handleQueueForBlast: (sku: string, title: string) => void;
   setActiveQuestionTab: (tab: DigestCategory) => void;
 }) {
-  return (
-    <>
-      {/* ==========================================================================
-          FULL CATEGORY DIGEST MODAL (VIEWPORT-CENTERED & FULL-SCREEN ON MOBILE)
-         ========================================================================== */}
-      {digestModalCategory &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            onClick={() => setDigestModalCategory(null)}
-            className="fixed inset-0 z-50 bg-slate-900/30 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden animate-backdrop-fade"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-none sm:rounded-[28px] max-w-4xl w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col shadow-2xl border-0 sm:border border-gray-200 overflow-hidden animate-popup-spring"
-            >
-              <div className="px-5 sm:px-7 py-4 border-b border-gray-200 bg-gray-50 flex items-center justify-between gap-3 shrink-0">
-                <div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#0d5c3a] border border-emerald-200">
-                    Deep-Dive Category Digest · {timeRange}
-                  </span>
-                  <h3 className="text-base sm:text-lg font-extrabold text-gray-900 mt-1">
-                    {digestModalCategory === "PROFITABILITY"
-                      ? "1. Financial & Cash-Flow Health Digest"
-                      : digestModalCategory === "FUNNEL"
-                        ? "2. Conversational Funnel & Channel Attribution Digest"
-                        : digestModalCategory === "MERCHANDISING"
-                          ? "3. Merchandising, SKU Velocity & Hidden Gems Digest"
-                          : "4. Trust Score, SLA & Reseller Network Digest"}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDigestModalCategory(null)}
-                  className="w-8 h-8 rounded-full bg-white border border-gray-200 hover:bg-gray-100 text-gray-600 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0"
-                >
-                  ✕
-                </button>
-              </div>
+  const title =
+    digestModalCategory === "PROFITABILITY"
+      ? "1. Financial & Cash-Flow Health Digest"
+      : digestModalCategory === "FUNNEL"
+        ? "2. Conversational Funnel & Channel Attribution Digest"
+        : digestModalCategory === "MERCHANDISING"
+          ? "3. Merchandising, SKU Velocity & Hidden Gems Digest"
+          : "4. Trust Score, SLA & Reseller Network Digest";
 
-              <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-5 text-xs">
+  return (
+    <ModalShell
+      open={Boolean(digestModalCategory)}
+      onClose={() => setDigestModalCategory(null)}
+      portal
+      size="2xl"
+      overlayClassName="fixed inset-0 z-50 bg-slate-900/30 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden animate-backdrop-fade"
+      panelClassName="bg-white rounded-none sm:rounded-[28px] max-w-4xl w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col shadow-2xl border-0 sm:border border-gray-200 overflow-hidden animate-popup-spring"
+      bodyClassName="flex-1 overflow-y-auto p-5 sm:p-7 space-y-5 text-xs"
+      header={
+        <div className="px-5 sm:px-7 py-4 border-b border-gray-200 bg-gray-50 flex items-center justify-between gap-3 shrink-0">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#0d5c3a] border border-emerald-200">
+              Deep-Dive Category Digest · {timeRange}
+            </span>
+            <h3 className="text-base sm:text-lg font-extrabold text-gray-900 mt-1">
+              {title}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDigestModalCategory(null)}
+            className="w-8 h-8 rounded-full bg-white border border-gray-200 hover:bg-gray-100 text-gray-600 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0"
+          >
+            ✕
+          </button>
+        </div>
+      }
+    >
+      <>
                 {digestModalCategory === "PROFITABILITY" && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-2">
@@ -373,12 +371,12 @@ export function CategoryDigestModal({
                     </div>
                   </div>
                 )}
-              </div>
 
               <div className="px-5 sm:px-7 py-3.5 border-t border-gray-200 bg-gray-50 flex items-center justify-between gap-3 shrink-0 text-xs">
                 <button
                   type="button"
                   onClick={() => {
+                    if (!digestModalCategory) return;
                     const target = digestModalCategory;
                     setDigestModalCategory(null);
                     setActiveQuestionTab(target);
@@ -395,10 +393,7 @@ export function CategoryDigestModal({
                   Done
                 </button>
               </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-    </>
+      </>
+    </ModalShell>
   );
 }

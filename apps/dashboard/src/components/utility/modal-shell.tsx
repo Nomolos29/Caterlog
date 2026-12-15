@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Button from "./button";
 
 export type ModalSize = "sm" | "md" | "lg" | "xl" | "2xl";
@@ -27,6 +28,12 @@ export interface ModalShellProps {
   showCloseButton?: boolean;
   maxHeightClassName?: string;
   className?: string;
+  portal?: boolean;
+  overlayClassName?: string;
+  panelClassName?: string;
+  headerClassName?: string;
+  bodyClassName?: string;
+  header?: ReactNode;
 }
 
 export function ModalShell({
@@ -43,6 +50,12 @@ export function ModalShell({
   showCloseButton = true,
   maxHeightClassName = "max-h-[90vh]",
   className = "",
+  portal = false,
+  overlayClassName,
+  panelClassName,
+  headerClassName,
+  bodyClassName,
+  header,
 }: ModalShellProps) {
   useEffect(() => {
     if (!open || !closeOnEscape) return;
@@ -55,9 +68,9 @@ export function ModalShell({
 
   if (!open) return null;
 
-  return (
+  const node = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+      className={overlayClassName ?? "fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"}
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
@@ -67,10 +80,12 @@ export function ModalShell({
       }}
     >
       <div
-        className={`bg-white rounded-3xl w-full ${SIZE_CLASSES[size]} ${maxHeightClassName} flex flex-col shadow-2xl border border-gray-100 overflow-hidden ${className}`}
+        className={panelClassName ?? `bg-white rounded-3xl w-full ${SIZE_CLASSES[size]} ${maxHeightClassName} flex flex-col shadow-2xl border border-gray-100 overflow-hidden ${className}`}
       >
-        {(title || subtitle || showCloseButton) && (
-          <div className="flex items-start justify-between gap-3 px-6 py-4 border-b border-gray-100 shrink-0">
+        {header ? (
+          header
+        ) : (title || subtitle || showCloseButton) ? (
+          <div className={headerClassName ?? "flex items-start justify-between gap-3 px-6 py-4 border-b border-gray-100 shrink-0"}>
             <div className="flex items-start gap-3 min-w-0">
               {icon && (
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
@@ -100,9 +115,9 @@ export function ModalShell({
               </Button>
             )}
           </div>
-        )}
+        ) : null}
 
-        <div className="p-6 overflow-y-auto flex-1">{children}</div>
+        <div className={bodyClassName ?? "p-6 overflow-y-auto flex-1"}>{children}</div>
 
         {footer && (
           <div className="px-6 py-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2.5 shrink-0">
@@ -112,6 +127,11 @@ export function ModalShell({
       </div>
     </div>
   );
+
+  if (portal && typeof document !== "undefined") {
+    return createPortal(node, document.body);
+  }
+  return node;
 }
 
 export interface ConfirmDialogProps {

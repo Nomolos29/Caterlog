@@ -44,6 +44,7 @@ import { PlatformTourGuide } from "./platform-tour";
 import { TwoFactorSetupModal } from "./modals/two-factor-setup-modal";
 import { ManualOrderCreatorModal } from "./modals/manual-order-creator-modal";
 import { StandbyLockOverlay } from "./modals/standby-lock-overlay";
+import { SecurityModalsProvider } from "./utility/security-modals-provider";
 import type { SubscriptionPlanId, BillingCycle } from "@/lib/types";
 
 const INACTIVITY_STANDBY_MS = 15 * 60 * 1000; // 15 minutes idle -> 6-digit Standby Lock
@@ -1360,6 +1361,7 @@ export function Dashboard() {
   };
 
   return (
+    <SecurityModalsProvider>
     <div className="min-h-screen w-full max-w-[100vw] overflow-x-clip bg-[#F9FAFB] flex text-gray-900 font-sans antialiased">
       {/* Sidebar Navigation (Desktop Persistent + Mobile Sliding Drawer) */}
       <Sidebar
@@ -2030,5 +2032,6 @@ export function Dashboard() {
         }}
       />
     </div>
+    </SecurityModalsProvider>
   );
 }

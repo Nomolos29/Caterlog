@@ -4,27 +4,13 @@ import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { api } from "@/lib/api";
 import type { VendorFeatureFlags, VendorProfile, VendorState } from "@/lib/types";
-import type { SecurityPinModalMode } from "../../../modals/security-pin-modal";
 import { Button, StatusBadge } from "../../../utility";
 import { notify } from "../../../utility/feedback-provider";
+import { useSecurityModals } from "../../../utility/security-modals-provider";
 import type { FeatureConfirmModalState } from "../types";
 
 const FeatureFlagConfirmModal = dynamic(
   () => import("../../../modals/feature-flag-confirm-modal"),
-  { ssr: false },
-);
-const SecurityPinModal = dynamic(
-  () =>
-    import("../../../modals/security-pin-modal").then((m) => ({
-      default: m.SecurityPinModal,
-    })),
-  { ssr: false },
-);
-const GoogleAuthenticatorLinkingModal = dynamic(
-  () =>
-    import("../../../modals/google-authenticator-modal").then((m) => ({
-      default: m.GoogleAuthenticatorLinkingModal,
-    })),
   { ssr: false },
 );
 
@@ -52,9 +38,7 @@ export function SettingsFeaturesTab({
     totpEnabled: Boolean(vendor.totpEnabled),
     emailMasked: "",
   });
-  const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [pinModalMode, setPinModalMode] = useState<SecurityPinModalMode>("CREATE");
-  const [showTotpModal, setShowTotpModal] = useState(false);
+  const { openPinModal, openGoogleAuthModal } = useSecurityModals();
 
   const refreshPinStatus = () => {
     api
@@ -433,10 +417,25 @@ export function SettingsFeaturesTab({
               <Button
                 variant="solid"
                 size="md"
-                onClick={() => {
-                  setPinModalMode("CREATE");
-                  setPinModalOpen(true);
-                }}
+                onClick={() =>
+                  openPinModal({
+                    initialMode: "CREATE",
+                    hasPin: pinStatus.hasPin,
+                    totpEnabled: Boolean(pinStatus.totpEnabled || vendor.totpEnabled),
+                    emailMasked: pinStatus.emailMasked,
+                    onSuccess: (res) => {
+                      refreshPinStatus();
+                      const msgMap: Record<string, string> = {
+                        created: "6-Digit Security PIN created and activated!",
+                        activated: "6-Digit Security PIN reactivated!",
+                        deactivated: "6-Digit Security PIN deactivated.",
+                        changed: "6-Digit Security PIN updated successfully.",
+                        reset: "6-Digit Security PIN reset and activated!",
+                      };
+                      notify.success(msgMap[res.action] || "Security PIN updated.");
+                    },
+                  })
+                }
               >
                 Create 6-Digit PIN →
               </Button>
@@ -445,30 +444,75 @@ export function SettingsFeaturesTab({
                 <Button
                   variant="default"
                   size="sm"
-                  onClick={() => {
-                    setPinModalMode("CHANGE");
-                    setPinModalOpen(true);
-                  }}
+                onClick={() =>
+                  openPinModal({
+                    initialMode: "CHANGE",
+                    hasPin: pinStatus.hasPin,
+                    totpEnabled: Boolean(pinStatus.totpEnabled || vendor.totpEnabled),
+                    emailMasked: pinStatus.emailMasked,
+                    onSuccess: (res) => {
+                      refreshPinStatus();
+                      const msgMap: Record<string, string> = {
+                        created: "6-Digit Security PIN created and activated!",
+                        activated: "6-Digit Security PIN reactivated!",
+                        deactivated: "6-Digit Security PIN deactivated.",
+                        changed: "6-Digit Security PIN updated successfully.",
+                        reset: "6-Digit Security PIN reset and activated!",
+                      };
+                      notify.success(msgMap[res.action] || "Security PIN updated.");
+                    },
+                  })
+                }
                 >
                   Change PIN
                 </Button>
                 <Button
                   variant="highlight"
                   size="sm"
-                  onClick={() => {
-                    setPinModalMode("FORGOT_VERIFY");
-                    setPinModalOpen(true);
-                  }}
+                onClick={() =>
+                  openPinModal({
+                    initialMode: "FORGOT_VERIFY",
+                    hasPin: pinStatus.hasPin,
+                    totpEnabled: Boolean(pinStatus.totpEnabled || vendor.totpEnabled),
+                    emailMasked: pinStatus.emailMasked,
+                    onSuccess: (res) => {
+                      refreshPinStatus();
+                      const msgMap: Record<string, string> = {
+                        created: "6-Digit Security PIN created and activated!",
+                        activated: "6-Digit Security PIN reactivated!",
+                        deactivated: "6-Digit Security PIN deactivated.",
+                        changed: "6-Digit Security PIN updated successfully.",
+                        reset: "6-Digit Security PIN reset and activated!",
+                      };
+                      notify.success(msgMap[res.action] || "Security PIN updated.");
+                    },
+                  })
+                }
                 >
                   Reset via OTP / Auth
                 </Button>
                 <Button
                   variant="danger-outline"
                   size="sm"
-                  onClick={() => {
-                    setPinModalMode("DEACTIVATE");
-                    setPinModalOpen(true);
-                  }}
+                onClick={() =>
+                  openPinModal({
+                    initialMode: "DEACTIVATE",
+                    hasPin: pinStatus.hasPin,
+                    totpEnabled: Boolean(pinStatus.totpEnabled || vendor.totpEnabled),
+                    emailMasked: pinStatus.emailMasked,
+                    onSuccess: (res) => {
+                      refreshPinStatus();
+                      const msgMap: Record<string, string> = {
+                        created: "6-Digit Security PIN created and activated!",
+                        activated: "6-Digit Security PIN reactivated!",
+                        deactivated: "6-Digit Security PIN deactivated.",
+                        changed: "6-Digit Security PIN updated successfully.",
+                        reset: "6-Digit Security PIN reset and activated!",
+                      };
+                      notify.success(msgMap[res.action] || "Security PIN updated.");
+                    },
+                  })
+                }
                 >
                   Deactivate PIN
                 </Button>
@@ -478,20 +522,50 @@ export function SettingsFeaturesTab({
                 <Button
                   variant="solid"
                   size="md"
-                  onClick={() => {
-                    setPinModalMode("ACTIVATE");
-                    setPinModalOpen(true);
-                  }}
+                onClick={() =>
+                  openPinModal({
+                    initialMode: "ACTIVATE",
+                    hasPin: pinStatus.hasPin,
+                    totpEnabled: Boolean(pinStatus.totpEnabled || vendor.totpEnabled),
+                    emailMasked: pinStatus.emailMasked,
+                    onSuccess: (res) => {
+                      refreshPinStatus();
+                      const msgMap: Record<string, string> = {
+                        created: "6-Digit Security PIN created and activated!",
+                        activated: "6-Digit Security PIN reactivated!",
+                        deactivated: "6-Digit Security PIN deactivated.",
+                        changed: "6-Digit Security PIN updated successfully.",
+                        reset: "6-Digit Security PIN reset and activated!",
+                      };
+                      notify.success(msgMap[res.action] || "Security PIN updated.");
+                    },
+                  })
+                }
                 >
                   Activate PIN →
                 </Button>
                 <Button
                   variant="highlight"
                   size="sm"
-                  onClick={() => {
-                    setPinModalMode("FORGOT_VERIFY");
-                    setPinModalOpen(true);
-                  }}
+                onClick={() =>
+                  openPinModal({
+                    initialMode: "FORGOT_VERIFY",
+                    hasPin: pinStatus.hasPin,
+                    totpEnabled: Boolean(pinStatus.totpEnabled || vendor.totpEnabled),
+                    emailMasked: pinStatus.emailMasked,
+                    onSuccess: (res) => {
+                      refreshPinStatus();
+                      const msgMap: Record<string, string> = {
+                        created: "6-Digit Security PIN created and activated!",
+                        activated: "6-Digit Security PIN reactivated!",
+                        deactivated: "6-Digit Security PIN deactivated.",
+                        changed: "6-Digit Security PIN updated successfully.",
+                        reset: "6-Digit Security PIN reset and activated!",
+                      };
+                      notify.success(msgMap[res.action] || "Security PIN updated.");
+                    },
+                  })
+                }
                 >
                   Forgot PIN? Reset
                 </Button>
@@ -527,7 +601,17 @@ export function SettingsFeaturesTab({
         <Button
           variant="solid"
           size="md"
-          onClick={() => setShowTotpModal(true)}
+          onClick={() =>
+            openGoogleAuthModal({
+              email: vendor.email || `${vendor.slug}@caterlog.store`,
+              businessName: vendor.businessName,
+              purpose: "SETTINGS",
+              onVerified: () => {
+                refreshPinStatus();
+                void api.getState().then((s) => onStateChange?.(s)).catch(() => {});
+              },
+            })
+          }
           className="shrink-0"
         >
           {vendor.totpEnabled
@@ -536,27 +620,6 @@ export function SettingsFeaturesTab({
         </Button>
       </div>
 
-      {pinModalOpen && (
-        <SecurityPinModal
-          isOpen={pinModalOpen}
-          initialMode={pinModalMode}
-          hasPin={pinStatus.hasPin}
-          totpEnabled={Boolean(pinStatus.totpEnabled || vendor.totpEnabled)}
-          emailMasked={pinStatus.emailMasked}
-          onClose={() => setPinModalOpen(false)}
-          onSuccess={(res) => {
-            refreshPinStatus();
-            const msgMap: Record<string, string> = {
-              created: "6-Digit Security PIN created and activated!",
-              activated: "6-Digit Security PIN reactivated!",
-              deactivated: "6-Digit Security PIN deactivated.",
-              changed: "6-Digit Security PIN updated successfully!",
-              reset: "6-Digit Security PIN reset and activated!",
-            };
-            notify.success(msgMap[res.action] || "Security PIN updated.");
-          }}
-        />
-      )}
 
       {featureConfirmModal && (
         <FeatureFlagConfirmModal
@@ -567,23 +630,6 @@ export function SettingsFeaturesTab({
         />
       )}
 
-      {showTotpModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/20 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
-          <GoogleAuthenticatorLinkingModal
-            email={vendor.email || `${vendor.slug}@caterlog.store`}
-            businessName={vendor.businessName}
-            purpose="SETTINGS"
-            onClose={() => setShowTotpModal(false)}
-            onVerified={() => {
-              setShowTotpModal(false);
-              setFeatureToast(
-                "✓ Google Authenticator linked & synced with PostgreSQL!",
-              );
-              setTimeout(() => setFeatureToast(null), 4000);
-            }}
-          />
-        </div>
-      )}
     </div>
   );
 }

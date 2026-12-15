@@ -2,7 +2,7 @@
 
 type DigestCategory = "PROFITABILITY" | "FUNNEL" | "MERCHANDISING" | "TRUST";
 
-export function RevenueBreakdownTable({
+export function RevenueTrajectoryChart({
   chartData,
   timeRange,
   activeChannelFilter,
