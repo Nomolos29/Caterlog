@@ -1,3 +1,4 @@
+import { sanitizeVendorState, setActiveTenantId } from "./api-guards";
 import type {
   CourierShipmentReceipt,
   Discount,
@@ -148,7 +149,12 @@ export function setStoredSessionToken(token: string | null): void {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+
+async function request<T>(
+  path: string,
+  init?: RequestInit & { timeoutMs?: number },
+): Promise<T> {
   const token = getStoredSessionToken();
   const baseUrl = getApiBaseUrl();
   const primaryUrl = path.startsWith("http") ? path : `${baseUrl}${path}`;
@@ -158,9 +164,28 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...(init?.headers ?? {}),
   };
 
+  const timeoutMs = init?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const controller = new AbortController();
+  const externalSignal = init?.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+  const timer =
+    typeof window !== "undefined" && timeoutMs > 0
+      ? window.setTimeout(() => controller.abort(), timeoutMs)
+      : undefined;
+
+  const { timeoutMs: _omitTimeout, ...fetchInit } = init ?? {};
+
   try {
     const response = await fetch(primaryUrl, {
-      ...init,
+      ...fetchInit,
+      signal: controller.signal,
       headers,
       credentials: "include",
       cache: "no-store",
@@ -177,13 +202,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (!response.ok) {
       if (response.status === 401 && typeof window !== "undefined") {
         setStoredSessionToken(null);
+        setActiveTenantId(null);
+        window.dispatchEvent(new CustomEvent("caterlog:session-expired"));
+      }
+      if (response.status === 403 && typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("caterlog:permission-denied", {
+            detail: { path },
+          }),
+        );
       }
       if (response.status === 423 && typeof window !== "undefined") {
         const detail =
           data && typeof data === "object"
             ? (data as { standbyExpiresAt?: string; hasSecurityPin?: boolean })
             : {};
-        window.dispatchEvent(new CustomEvent("caterlog:standby-locked", { detail }));
+        window.dispatchEvent(
+          new CustomEvent("caterlog:standby-locked", { detail }),
+        );
       }
       const message =
         data && typeof data === "object" && "error" in data
@@ -194,16 +230,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
     return data as T;
   } catch (err) {
-    // Local-dev only: if same-origin relative fetch failed, retry the API directly on :4000.
-    // On deployed hosts this URL does not exist (and would only add misleading mixed-content errors).
+    // Only retry localhost:4000 on genuine network errors (never on ApiError HTTP responses or aborts).
+    const isHttpError = err instanceof ApiError;
+    const isAbortError = err instanceof DOMException && err.name === "AbortError";
     const isLocalHost =
       typeof window !== "undefined" &&
-      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-    if (isLocalHost && !path.startsWith("http")) {
+      (window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1");
+
+    if (!isHttpError && !isAbortError && isLocalHost && !path.startsWith("http")) {
       try {
         const fallbackUrl = `http://${window.location.hostname}:4000${path}`;
         const fallbackResponse = await fetch(fallbackUrl, {
-          ...init,
+          ...fetchInit,
           headers,
           credentials: "include",
           cache: "no-store",
@@ -221,6 +260,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       }
     }
     throw err;
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }
 
@@ -251,8 +295,16 @@ export const api = {
     return `${API_BASE_URL}/og/product/${encodeURIComponent(sku)}${query}`;
   },
 
-  getState(): Promise<VendorState> {
-    return request<VendorState>("/api/v1/vendor/state");
+  async getState(signal?: AbortSignal): Promise<VendorState> {
+    const raw = await request<VendorState>("/api/v1/vendor/state", { signal });
+    return sanitizeVendorState(raw);
+  },
+
+  uploadMedia(dataUrl: string, mediaId?: string): Promise<{ url: string; mediaId?: string }> {
+    return request<{ url: string; mediaId?: string }>("/api/v1/media/upload", {
+      method: "POST",
+      ...jsonBody({ dataUrl, ...(mediaId ? { mediaId } : {}) }),
+    });
   },
 
   updateSettings(input: {

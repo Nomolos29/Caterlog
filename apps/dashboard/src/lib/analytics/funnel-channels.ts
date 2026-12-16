@@ -82,6 +82,18 @@ export function computeFunnelAndChannels(
       baseInquiries: 0,
       topSku: products[0]?.name || "—",
     },
+    {
+      id: "RESELLER_NETWORK",
+      label: "Reseller Network",
+      shortLabel: "Reseller",
+      icon: "📦",
+      badgeClass: "bg-gray-100 text-gray-800 border-gray-200",
+      barClass: "bg-gray-500",
+      baseRevenueKobo: 0n,
+      baseOrders: 0,
+      baseInquiries: 0,
+      topSku: products[0]?.name || "—",
+    },
   ];
 
   for (const o of dateFilteredOrders) {

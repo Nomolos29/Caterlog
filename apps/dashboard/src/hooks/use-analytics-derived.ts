@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
+import {
+  sanitizeChatMessages,
+  sanitizeOrders,
+  sanitizeProducts,
+  sanitizeResellerMirrors,
+} from "@/lib/api-guards";
+import { useAsyncMutation } from "@/hooks/use-async";
 import type {
   ChatMessageItem,
   OrderItem,
@@ -62,19 +69,43 @@ export function useAnalyticsDerived({
   activeChannelFilter,
   activeQuestionTab,
 }: UseAnalyticsDerivedParams) {
-  const financialHealth = useMemo(
-    () => computeFinancialHealth(filteredOrders),
+  const safeOrders = useMemo(() => sanitizeOrders(orders), [orders]);
+  const safeProducts = useMemo(() => sanitizeProducts(products), [products]);
+  const safeFilteredOrders = useMemo(
+    () => sanitizeOrders(filteredOrders),
     [filteredOrders],
+  );
+  const safeDateFilteredOrders = useMemo(
+    () => sanitizeOrders(dateFilteredOrders),
+    [dateFilteredOrders],
+  );
+  const safeMirrors = useMemo(
+    () => sanitizeResellerMirrors(resellerMirrors),
+    [resellerMirrors],
+  );
+  const safeChatMessages = useMemo(
+    () => sanitizeChatMessages(chatMessages),
+    [chatMessages],
+  );
+
+  const financialHealth = useMemo(
+    () => computeFinancialHealth(safeFilteredOrders),
+    [safeFilteredOrders],
   );
 
   const funnelAndChannels = useMemo(
-    () => computeFunnelAndChannels(dateFilteredOrders, products, chatMessages),
-    [dateFilteredOrders, products, chatMessages],
+    () =>
+      computeFunnelAndChannels(
+        safeDateFilteredOrders,
+        safeProducts,
+        safeChatMessages,
+      ),
+    [safeDateFilteredOrders, safeProducts, safeChatMessages],
   );
 
   const merchandisingIntel = useMemo(
-    () => computeMerchandisingIntel(products, filteredOrders),
-    [products, filteredOrders],
+    () => computeMerchandisingIntel(safeProducts, safeFilteredOrders),
+    [safeProducts, safeFilteredOrders],
   );
 
   const trustAndNetwork = useMemo(
@@ -82,11 +113,11 @@ export function useAnalyticsDerived({
       computeTrustAndNetwork(
         trustTier,
         financialHealth,
-        orders,
-        filteredOrders,
-        resellerMirrors,
+        safeOrders,
+        safeFilteredOrders,
+        safeMirrors,
       ),
-    [trustTier, financialHealth, orders, filteredOrders, resellerMirrors],
+    [trustTier, financialHealth, safeOrders, safeFilteredOrders, safeMirrors],
   );
 
   const chartData = useMemo(
@@ -94,7 +125,7 @@ export function useAnalyticsDerived({
       computeChartData({
         recordFilter,
         dateWindow,
-        filteredOrders,
+        filteredOrders: safeFilteredOrders,
         activeChannelFilter,
         channels: funnelAndChannels.channels,
         financialHealth,
@@ -103,7 +134,7 @@ export function useAnalyticsDerived({
     [
       recordFilter,
       dateWindow,
-      filteredOrders,
+      safeFilteredOrders,
       activeChannelFilter,
       funnelAndChannels.channels,
       financialHealth,
@@ -111,8 +142,9 @@ export function useAnalyticsDerived({
     ],
   );
 
-  const handleExportCsv = useCallback(() => {
-    void import("@/lib/analytics/export-csv").then(({ exportAnalyticsCsv }) => {
+  const exportCsvMutation = useAsyncMutation(
+    async () => {
+      const { exportAnalyticsCsv } = await import("@/lib/analytics/export-csv");
       exportAnalyticsCsv({
         timeRange,
         financialHealth,
@@ -120,14 +152,11 @@ export function useAnalyticsDerived({
         merchandisingIntel,
         trustAndNetwork,
       });
-    });
-  }, [
-    timeRange,
-    financialHealth,
-    funnelAndChannels,
-    merchandisingIntel,
-    trustAndNetwork,
-  ]);
+    },
+    {
+      fallbackErrorMessage: "Failed to export analytics CSV.",
+    },
+  );
 
   const showSection = (
     sec: "PROFITABILITY" | "FUNNEL" | "MERCHANDISING" | "TRUST",
@@ -139,7 +168,8 @@ export function useAnalyticsDerived({
     funnelAndChannels,
     merchandisingIntel,
     trustAndNetwork,
-    handleExportCsv,
+    handleExportCsv: () => void exportCsvMutation.run(),
+    exportingCsv: exportCsvMutation.loading,
     showSection,
   };
 }

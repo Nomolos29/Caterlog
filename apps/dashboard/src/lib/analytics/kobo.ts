@@ -6,7 +6,8 @@ export type OriginChannelId =
   | "WHATSAPP_STATUS"
   | "INSTAGRAM_DM_STORY"
   | "FACEBOOK_STORY"
-  | "AUTO_WEBSITE";
+  | "AUTO_WEBSITE"
+  | "RESELLER_NETWORK";
 
 export type AnalyticsQuestionTab =
   | "SUMMARY"
