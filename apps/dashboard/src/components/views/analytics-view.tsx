@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
+import { Button } from "../utility";
 import {
   UniversalRecordFilter,
   createDefaultUniversalFilter,
@@ -201,23 +202,25 @@ export function AnalyticsView({
           />
 
           {onOpenTour && (
-            <button
+            <Button
+              variant="highlight"
+              size="md"
               onClick={onOpenTour}
-              className="text-xs font-semibold px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 hover:bg-emerald-100 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+              leftIcon={<span>🧭</span>}
               title="Learn how 4-Pillar Commercial Analytics &amp; Kobo Accounting work"
             >
-              <span>🧭</span>
               <span className="hidden sm:inline">Guide</span>
-            </button>
+            </Button>
           )}
 
-          <button
+          <Button
+            variant="default"
+            size="md"
             onClick={handleExportCsv}
-            className="text-xs font-semibold px-3.5 py-2 rounded-xl bg-white border border-gray-200 text-gray-800 hover:bg-gray-50 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+            leftIcon={<span>📥</span>}
           >
-            <span>📥</span>
-            <span>Export CSV</span>
-          </button>
+            Export CSV
+          </Button>
         </div>
       </div>
 
