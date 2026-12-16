@@ -239,11 +239,11 @@ export function SocialSyncWizardModal({
     return createPortal(
       <div
         onClick={onClose}
-        className="fixed inset-0 z-[9990] bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4"
+        className="fixed inset-0 z-50 bg-slate-900/30 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden animate-backdrop-fade"
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-[460px] max-h-[90dvh] overflow-y-auto"
+          className="w-full sm:max-w-[460px] h-[100dvh] sm:h-auto sm:max-h-[90dvh] overflow-y-auto"
         >
           {content}
         </div>

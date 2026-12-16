@@ -8,11 +8,11 @@ import { Button, CopyButton, StatusBadge } from "../../../utility";
 import type { SettingsTabId } from "../types";
 
 const InstagramConnectModal = dynamic(
-  () => import("../../../modals/instagram-connect-modal"),
+  () => import("../../../modals/settings/instagram-connect-modal"),
   { ssr: false },
 );
 const FacebookConnectModal = dynamic(
-  () => import("../../../modals/facebook-connect-modal"),
+  () => import("../../../modals/settings/facebook-connect-modal"),
   { ssr: false },
 );
 const SocialSyncWizardModal = dynamic(

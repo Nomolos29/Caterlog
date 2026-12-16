@@ -97,21 +97,19 @@ export function SecurityModalsProvider({ children }: { children: React.ReactNode
       )}
 
       {googleState.isOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/20 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
-          <GoogleAuthenticatorLinkingModal
-            email={googleState.email}
-            businessName={googleState.businessName}
-            purpose={googleState.purpose || "SETTINGS"}
-            onClose={() => {
-              googleState.onClose?.();
-              closeGoogleAuthModal();
-            }}
-            onVerified={(result) => {
-              googleState.onVerified?.(result);
-              closeGoogleAuthModal();
-            }}
-          />
-        </div>
+        <GoogleAuthenticatorLinkingModal
+          email={googleState.email}
+          businessName={googleState.businessName}
+          purpose={googleState.purpose || "SETTINGS"}
+          onClose={() => {
+            googleState.onClose?.();
+            closeGoogleAuthModal();
+          }}
+          onVerified={(result) => {
+            googleState.onVerified?.(result);
+            closeGoogleAuthModal();
+          }}
+        />
       )}
     </SecurityModalsContext.Provider>
   );

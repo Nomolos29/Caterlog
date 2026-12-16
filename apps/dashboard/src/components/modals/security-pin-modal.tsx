@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "@/lib/api";
 
 export type SecurityPinModalMode =
@@ -235,14 +236,14 @@ export function SecurityPinModal({
     RESET_SET_NEW: "Set New 6-Digit Security PIN",
   };
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-[110] bg-slate-950/60 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[110] bg-slate-950/60 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white rounded-[28px] border border-slate-200 shadow-2xl p-6 sm:p-7 space-y-5"
+        className="w-full sm:max-w-md bg-white rounded-none sm:rounded-[28px] border-0 sm:border border-slate-200 shadow-2xl h-[100dvh] sm:h-auto sm:max-h-[90dvh] overflow-y-auto p-6 sm:p-7 space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -476,4 +477,7 @@ export function SecurityPinModal({
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return modal;
+  return createPortal(modal, document.body);
 }

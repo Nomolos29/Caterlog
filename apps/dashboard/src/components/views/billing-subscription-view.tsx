@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { confirmAction, notify } from "../utility/feedback-provider";
 import type {
   VendorProfile,
@@ -19,6 +20,15 @@ import {
   DownloadIcon,
   CheckIcon,
 } from "../icons";
+
+const UpdateBankAccountModal = dynamic(
+  () => import("../modals/settings/update-bank-account-modal"),
+  { ssr: false },
+);
+const UpdateDebitCardModal = dynamic(
+  () => import("../modals/settings/update-debit-card-modal"),
+  { ssr: false },
+);
 
 interface BillingSubscriptionViewProps {
   vendor: VendorProfile;
@@ -1114,298 +1124,43 @@ export function BillingSubscriptionView({
         </div>
       </div>
 
-      {/* Payout Bank Account Modification Modal (with 72h Security Lockout) */}
       {bankModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-lg w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">🔒</span>
-                <div>
-                  <h3 className="font-bold text-gray-900 text-sm">
-                    Update Payout Bank Account
-                  </h3>
-                  <div className="text-[11px] text-gray-500">
-                    Identity Lock & 72-Hour Security Protocol
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => setBankModalOpen(false)}
-                className="text-gray-400 hover:text-gray-700 text-xs p-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Crucial Security Protocol Warning Banner */}
-            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-1.5 text-xs">
-              <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                <span>⚠️ Mandatory 72-Hour Cooling-Off Protocol</span>
-              </div>
-              <p className="text-[11px] text-amber-800 leading-relaxed">
-                To protect against account hijacking, changing payout details
-                will immediately{" "}
-                <strong>
-                  freeze all pending & incoming payouts for 72 hours
-                </strong>
-                . An emergency SMS/WhatsApp alert with a 1-tap Panic Killswitch
-                will be sent to your phone (<code>{vendor.whatsappPhone}</code>
-                ).
-              </p>
-            </div>
-
-            <form
-              onSubmit={handleSubmitBankChange}
-              className="space-y-4 text-xs"
-            >
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">
-                  Destination Commercial Bank
-                </label>
-                <select
-                  value={selectedBankCode}
-                  onChange={(e) => setSelectedBankCode(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-white focus:outline-none focus:border-emerald-600"
-                >
-                  {NIGERIAN_BANKS.map((b) => (
-                    <option key={b.code} value={b.code}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">
-                  10-Digit NUBAN Account Number
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={10}
-                  pattern="[0-9]{10}"
-                  placeholder="e.g. 0123456789"
-                  value={accountNumberInput}
-                  onChange={(e) =>
-                    setAccountNumberInput(e.target.value.replace(/\D/g, ""))
-                  }
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono text-xs focus:outline-none focus:border-emerald-600"
-                />
-              </div>
-
-              {/* Strict Name Matching Simulation / Verification Preview */}
-              <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-gray-500 font-medium">
-                    KYC Verified Legal Anchor:
-                  </span>
-                  <span className="font-mono font-bold text-gray-900 uppercase">
-                    {verifiedLegalName}
-                  </span>
-                </div>
-
-                <div className="pt-2 border-t border-gray-200">
-                  <div className="text-[11px] font-semibold text-gray-600 mb-1.5">
-                    Live Anti-Hacking Mule Check Preview:
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSimulatedMuleAccount(false)}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                        !simulatedMuleAccount
-                          ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                          : "bg-white border-gray-200 text-gray-600"
-                      }`}
-                    >
-                      ✓ Matching Name ({verifiedLegalName.split(" ")[0]})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSimulatedMuleAccount(true)}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                        simulatedMuleAccount
-                          ? "bg-rose-50 border-rose-300 text-rose-800"
-                          : "bg-white border-gray-200 text-gray-600"
-                      }`}
-                    >
-                      ❌ Test Mule Account ("TUNDE BAKARE")
-                    </button>
-                  </div>
-                  {simulatedMuleAccount ? (
-                    <div className="mt-1.5 text-[10px] text-rose-700 font-semibold">
-                      ⚠️ Resolved name 'TUNDE BAKARE' will be REJECTED at
-                      submission. Payouts cannot be diverted to mule accounts.
-                    </div>
-                  ) : (
-                    <div className="mt-1.5 text-[10px] text-emerald-700 font-semibold">
-                      ✓ Resolved name matches verified merchant identity.
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* 6-Digit Transaction PIN */}
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">
-                  6-Digit Transaction Security PIN
-                </label>
-                <input
-                  type="password"
-                  required
-                  maxLength={6}
-                  placeholder="••••••"
-                  value={pinInput}
-                  onChange={(e) =>
-                    setPinInput(e.target.value.replace(/\D/g, ""))
-                  }
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono text-xs focus:outline-none focus:border-emerald-600 tracking-widest"
-                />
-                <div className="text-[10px] text-gray-400 mt-1">
-                  Default demo PIN: 849204
-                </div>
-              </div>
-
-              {/* WhatsApp OTP Verification */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-semibold text-gray-700">
-                    6-Digit WhatsApp Verification Code
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleSendOtp}
-                    disabled={otpSending}
-                    className="text-[11px] text-emerald-700 hover:text-emerald-800 font-semibold cursor-pointer disabled:opacity-50"
-                  >
-                    {otpSending
-                      ? "Sending Code..."
-                      : otpSent
-                        ? "Resend Code"
-                        : "Send Code to WhatsApp"}
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  required
-                  maxLength={6}
-                  placeholder="Enter 6-digit code"
-                  value={otpInput}
-                  onChange={(e) =>
-                    setOtpInput(e.target.value.replace(/\D/g, ""))
-                  }
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono text-xs focus:outline-none focus:border-emerald-600 tracking-wider"
-                />
-              </div>
-
-              <div className="pt-2 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setBankModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-gray-300 text-gray-700 text-xs font-semibold hover:bg-gray-50 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingBankChange}
-                  className="flex-1 py-2.5 bg-gray-900 hover:bg-black disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2"
-                >
-                  {submittingBankChange ? (
-                    <span>Queuing Lockout...</span>
-                  ) : (
-                    <span>Confirm & Lock for 72h</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <UpdateBankAccountModal
+          open={bankModalOpen}
+          onClose={() => setBankModalOpen(false)}
+          whatsappPhone={vendor.whatsappPhone}
+          verifiedLegalName={verifiedLegalName}
+          banks={NIGERIAN_BANKS}
+          selectedBankCode={selectedBankCode}
+          onChangeBankCode={setSelectedBankCode}
+          accountNumberInput={accountNumberInput}
+          onChangeAccountNumber={setAccountNumberInput}
+          simulatedMuleAccount={simulatedMuleAccount}
+          onChangeSimulatedMuleAccount={setSimulatedMuleAccount}
+          pinInput={pinInput}
+          onChangePinInput={setPinInput}
+          otpInput={otpInput}
+          onChangeOtpInput={setOtpInput}
+          otpSending={otpSending}
+          otpSent={otpSent}
+          onSendOtp={handleSendOtp}
+          submitting={submittingBankChange}
+          onSubmit={handleSubmitBankChange}
+        />
       )}
 
-      {/* Update Card Modal */}
       {cardModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-sm w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
-              <h3 className="font-bold text-gray-900 text-sm">
-                Update Debit Card
-              </h3>
-              <button
-                onClick={() => setCardModalOpen(false)}
-                className="text-gray-400 hover:text-gray-700 text-xs p-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveCard} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                  Card Number
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={cardNumber}
-                  onChange={(e) => setCardNumber(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono focus:outline-none focus:border-emerald-600"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                    Expiry Date
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={cardExpiry}
-                    onChange={(e) => setCardExpiry(e.target.value)}
-                    placeholder="MM/YY"
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                    CVV
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    maxLength={4}
-                    value={cardCvv}
-                    onChange={(e) => setCardCvv(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-              </div>
-
-              <p className="text-[10px] text-gray-500 pt-1">
-                A temporary ₦50 auth charge will be made and instantly refunded
-                to verify your card token.
-              </p>
-
-              <div className="pt-2 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCardModalOpen(false)}
-                  className="flex-1 py-2 rounded-lg border border-gray-300 text-gray-700 text-xs font-semibold hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2 bg-[#0d5c3a] hover:bg-[#0b4b2f] text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
-                >
-                  Save Card
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <UpdateDebitCardModal
+          open={cardModalOpen}
+          onClose={() => setCardModalOpen(false)}
+          cardNumber={cardNumber}
+          onChangeCardNumber={setCardNumber}
+          cardExpiry={cardExpiry}
+          onChangeCardExpiry={setCardExpiry}
+          cardCvv={cardCvv}
+          onChangeCardCvv={setCardCvv}
+          onSubmit={handleSaveCard}
+        />
       )}
     </div>
   );

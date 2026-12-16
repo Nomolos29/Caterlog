@@ -10,7 +10,7 @@ import { useSecurityModals } from "../../../utility/security-modals-provider";
 import type { FeatureConfirmModalState } from "../types";
 
 const FeatureFlagConfirmModal = dynamic(
-  () => import("../../../modals/feature-flag-confirm-modal"),
+  () => import("../../../modals/settings/feature-flag-confirm-modal"),
   { ssr: false },
 );
 

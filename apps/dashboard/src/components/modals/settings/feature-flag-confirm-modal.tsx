@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button, ModalShell } from "../utility";
-import type { FeatureConfirmModalState } from "../ui/settings/types";
+import { Button, ModalShell } from "../../utility";
+import type { FeatureConfirmModalState } from "../../ui/settings/types";
 
 export interface FeatureFlagConfirmModalProps {
   modal: FeatureConfirmModalState | null;
@@ -32,8 +32,8 @@ export function FeatureFlagConfirmModal({
       onClose={handleClose}
       size="md"
       icon={modal.nextValue ? "⚡" : "⚠️"}
+      badge="Action Confirmation · Database Sync Guard"
       title={modal.title}
-      subtitle="Action Confirmation · Database Sync Guard"
       footer={
         <>
           <Button variant="default" size="sm" onClick={handleClose} disabled={saving}>

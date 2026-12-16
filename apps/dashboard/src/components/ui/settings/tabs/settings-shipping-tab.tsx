@@ -12,7 +12,7 @@ import { Button, DataTable, StatusBadge, type DataTableColumn } from "../../../u
 import { notify } from "../../../utility/feedback-provider";
 
 const AddShippingZoneModal = dynamic(
-  () => import("../../../modals/add-shipping-zone-modal"),
+  () => import("../../../modals/settings/add-shipping-zone-modal"),
   { ssr: false },
 );
 

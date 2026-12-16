@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button, ModalShell } from "../utility";
+import { Button, ModalShell } from "../../utility";
 
 export interface AddShippingZoneModalProps {
   open: boolean;
@@ -40,10 +40,27 @@ export function AddShippingZoneModal({
       open={open}
       onClose={onClose}
       size="md"
+      badge="Delivery & Shipping"
       title="Add Delivery Zone"
       subtitle="Customers selecting this zone at checkout are charged this flat rate."
+      footer={
+        <>
+          <Button variant="default" size="md" onClick={onClose} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="add-shipping-zone-form"
+            variant="solid"
+            size="md"
+            loading={submitting}
+          >
+            Save Zone
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="add-shipping-zone-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-xs font-semibold text-gray-700 mb-1">
             Zone Name
@@ -85,21 +102,6 @@ export function AddShippingZoneModal({
             <option value="24-48 Hours">24-48 Hours (Standard)</option>
             <option value="2-4 Business Days">2-4 Business Days (Nationwide)</option>
           </select>
-        </div>
-
-        <div className="flex gap-2 pt-2">
-          <Button variant="default" size="md" fullWidth onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="solid"
-            size="md"
-            fullWidth
-            loading={submitting}
-          >
-            Save Zone
-          </Button>
         </div>
       </form>
     </ModalShell>
