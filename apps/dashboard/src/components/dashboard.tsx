@@ -17,6 +17,8 @@ import {
 } from "@/hooks/use-notifications";
 import { useOrders } from "@/hooks/use-orders";
 import { useProducts } from "@/hooks/use-products";
+import { useMarketingCrm } from "@/hooks/use-marketing-crm";
+import { useNetworkDropship } from "@/hooks/use-network-dropship";
 import { notify } from "./utility/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
@@ -82,6 +84,10 @@ export function Dashboard() {
   const [hasSecurityPin, setHasSecurityPin] = useState<boolean>(false);
   const [sessionExpiresAt, setSessionExpiresAt] = useState<string | null>(null);
   const [state, setState] = useState<VendorState | null>(null);
+  const { simulateWhatsApp } = useMarketingCrm({ onStateChange: setState });
+  const { saveMarketBoost, mirrorSupplierCatalog } = useNetworkDropship({
+    onStateChange: setState,
+  });
   const [currentView, setCurrentView] = useState<NavView>("overview");
   const [networkInitialTab, setNetworkInitialTab] = useState<
     | "my-suppliers"
@@ -952,12 +958,7 @@ export function Dashboard() {
       startingPriceNaira?: number | string;
     },
   ) => {
-    try {
-      const res = await api.saveMarketBoost(input);
-      if (res.state) setState(res.state);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await saveMarketBoost(input);
   };
 
   const handleMirrorSupplier = async (
@@ -965,12 +966,11 @@ export function Dashboard() {
     productSkus?: string[],
   ) => {
     const wasFirstMirror = (state?.resellerMirrors?.length ?? 0) === 0;
-    const res = await api.mirrorSupplierCatalog({
+    const res = await mirrorSupplierCatalog({
       supplierIdOrSlug,
       productSkus,
     });
-    if (res.state) {
-      setState(res.state);
+    if (res?.state) {
       if (
         wasFirstMirror &&
         !twoFactorPromptDismissed &&
@@ -1119,12 +1119,11 @@ export function Dashboard() {
     text: string,
     attachedImage?: string,
   ) => {
-    const res = await api.simulateWhatsApp({
+    await simulateWhatsApp({
       role: "VENDOR_KEYWORD",
       text,
       attachedImageUrl: attachedImage,
     });
-    if (res.state) setState(res.state);
   };
 
   const handleSendBuyerInquiry = async (
@@ -1135,7 +1134,7 @@ export function Dashboard() {
     attachedImageUrl?: string,
     sourceChannel?: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK",
   ) => {
-    const res = await api.simulateWhatsApp({
+    await simulateWhatsApp({
       role: "BUYER_INQUIRY",
       text,
       buyerPhone: buyerPhone || undefined,
@@ -1145,19 +1144,17 @@ export function Dashboard() {
       simulateFastForwardIdleTimer: true,
       sourceChannel,
     });
-    if (res.state) setState(res.state);
   };
 
   const handleSendVendorManualEcho = async (
     text: string,
     buyerPhone?: string,
   ) => {
-    const res = await api.simulateWhatsApp({
+    await simulateWhatsApp({
       role: "VENDOR_MANUAL_BUYER_REPLY",
       text,
       buyerPhone,
     });
-    if (res.state) setState(res.state);
   };
 
   const getBreadcrumb = () => {

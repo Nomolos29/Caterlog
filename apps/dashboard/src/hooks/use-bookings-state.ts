@@ -1,9 +1,8 @@
 "use client";
 
 import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/lib/api";
-import { useAsyncMutation } from "@/hooks/use-async";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useBookings } from "@/hooks/use-bookings";
 import { notify } from "@/components/utility/feedback-provider";
 import {
   createDefaultUniversalFilter,
@@ -67,9 +66,6 @@ export function useBookingsState({
   const [newTargetDate, setNewTargetDate] = useState("2026-12-05");
   const [newNotes, setNewNotes] = useState("");
 
-  const onStateChangeRef = useRef(onStateChange);
-  onStateChangeRef.current = onStateChange;
-
   const kpis = useMemo(() => computeBookingsKpis(bookings), [bookings]);
 
   const statusTabs = useMemo(
@@ -98,7 +94,16 @@ export function useBookingsState({
     [universalFilter.group],
   );
 
-  const updateStatusMutation = useAsyncMutation(
+  const {
+    saveWholesaleBooking,
+    savingWholesaleBooking,
+    updateWholesaleBookingStatus,
+  } = useBookings({
+    onStateChange,
+    notifyOnError: true,
+  });
+
+  const applyBookingStatusUpdate = useCallback(
     async (
       id: string,
       updates: Partial<WholesaleBookingItem>,
@@ -108,18 +113,74 @@ export function useBookingsState({
         prev.map((b) => (b.id === id ? { ...b, ...updates } : b)),
       );
       notify.success(toastMsg);
-      const res = await api.updateWholesaleBookingStatus(id, updates);
-      onStateChangeRef.current?.(res.state);
-      return res;
+      await updateWholesaleBookingStatus(id, updates);
     },
-    {
-      preventConcurrent: false,
-      notifyOnError: false,
-    },
+    [updateWholesaleBookingStatus],
   );
 
-  const createBookingMutation = useAsyncMutation(
-    async () => {
+  const handleApprove = useCallback(
+    (id: string) => {
+      void applyBookingStatusUpdate(
+        id,
+        { status: "CONFIRMED" },
+        "Booking approved & saved to PostgreSQL! Client alerted to deposit Monnify escrow.",
+      );
+    },
+    [applyBookingStatusUpdate],
+  );
+
+  const handleSimulateDeposit = useCallback(
+    (id: string) => {
+      const target = bookings.find((b) => b.id === id);
+      void applyBookingStatusUpdate(
+        id,
+        {
+          depositPaidNaira: target?.depositRequiredNaira ?? 0,
+          depositStatus: "PAID",
+          status: "DEPOSIT_PAID",
+        },
+        "Monnify 30% advance deposit confirmed & stock allocated in PostgreSQL!",
+      );
+    },
+    [bookings, applyBookingStatusUpdate],
+  );
+
+  const handleMarkReady = useCallback(
+    (id: string) => {
+      void applyBookingStatusUpdate(
+        id,
+        { status: "READY_FOR_DISPATCH" },
+        "Order marked Ready for Dispatch in PostgreSQL! Wholesaler notified.",
+      );
+    },
+    [applyBookingStatusUpdate],
+  );
+
+  const handleFulfill = useCallback(
+    (id: string) => {
+      void applyBookingStatusUpdate(
+        id,
+        { status: "FULFILLED" },
+        "Wholesale booking fulfilled and final balance settled in PostgreSQL!",
+      );
+    },
+    [applyBookingStatusUpdate],
+  );
+
+  const handleCancel = useCallback(
+    (id: string) => {
+      void applyBookingStatusUpdate(
+        id,
+        { status: "CANCELLED" },
+        "Booking cancelled and reserved inventory released in PostgreSQL.",
+      );
+    },
+    [applyBookingStatusUpdate],
+  );
+
+  const handleCreateBooking = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
       const prod = products.find((p) => p.skuCode === newProductSku);
       const unitPrice = prod?.basePriceNaira || 25000;
       const totalAmount = unitPrice * newQuantity;
@@ -127,7 +188,7 @@ export function useBookingsState({
         (totalAmount * defaultDepositPercent) / 100,
       );
 
-      const res = await api.saveWholesaleBooking({
+      const res = await saveWholesaleBooking({
         clientName: newClientName,
         clientOrganization: newClientOrg || undefined,
         clientPhone: newClientPhone,
@@ -143,8 +204,8 @@ export function useBookingsState({
         status: "CONFIRMED",
         notes: newNotes || undefined,
       });
+      if (!res) return;
 
-      onStateChangeRef.current?.(res.state);
       if (res.state.wholesaleBookings) {
         setBookings(res.state.wholesaleBookings);
       }
@@ -155,79 +216,21 @@ export function useBookingsState({
       notify.success(
         `Created wholesale booking ${res.booking.reference} for ${res.booking.clientName} in PostgreSQL!`,
       );
-      return res;
     },
-    {
-      fallbackErrorMessage: "Failed to save booking.",
-    },
-  );
-
-  const handleApprove = useCallback(
-    (id: string) => {
-      void updateStatusMutation.run(
-        id,
-        { status: "CONFIRMED" },
-        "Booking approved & saved to PostgreSQL! Client alerted to deposit Monnify escrow.",
-      );
-    },
-    [updateStatusMutation],
-  );
-
-  const handleSimulateDeposit = useCallback(
-    (id: string) => {
-      const target = bookings.find((b) => b.id === id);
-      void updateStatusMutation.run(
-        id,
-        {
-          depositPaidNaira: target?.depositRequiredNaira ?? 0,
-          depositStatus: "PAID",
-          status: "DEPOSIT_PAID",
-        },
-        "Monnify 30% advance deposit confirmed & stock allocated in PostgreSQL!",
-      );
-    },
-    [bookings, updateStatusMutation],
-  );
-
-  const handleMarkReady = useCallback(
-    (id: string) => {
-      void updateStatusMutation.run(
-        id,
-        { status: "READY_FOR_DISPATCH" },
-        "Order marked Ready for Dispatch in PostgreSQL! Wholesaler notified.",
-      );
-    },
-    [updateStatusMutation],
-  );
-
-  const handleFulfill = useCallback(
-    (id: string) => {
-      void updateStatusMutation.run(
-        id,
-        { status: "FULFILLED" },
-        "Wholesale booking fulfilled and final balance settled in PostgreSQL!",
-      );
-    },
-    [updateStatusMutation],
-  );
-
-  const handleCancel = useCallback(
-    (id: string) => {
-      void updateStatusMutation.run(
-        id,
-        { status: "CANCELLED" },
-        "Booking cancelled and reserved inventory released in PostgreSQL.",
-      );
-    },
-    [updateStatusMutation],
-  );
-
-  const handleCreateBooking = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      await createBookingMutation.run();
-    },
-    [createBookingMutation],
+    [
+      products,
+      newProductSku,
+      newQuantity,
+      defaultDepositPercent,
+      newClientName,
+      newClientOrg,
+      newClientPhone,
+      newClientType,
+      newChannel,
+      newTargetDate,
+      newNotes,
+      saveWholesaleBooking,
+    ],
   );
 
   return {
@@ -259,7 +262,7 @@ export function useBookingsState({
     setNewTargetDate,
     newNotes,
     setNewNotes,
-    creatingBooking: createBookingMutation.loading,
+    creatingBooking: savingWholesaleBooking,
     handleApprove,
     handleSimulateDeposit,
     handleMarkReady,

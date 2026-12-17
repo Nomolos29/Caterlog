@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, buildStorefrontUrl } from "@/lib/api";
+import { buildStorefrontUrl } from "@/lib/api";
 import { isValidRecord } from "@/lib/api-guards";
-import { useAsyncMutation } from "@/hooks/use-async";
 import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
 import { useRealtimeSync } from "@/hooks/use-realtime-sync";
 import { useProducts } from "@/hooks/use-products";
+import { useStorefrontConfig } from "@/hooks/use-storefront-config";
 import type { PlatformRole, VendorState } from "@/lib/types";
 import {
   canUseFullWebsiteMode,
@@ -68,13 +68,21 @@ export function useStorefrontState({
   const [viewport, setViewport] = useState<ViewportMode>("desktop");
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [mobileStudioPane, setMobileStudioPane] = useState<MobileStudioPane>("preview");
-  const [previewFullWebsiteAsStarter, setPreviewFullWebsiteAsStarter] = useState(false);
-  const [syncState, setSyncState] = useState<SyncState>("synced");
+  const [previewFullWebsiteAsStarter, setPreviewFullWebsiteAsStarter] =
+    useState(false);
 
   const isInitialMount = useRef(true);
-  const autoSaveSeqRef = useRef(0);
   const onStateChangeRef = useRef(onStateChange);
   onStateChangeRef.current = onStateChange;
+
+  const {
+    syncState,
+    saveStorefrontConfigMutation,
+    scheduleAutoSave,
+    cancelAutoSave,
+  } = useStorefrontConfig({
+    onStateChange: (next) => onStateChangeRef.current(next),
+  });
 
   // Shared vendor categories query via useProducts
   const { categories: rawVendorCategories } = useProducts({
@@ -147,40 +155,16 @@ export function useStorefrontState({
       return;
     }
 
-    setSyncState("syncing");
-    const seq = ++autoSaveSeqRef.current;
-    const timer = setTimeout(async () => {
-      try {
-        const res = await api.saveStorefrontConfig(draftConfig, activeWorkspace);
-        if (seq !== autoSaveSeqRef.current) return;
-        onStateChangeRef.current(res.state);
-        setSyncState("saved");
-      } catch {
-        if (seq !== autoSaveSeqRef.current) return;
-        setSyncState("synced");
-      }
-    }, 550);
-
-    return () => clearTimeout(timer);
-  }, [draftConfig, activeWorkspace, effectivePreviewConfig]);
-
-  const manualPublishMutation = useAsyncMutation(
-    async () => {
-      setSyncState("syncing");
-      const seq = ++autoSaveSeqRef.current;
-      const res = await api.saveStorefrontConfig(draftConfig, activeWorkspace);
-      if (seq === autoSaveSeqRef.current) {
-        onStateChangeRef.current(res.state);
-        setSyncState("saved");
-      }
-      return res;
-    },
-    {
-      onError: () => {
-        setSyncState("synced");
-      },
-    }
-  );
+    scheduleAutoSave(draftConfig, activeWorkspace, 550);
+    return () => cancelAutoSave();
+  }, [
+    draftConfig,
+    activeWorkspace,
+    effectivePreviewConfig,
+    publishRealtime,
+    scheduleAutoSave,
+    cancelAutoSave,
+  ]);
 
   const { refreshState } = useDashboardBootstrap({
     onStateLoaded: (latest) => {
@@ -217,8 +201,8 @@ export function useStorefrontState({
   );
 
   const handleManualPublish = useCallback(async () => {
-    await manualPublishMutation.run();
-  }, [manualPublishMutation]);
+    await saveStorefrontConfigMutation.run(draftConfig, activeWorkspace);
+  }, [saveStorefrontConfigMutation, draftConfig, activeWorkspace]);
 
   const handleOrderCompleted = useCallback(async () => {
     await refreshState();
@@ -292,7 +276,7 @@ export function useStorefrontState({
     previewFullWebsiteAsStarter,
     togglePreviewFullWebsiteAsStarter,
     syncState,
-    isPublishing: manualPublishMutation.loading,
+    isPublishing: saveStorefrontConfigMutation.loading,
     vendorCategories,
     standaloneStorefrontUrl,
     starterPresets,

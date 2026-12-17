@@ -1,17 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
-import { api, buildStorefrontUrl } from "@/lib/api";
+import { useCallback, useMemo } from "react";
+import { buildStorefrontUrl } from "@/lib/api";
 import { notify } from "@/components/utility/feedback-provider";
-import { useAsyncMutation, useAsyncQuery } from "@/hooks/use-async";
+import { useAsyncMutation } from "@/hooks/use-async";
 import { useMediaUpload } from "@/hooks/use-media-upload";
-import {
-  fileToDataUrl,
-  sanitizeMarketingOverview,
-  type LeadSubmissionStatus,
-  type MarketingOverviewData,
-  type MarketingToggleKind,
-  type MarketingViewProps,
+import { useMarketingCrm } from "@/hooks/use-marketing-crm";
+import type {
+  LeadSubmissionStatus,
+  MarketingToggleKind,
+  MarketingViewProps,
 } from "@/lib/marketing/marketing-helpers";
 
 export function useMarketingState({
@@ -19,162 +17,196 @@ export function useMarketingState({
   products,
   activeWorkspace = "growth",
 }: Pick<MarketingViewProps, "vendor" | "products" | "activeWorkspace">) {
-  const overviewQuery = useAsyncQuery<MarketingOverviewData>([vendor.id], {
-    fetcher: async (signal) => {
-      const res = await api.getMarketingOverview(signal);
-      return sanitizeMarketingOverview(res);
-    },
-    onError: (err) => {
+  const {
+    overview,
+    loadingOverview,
+    overviewError,
+    refetchOverview: refetch,
+    marketingBusy: busy,
+    saveMarketingUpsell,
+    deleteMarketingUpsell,
+    saveMarketingCombo,
+    deleteMarketingCombo,
+    saveMarketingQuantityDiscount,
+    deleteMarketingQuantityDiscount,
+    saveMarketingLeadForm,
+    deleteMarketingLeadForm,
+    updateMarketingSubmissionStatus,
+    saveMarketingBanner,
+    deleteMarketingBanner,
+    saveMarketingPopup,
+    deleteMarketingPopup,
+    addMarketingSubscriber,
+    removeMarketingSubscriber,
+    sendMarketingBroadcast,
+    createMarketingCampaign,
+    deleteMarketingCampaign,
+    toggleMarketingItem,
+  } = useMarketingCrm({
+    enableOverview: true,
+    overviewKey: [vendor.id],
+    onOverviewError: (err) => {
       notify.error(err.message || "Could not load Marketing & Funnels.");
     },
   });
 
-  const refetch = overviewQuery.refetch;
-
-  // Funnel mutations
-  const saveUpsellMutation = useAsyncMutation(
-    async (input: Parameters<typeof api.saveMarketingUpsell>[0]) => {
-      await api.saveMarketingUpsell(input);
+  // Funnel actions
+  const saveUpsell = useCallback(
+    async (input: Parameters<typeof saveMarketingUpsell>[0]) => {
+      const res = await saveMarketingUpsell(input);
+      if (res === undefined) return undefined;
       notify.success("Upsell / Order Bump published to your storefront!");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not save upsell." },
+    [saveMarketingUpsell, refetch],
   );
 
-  const deleteUpsellMutation = useAsyncMutation(
+  const deleteUpsell = useCallback(
     async (id: string) => {
-      await api.deleteMarketingUpsell(id);
+      const res = await deleteMarketingUpsell(id);
+      if (res === undefined) return undefined;
       notify.success("Upsell deleted.");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not delete upsell." },
+    [deleteMarketingUpsell, refetch],
   );
 
-  const saveComboMutation = useAsyncMutation(
-    async (input: Parameters<typeof api.saveMarketingCombo>[0]) => {
-      await api.saveMarketingCombo(input);
+  const saveCombo = useCallback(
+    async (input: Parameters<typeof saveMarketingCombo>[0]) => {
+      const res = await saveMarketingCombo(input);
+      if (res === undefined) return undefined;
       notify.success("Product Combo / Bundle published!");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not save combo." },
+    [saveMarketingCombo, refetch],
   );
 
-  const deleteComboMutation = useAsyncMutation(
+  const deleteCombo = useCallback(
     async (id: string) => {
-      await api.deleteMarketingCombo(id);
+      const res = await deleteMarketingCombo(id);
+      if (res === undefined) return undefined;
       notify.success("Combo deleted.");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not delete combo." },
+    [deleteMarketingCombo, refetch],
   );
 
-  const saveQtyDiscountMutation = useAsyncMutation(
-    async (input: Parameters<typeof api.saveMarketingQuantityDiscount>[0]) => {
-      await api.saveMarketingQuantityDiscount(input);
+  const saveQtyDiscount = useCallback(
+    async (input: Parameters<typeof saveMarketingQuantityDiscount>[0]) => {
+      const res = await saveMarketingQuantityDiscount(input);
+      if (res === undefined) return undefined;
       notify.success("Automatic Quantity Discount activated!");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not save discount rule." },
+    [saveMarketingQuantityDiscount, refetch],
   );
 
-  const deleteQtyDiscountMutation = useAsyncMutation(
+  const deleteQtyDiscount = useCallback(
     async (id: string) => {
-      await api.deleteMarketingQuantityDiscount(id);
+      const res = await deleteMarketingQuantityDiscount(id);
+      if (res === undefined) return undefined;
       notify.success("Discount rule removed.");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not delete discount rule." },
+    [deleteMarketingQuantityDiscount, refetch],
   );
 
-  // Lead form & submission mutations
-  const saveLeadFormMutation = useAsyncMutation(
+  // Lead form & submission actions
+  const saveLeadForm = useCallback(
     async (
-      input: Parameters<typeof api.saveMarketingLeadForm>[0],
+      input: Parameters<typeof saveMarketingLeadForm>[0],
       isEditing: boolean,
     ) => {
-      await api.saveMarketingLeadForm(input);
+      const res = await saveMarketingLeadForm(input);
+      if (res === undefined) return undefined;
       notify.success(
         isEditing ? "Lead form updated!" : "Lead capture form published!",
       );
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not save form." },
+    [saveMarketingLeadForm, refetch],
   );
 
-  const deleteLeadFormMutation = useAsyncMutation(
+  const deleteLeadForm = useCallback(
     async (id: string) => {
-      await api.deleteMarketingLeadForm(id);
+      const res = await deleteMarketingLeadForm(id);
+      if (res === undefined) return undefined;
       notify.success("Form deleted.");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not delete form." },
+    [deleteMarketingLeadForm, refetch],
   );
 
-  const updateSubmissionStatusMutation = useAsyncMutation(
+  const updateSubmissionStatus = useCallback(
     async (id: string, status: LeadSubmissionStatus) => {
-      await api.updateMarketingSubmissionStatus(id, status);
+      const res = await updateMarketingSubmissionStatus(id, status);
+      if (res === undefined) return undefined;
       notify.success("Lead status updated.");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not update submission status." },
+    [updateMarketingSubmissionStatus, refetch],
   );
 
-  // Banner & Popup mutations
-  const saveBannerMutation = useAsyncMutation(
+  // Banner & Popup actions
+  const saveBanner = useCallback(
     async (
-      input: Parameters<typeof api.saveMarketingBanner>[0],
+      input: Parameters<typeof saveMarketingBanner>[0],
       isEditing: boolean,
     ) => {
-      await api.saveMarketingBanner(input);
+      const res = await saveMarketingBanner(input);
+      if (res === undefined) return undefined;
       notify.success(isEditing ? "Banner updated!" : "New banner created!");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not save banner." },
+    [saveMarketingBanner, refetch],
   );
 
-  const deleteBannerMutation = useAsyncMutation(
+  const deleteBanner = useCallback(
     async (id: string) => {
-      await api.deleteMarketingBanner(id);
+      const res = await deleteMarketingBanner(id);
+      if (res === undefined) return undefined;
       notify.success("Banner deleted.");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not delete banner." },
+    [deleteMarketingBanner, refetch],
   );
 
-  const savePopupMutation = useAsyncMutation(
+  const savePopup = useCallback(
     async (
-      input: Parameters<typeof api.saveMarketingPopup>[0],
+      input: Parameters<typeof saveMarketingPopup>[0],
       isEditing: boolean,
     ) => {
-      await api.saveMarketingPopup(input);
+      const res = await saveMarketingPopup(input);
+      if (res === undefined) return undefined;
       notify.success(
         isEditing ? "Popup updated!" : "New popup campaign created!",
       );
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not save popup." },
+    [saveMarketingPopup, refetch],
   );
 
-  const deletePopupMutation = useAsyncMutation(
+  const deletePopup = useCallback(
     async (id: string) => {
-      await api.deleteMarketingPopup(id);
+      const res = await deleteMarketingPopup(id);
+      if (res === undefined) return undefined;
       notify.success("Popup deleted.");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not delete popup." },
+    [deleteMarketingPopup, refetch],
   );
 
   const { processFile: processMediaFile } = useMediaUpload();
@@ -194,94 +226,79 @@ export function useMarketingState({
     { fallbackErrorMessage: "Image upload failed." },
   );
 
-  // Newsletter & Broadcast mutations
-  const addSubscriberMutation = useAsyncMutation(
-    async (input: Parameters<typeof api.addMarketingSubscriber>[0]) => {
-      await api.addMarketingSubscriber(input);
+  // Newsletter & Broadcast actions
+  const addSubscriber = useCallback(
+    async (input: Parameters<typeof addMarketingSubscriber>[0]) => {
+      const res = await addMarketingSubscriber(input);
+      if (res === undefined) return undefined;
       notify.success("Subscriber added!");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not add subscriber." },
+    [addMarketingSubscriber, refetch],
   );
 
-  const removeSubscriberMutation = useAsyncMutation(
+  const removeSubscriber = useCallback(
     async (id: string) => {
-      await api.removeMarketingSubscriber(id);
+      const res = await removeMarketingSubscriber(id);
+      if (res === undefined) return undefined;
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not remove subscriber." },
+    [removeMarketingSubscriber, refetch],
   );
 
-  const sendBroadcastMutation = useAsyncMutation(
-    async (input: Parameters<typeof api.sendMarketingBroadcast>[0]) => {
-      const out = await api.sendMarketingBroadcast(input);
+  const sendBroadcast = useCallback(
+    async (input: Parameters<typeof sendMarketingBroadcast>[0]) => {
+      const out = await sendMarketingBroadcast(input);
+      if (!out) return undefined;
       notify.success(
         `Broadcast sent to ${out.sentCount} subscribers (${out.deliveryMode === "RESEND_LIVE" ? "Live Email" : "Logged"}).`,
       );
       await refetch();
       return out;
     },
-    { fallbackErrorMessage: "Broadcast failed." },
+    [sendMarketingBroadcast, refetch],
   );
 
-  // Campaign UTM mutations
-  const createCampaignMutation = useAsyncMutation(
-    async (input: Parameters<typeof api.createMarketingCampaign>[0]) => {
-      await api.createMarketingCampaign(input);
+  // Campaign UTM actions
+  const createCampaign = useCallback(
+    async (input: Parameters<typeof createMarketingCampaign>[0]) => {
+      const res = await createMarketingCampaign(input);
+      if (res === undefined) return undefined;
       notify.success("Campaign UTM tracking link created!");
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not create campaign link." },
+    [createMarketingCampaign, refetch],
   );
 
-  const deleteCampaignMutation = useAsyncMutation(
+  const deleteCampaign = useCallback(
     async (id: string) => {
-      await api.deleteMarketingCampaign(id);
+      const res = await deleteMarketingCampaign(id);
+      if (res === undefined) return undefined;
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not delete campaign." },
+    [deleteMarketingCampaign, refetch],
   );
 
   // Shared active/pause toggle
-  const toggleItemMutation = useAsyncMutation(
+  const toggleItem = useCallback(
     async (
       kind: MarketingToggleKind,
       id: string,
       nextActive: boolean,
       label: string,
     ) => {
-      await api.toggleMarketingItem(kind, id, nextActive);
+      const res = await toggleMarketingItem(kind, id, nextActive);
+      if (res === undefined) return undefined;
       notify.success(`${label} ${nextActive ? "activated" : "paused"}!`);
       await refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not update item status." },
+    [toggleMarketingItem, refetch],
   );
-
-  const busy =
-    saveUpsellMutation.loading ||
-    deleteUpsellMutation.loading ||
-    saveComboMutation.loading ||
-    deleteComboMutation.loading ||
-    saveQtyDiscountMutation.loading ||
-    deleteQtyDiscountMutation.loading ||
-    saveLeadFormMutation.loading ||
-    deleteLeadFormMutation.loading ||
-    updateSubmissionStatusMutation.loading ||
-    saveBannerMutation.loading ||
-    deleteBannerMutation.loading ||
-    savePopupMutation.loading ||
-    deletePopupMutation.loading ||
-    addSubscriberMutation.loading ||
-    removeSubscriberMutation.loading ||
-    sendBroadcastMutation.loading ||
-    createCampaignMutation.loading ||
-    deleteCampaignMutation.loading ||
-    toggleItemMutation.loading;
 
   const isResellerTier = activeWorkspace === "reseller";
   const storefrontBaseUrl = useMemo(
@@ -293,7 +310,7 @@ export function useMarketingState({
     [products],
   );
 
-  const marketing = overviewQuery.data?.marketing;
+  const marketing = overview?.marketing;
   const subscribers = marketing?.subscribers ?? [];
   const allTags = useMemo(
     () => Array.from(new Set(subscribers.flatMap((s) => s.tags))),
@@ -301,9 +318,9 @@ export function useMarketingState({
   );
 
   return {
-    data: overviewQuery.data ?? null,
-    loading: overviewQuery.loading && !overviewQuery.data,
-    error: overviewQuery.error,
+    data: overview,
+    loading: loadingOverview && !overview,
+    error: overviewError,
     busy,
     uploadingPopupImg: uploadPopupImageMutation.loading,
     refetch,
@@ -322,33 +339,33 @@ export function useMarketingState({
     broadcasts: marketing?.broadcasts ?? [],
     announcementBar: marketing?.announcementBar,
     welcomePopup: marketing?.welcomePopup,
-    abandonedOrders: overviewQuery.data?.abandonedOrders ?? [],
-    segments: overviewQuery.data?.segments,
+    abandonedOrders: overview?.abandonedOrders ?? [],
+    segments: overview?.segments,
     categories,
     storefrontBaseUrl,
     isResellerTier,
 
     // Actions
-    saveUpsell: saveUpsellMutation.run,
-    deleteUpsell: deleteUpsellMutation.run,
-    saveCombo: saveComboMutation.run,
-    deleteCombo: deleteComboMutation.run,
-    saveQtyDiscount: saveQtyDiscountMutation.run,
-    deleteQtyDiscount: deleteQtyDiscountMutation.run,
-    saveLeadForm: saveLeadFormMutation.run,
-    deleteLeadForm: deleteLeadFormMutation.run,
-    updateSubmissionStatus: updateSubmissionStatusMutation.run,
-    saveBanner: saveBannerMutation.run,
-    deleteBanner: deleteBannerMutation.run,
-    savePopup: savePopupMutation.run,
-    deletePopup: deletePopupMutation.run,
+    saveUpsell,
+    deleteUpsell,
+    saveCombo,
+    deleteCombo,
+    saveQtyDiscount,
+    deleteQtyDiscount,
+    saveLeadForm,
+    deleteLeadForm,
+    updateSubmissionStatus,
+    saveBanner,
+    deleteBanner,
+    savePopup,
+    deletePopup,
     uploadPopupImage: uploadPopupImageMutation.run,
-    addSubscriber: addSubscriberMutation.run,
-    removeSubscriber: removeSubscriberMutation.run,
-    sendBroadcast: sendBroadcastMutation.run,
-    createCampaign: createCampaignMutation.run,
-    deleteCampaign: deleteCampaignMutation.run,
-    toggleItem: toggleItemMutation.run,
+    addSubscriber,
+    removeSubscriber,
+    sendBroadcast,
+    createCampaign,
+    deleteCampaign,
+    toggleItem,
   };
 }
 

@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
 import {
   sanitizeProducts,
   sanitizeResellerMirrors,
 } from "@/lib/api-guards";
 import { confirmAction, notify } from "@/components/utility/feedback-provider";
 import { useAsyncMutation } from "@/hooks/use-async";
+import { useBookings } from "@/hooks/use-bookings";
 import { isResellerRole, isVendorRole, type ProductItem } from "@/lib/types";
 import {
   deriveResellingList,
@@ -156,14 +156,15 @@ export function useProductsState({
     { fallbackErrorMessage: "Failed to import CSV catalog." },
   );
 
+  const { updateBookingCatalogRules } = useBookings({ onStateChange });
+
   const toggleAllBookableMutation = useAsyncMutation(
     async () => {
       const next = !allCatalogBookable;
       setAllCatalogBookable(next);
-      const res = await api.updateBookingCatalogRules({
+      await updateBookingCatalogRules({
         allCatalogBookable: next,
       });
-      onStateChange?.(res.state);
       return next;
     },
     { fallbackErrorMessage: "Could not update wholesale catalog rule." },
@@ -175,10 +176,9 @@ export function useProductsState({
         ? selectedBookableCategories.filter((c) => c !== cat)
         : [...selectedBookableCategories, cat];
       setSelectedBookableCategories(next);
-      const res = await api.updateBookingCatalogRules({
+      await updateBookingCatalogRules({
         selectedBookableCategories: next,
       });
-      onStateChange?.(res.state);
       return next;
     },
     { fallbackErrorMessage: "Could not update category bookability." },

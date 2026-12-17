@@ -14,9 +14,10 @@ import {
   InstagramBadgeIcon,
   FacebookMessengerBadgeIcon,
 } from "./icons";
-import { api, resolveImageUrl } from "@/lib/api";
+import { resolveImageUrl } from "@/lib/api";
 import { broadcastRealtimeEvent } from "@/hooks/use-realtime-sync";
 import { readBlobAsDataUrl } from "@/hooks/use-media-upload";
+import { useMarketingCrm } from "@/hooks/use-marketing-crm";
 import { notify } from "./utility/feedback-provider";
 
 export interface ChatDrawerProps {
@@ -105,6 +106,7 @@ export function ChatDrawer({
   const [recordingVoice, setRecordingVoice] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
+  const { sendVoiceNote } = useMarketingCrm();
 
   const handleVoiceNoteButton = async () => {
     // 1. If recording is active -> stop & submit audio to backend STT
@@ -118,25 +120,23 @@ export function ChatDrawer({
     if (inputText.trim()) {
       setSending(true);
       try {
-        const res = await api.sendVoiceNote({
+        const res = await sendVoiceNote({
           buyerPhone: currentBuyerPhone,
           buyerName: currentBuyerName,
           transcript: inputText.trim(),
           sourceChannel: activeSocialChannel,
         });
-        setInputText("");
-        broadcastRealtimeEvent({
-          type: "VOICE_NOTE_PROCESSED",
-          intent: res.intent,
-        });
-        notify.success(
-          `Voice note processed as ${res.intent}${res.bookingId ? " (Booking created)" : ""}.`,
-          "🎤 Voice Note Processed",
-        );
-      } catch (err) {
-        notify.error(
-          err instanceof Error ? err.message : "Failed to process voice note.",
-        );
+        if (res) {
+          setInputText("");
+          broadcastRealtimeEvent({
+            type: "VOICE_NOTE_PROCESSED",
+            intent: res.intent,
+          });
+          notify.success(
+            `Voice note processed as ${res.intent}${res.bookingId ? " (Booking created)" : ""}.`,
+            "🎤 Voice Note Processed",
+          );
+        }
       } finally {
         setSending(false);
       }
@@ -169,23 +169,25 @@ export function ChatDrawer({
         setSending(true);
         try {
           const base64 = await readBlobAsDataUrl(blob);
-          const res = await api.sendVoiceNote({
+          const res = await sendVoiceNote({
             buyerPhone: currentBuyerPhone,
             buyerName: currentBuyerName,
             audioBase64: base64,
             mimeType: blob.type || "audio/webm",
             sourceChannel: activeSocialChannel,
           });
-          broadcastRealtimeEvent({
-            type: "VOICE_NOTE_PROCESSED",
-            intent: res.intent,
-          });
-          notify.success(
-            res.transcript
-              ? `Heard: "${res.transcript}" → ${res.intent}`
-              : "Voice note received.",
-            "🎤 Voice Note Processed",
-          );
+          if (res) {
+            broadcastRealtimeEvent({
+              type: "VOICE_NOTE_PROCESSED",
+              intent: res.intent,
+            });
+            notify.success(
+              res.transcript
+                ? `Heard: "${res.transcript}" → ${res.intent}`
+                : "Voice note received.",
+              "🎤 Voice Note Processed",
+            );
+          }
         } catch (err) {
           notify.error(
             err instanceof Error

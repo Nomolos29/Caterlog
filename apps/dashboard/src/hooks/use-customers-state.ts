@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import { api } from "@/lib/api";
-import { useAsyncMutation } from "@/hooks/use-async";
+import { useCallback, useMemo, useState } from "react";
+import { useMarketingCrm } from "@/hooks/use-marketing-crm";
 import { notify } from "@/components/utility/feedback-provider";
 import {
   createDefaultUniversalFilter,
@@ -76,8 +75,14 @@ export function useCustomersState({
   const [broadcastReceipt, setBroadcastReceipt] =
     useState<BroadcastReceipt | null>(null);
 
-  const onStateChangeRef = useRef(onStateChange);
-  onStateChangeRef.current = onStateChange;
+  const [savingNote, setSavingNote] = useState(false);
+  const [savingCustomer, setSavingCustomer] = useState(false);
+
+  const {
+    upsertCustomer,
+    sendCustomerBroadcast,
+    sendingCustomerBroadcast,
+  } = useMarketingCrm({ onStateChange });
 
   const customers = useMemo(
     () => aggregateCustomerProfiles(orders, dbCustomers),
@@ -122,106 +127,100 @@ export function useCustomersState({
     [universalFilter.group],
   );
 
-  const saveNoteMutation = useAsyncMutation(
-    async (cust: CustomerProfile, noteText: string) => {
-      const trimmed = noteText.trim();
+  const handleAddNote = useCallback(
+    async (cust: CustomerProfile) => {
+      if (!newNoteInput.trim()) return;
+      const trimmed = newNoteInput.trim();
       const existingNotes = customerNotes[cust.phone] ?? cust.notes ?? "";
       const combined = existingNotes
         ? `${existingNotes}\n• ${trimmed}`
         : `• ${trimmed}`;
       setCustomerNotes((prev) => ({ ...prev, [cust.phone]: combined }));
       setNewNoteInput("");
-      const res = await api.upsertCustomer({
-        whatsappPhone: cust.phone,
-        name: cust.name,
-        notes: combined,
-      });
-      onStateChangeRef.current?.(res.state);
-      return res;
+      setSavingNote(true);
+      try {
+        const res = await upsertCustomer({
+          whatsappPhone: cust.phone,
+          name: cust.name,
+          notes: combined,
+        });
+        if (res) {
+          notify.success("Customer note saved to PostgreSQL!");
+        }
+      } finally {
+        setSavingNote(false);
+      }
     },
-    {
-      fallbackErrorMessage: "Could not save customer note. Please try again.",
-      onSuccess: () => {
-        notify.success("Customer note saved to PostgreSQL!");
-      },
-    },
-  );
-
-  const createCustomerMutation = useAsyncMutation(
-    async () => {
-      const res = await api.upsertCustomer({
-        whatsappPhone: newCustPhone.trim(),
-        name: newCustName.trim(),
-        email: newCustEmail.trim() || undefined,
-        defaultAddress: newCustAddress.trim() || undefined,
-        segmentOverride: newCustSegment,
-        notes: newCustNote.trim() ? `• ${newCustNote.trim()}` : undefined,
-      });
-      onStateChangeRef.current?.(res.state);
-      return res;
-    },
-    {
-      fallbackErrorMessage: "Could not save customer. Please try again.",
-      onSuccess: (res) => {
-        setShowAddCustomerModal(false);
-        setNewCustName("");
-        setNewCustPhone("+234");
-        setNewCustEmail("");
-        setNewCustAddress("");
-        setNewCustNote("");
-        notify.success(
-          `Added ${res.customer.name} to Customers CRM in PostgreSQL!`,
-        );
-      },
-    },
-  );
-
-  const sendBroadcastMutation = useAsyncMutation(
-    async () => {
-      const res = await api.sendCustomerBroadcast({
-        segment: bcastSegment,
-        channel: bcastChannel,
-        messageText: bcastMessage.trim(),
-        includePromoCode: bcastPromoCode.trim() || undefined,
-        includeStoreLink: bcastIncludeLink,
-      });
-      onStateChangeRef.current?.(res.state);
-      setBroadcastReceipt({
-        recipientCount: res.recipientCount,
-        segment: res.segment,
-        channel: res.channel,
-      });
-      return res;
-    },
-    {
-      fallbackErrorMessage: "Could not dispatch broadcast. Please try again.",
-    },
-  );
-
-  const handleAddNote = useCallback(
-    async (cust: CustomerProfile) => {
-      if (!newNoteInput.trim()) return;
-      await saveNoteMutation.run(cust, newNoteInput);
-    },
-    [newNoteInput, saveNoteMutation],
+    [newNoteInput, customerNotes, upsertCustomer],
   );
 
   const handleCreateCustomerSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
       if (!newCustName.trim() || !newCustPhone.trim()) return;
-      await createCustomerMutation.run();
+      setSavingCustomer(true);
+      try {
+        const res = await upsertCustomer({
+          whatsappPhone: newCustPhone.trim(),
+          name: newCustName.trim(),
+          email: newCustEmail.trim() || undefined,
+          defaultAddress: newCustAddress.trim() || undefined,
+          segmentOverride: newCustSegment,
+          notes: newCustNote.trim() ? `• ${newCustNote.trim()}` : undefined,
+        });
+        if (res) {
+          setShowAddCustomerModal(false);
+          setNewCustName("");
+          setNewCustPhone("+234");
+          setNewCustEmail("");
+          setNewCustAddress("");
+          setNewCustNote("");
+          notify.success(
+            `Added ${res.customer.name} to Customers CRM in PostgreSQL!`,
+          );
+        }
+      } finally {
+        setSavingCustomer(false);
+      }
     },
-    [newCustName, newCustPhone, createCustomerMutation],
+    [
+      newCustName,
+      newCustPhone,
+      newCustEmail,
+      newCustAddress,
+      newCustSegment,
+      newCustNote,
+      upsertCustomer,
+    ],
   );
 
   const handleSendBroadcastSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
       if (!bcastMessage.trim()) return;
-      await sendBroadcastMutation.run();
+      const res = await sendCustomerBroadcast({
+        segment: bcastSegment,
+        channel: bcastChannel,
+        messageText: bcastMessage.trim(),
+        includePromoCode: bcastPromoCode.trim() || undefined,
+        includeStoreLink: bcastIncludeLink,
+      });
+      if (res) {
+        setBroadcastReceipt({
+          recipientCount: res.recipientCount,
+          segment: res.segment,
+          channel: res.channel,
+        });
+      }
     },
-    [bcastMessage, sendBroadcastMutation],
+    [
+      bcastMessage,
+      bcastSegment,
+      bcastChannel,
+      bcastPromoCode,
+      bcastIncludeLink,
+      sendCustomerBroadcast,
+    ],
   );
 
   const handleExportCSV = useCallback(() => {
@@ -250,7 +249,7 @@ export function useCustomersState({
     customerNotes,
     newNoteInput,
     setNewNoteInput,
-    savingNote: saveNoteMutation.loading,
+    savingNote,
     handleAddNote,
     showAddCustomerModal,
     setShowAddCustomerModal,
@@ -266,7 +265,7 @@ export function useCustomersState({
     setNewCustSegment,
     newCustNote,
     setNewCustNote,
-    savingCustomer: createCustomerMutation.loading,
+    savingCustomer,
     handleCreateCustomerSubmit,
     showBroadcastModal,
     setShowBroadcastModal,
@@ -281,7 +280,7 @@ export function useCustomersState({
     setBcastPromoCode,
     bcastIncludeLink,
     setBcastIncludeLink,
-    sendingBroadcast: sendBroadcastMutation.loading,
+    sendingBroadcast: sendingCustomerBroadcast,
     broadcastReceipt,
     handleSendBroadcastSubmit,
     handleExportCSV,

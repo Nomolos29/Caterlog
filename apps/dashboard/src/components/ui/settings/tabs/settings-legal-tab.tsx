@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
+import { useBookings } from "@/hooks/use-bookings";
+import { useStorefrontConfig } from "@/hooks/use-storefront-config";
 import {
   resolveVendorStorefrontConfig,
   type StorefrontConfig,
@@ -29,6 +30,13 @@ export function SettingsLegalTab({
   storefrontConfig,
   onStateChange,
 }: SettingsLegalTabProps) {
+  const { saveStorefrontConfigMutation } = useStorefrontConfig({
+    notifyOnError: false,
+  });
+  const { updateBookingCatalogRules } = useBookings({
+    notifyOnError: false,
+  });
+
   const resolvedSfConfig = useMemo(
     () =>
       resolveVendorStorefrontConfig(
@@ -79,7 +87,7 @@ export function SettingsLegalTab({
     e.preventDefault();
     setSavingLegal(true);
     try {
-      const bookingRes = await api.updateBookingCatalogRules({
+      const bookingRes = await updateBookingCatalogRules({
         defaultDepositPercent: legalDepositPercent,
         defaultLeadTimeDays: legalLeadTimeDays,
         minimumOrderValueNaira: legalMinOrderNaira,
@@ -94,11 +102,13 @@ export function SettingsLegalTab({
           termsOfSaleText: legalTermsOfSale.trim(),
         },
       };
-      const sfRes = await api.saveStorefrontConfig(
+      const sfRes = await saveStorefrontConfigMutation.run(
         nextStorefrontConfig,
         workspaceRole,
       );
-      onStateChange?.(sfRes.state ?? bookingRes.state);
+      if (sfRes?.state ?? bookingRes?.state) {
+        onStateChange?.((sfRes?.state ?? bookingRes?.state)!);
+      }
       setLegalToast(
         "✓ Legal documents, wholesale booking policy, and storefront terms saved to PostgreSQL!",
       );

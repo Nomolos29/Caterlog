@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
 import {
   sanitizeResellerMirrors,
   sanitizeSupplierList,
-  sanitizeVendorState,
 } from "@/lib/api-guards";
 import { useAsyncMutation } from "@/hooks/use-async";
+import { useNetworkDropship } from "@/hooks/use-network-dropship";
 import type { ResellerMirror } from "@/lib/types";
 import { notify } from "@/components/utility/feedback-provider";
 import {
@@ -331,14 +330,9 @@ export function useNetworkState({
     [bookingTarget, bookingQty, bookingDate],
   );
 
-  const bookingMutation = useAsyncMutation(
-    async (payload: Parameters<typeof api.payAndConfirmBooking>[0]) => {
-      return api.payAndConfirmBooking(payload);
-    },
-    {
-      fallbackErrorMessage: "Could not complete booking payment.",
-    },
-  );
+  const { payAndConfirmBooking, payingBooking } = useNetworkDropship({
+    onStateChange,
+  });
 
   const handleSubmitSupplierBooking = useCallback(
     async (e: React.FormEvent) => {
@@ -386,7 +380,7 @@ export function useNetworkState({
         return;
       }
 
-      const res = await bookingMutation.run({
+      const res = await payAndConfirmBooking({
         paymentMethod: bookingPayMethod,
         supplierName: supplier.name,
         supplierSlug: supplier.slug,
@@ -407,7 +401,6 @@ export function useNetworkState({
       });
       if (!res) return;
 
-      if (res.state) onStateChange?.(sanitizeVendorState(res.state));
       notify.success(
         `Paid ₦${depositNaira.toLocaleString()} via ${
           bookingPayMethod === "WALLET_BALANCE"
@@ -436,8 +429,7 @@ export function useNetworkState({
       bookingDate,
       workspaceRole,
       bookingNotes,
-      bookingMutation,
-      onStateChange,
+      payAndConfirmBooking,
     ],
   );
 
@@ -516,7 +508,7 @@ export function useNetworkState({
     bookingInvoiceCode,
     bookingPaymentConfirmed,
     setBookingPaymentConfirmed,
-    submittingBooking: bookingMutation.loading,
+    submittingBooking: payingBooking,
     isSupplierDeliverable,
     toggleSelectSku,
     handleSelectAllInCatalog,
