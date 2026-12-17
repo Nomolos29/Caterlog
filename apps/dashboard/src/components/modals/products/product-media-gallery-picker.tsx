@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { ACCEPTED_IMAGE_TYPES } from "@/lib/products/sku-helpers";
+import { useMediaUpload } from "@/hooks/use-media-upload";
 import { Button } from "@/components/utility";
 
 interface ProductMediaGalleryPickerProps {
@@ -17,6 +18,7 @@ export function ProductMediaGalleryPicker({
   const [newImageUrl, setNewImageUrl] = useState("");
   const [showAddImage, setShowAddImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { processFile } = useMediaUpload({ maxSizeBytes: 5 * 1024 * 1024 });
 
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setImageUploadError(null);
@@ -33,31 +35,13 @@ export function ProductMediaGalleryPicker({
         rejected.push(`${file.name} (exceeds 5MB)`);
         continue;
       }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target?.result;
-        if (typeof dataUrl === "string") {
-          const img = new Image();
-          img.onload = () => {
-            const maxDim = 960;
-            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-              const compressed = canvas.toDataURL("image/jpeg", 0.82);
-              onChange((prev) => [...prev, compressed]);
-            } else {
-              onChange((prev) => [...prev, dataUrl]);
-            }
-          };
-          img.onerror = () => onChange((prev) => [...prev, dataUrl]);
-          img.src = dataUrl;
-        }
-      };
-      reader.readAsDataURL(file);
+      void processFile(file, { compress: true, maxDim: 960, quality: 0.82 }).then(
+        (res) => {
+          if (res?.dataUrl) {
+            onChange((prev) => [...prev, res.dataUrl]);
+          }
+        },
+      );
     }
 
     if (rejected.length > 0) {

@@ -16,6 +16,7 @@ import {
 } from "./icons";
 import { api, resolveImageUrl } from "@/lib/api";
 import { broadcastRealtimeEvent } from "@/hooks/use-realtime-sync";
+import { readBlobAsDataUrl } from "@/hooks/use-media-upload";
 import { notify } from "./utility/feedback-provider";
 
 export interface ChatDrawerProps {
@@ -165,39 +166,35 @@ export function ChatDrawer({
         const blob = new Blob(voiceChunksRef.current, {
           type: recorder.mimeType || "audio/webm",
         });
-        const reader = new FileReader();
-        reader.onloadend = async () => {
-          const base64 = typeof reader.result === "string" ? reader.result : "";
-          setSending(true);
-          try {
-            const res = await api.sendVoiceNote({
-              buyerPhone: currentBuyerPhone,
-              buyerName: currentBuyerName,
-              audioBase64: base64,
-              mimeType: blob.type || "audio/webm",
-              sourceChannel: activeSocialChannel,
-            });
-            broadcastRealtimeEvent({
-              type: "VOICE_NOTE_PROCESSED",
-              intent: res.intent,
-            });
-            notify.success(
-              res.transcript
-                ? `Heard: "${res.transcript}" → ${res.intent}`
-                : "Voice note received.",
-              "🎤 Voice Note Processed",
-            );
-          } catch (err) {
-            notify.error(
-              err instanceof Error
-                ? err.message
-                : "Failed to transcribe voice note.",
-            );
-          } finally {
-            setSending(false);
-          }
-        };
-        reader.readAsDataURL(blob);
+        setSending(true);
+        try {
+          const base64 = await readBlobAsDataUrl(blob);
+          const res = await api.sendVoiceNote({
+            buyerPhone: currentBuyerPhone,
+            buyerName: currentBuyerName,
+            audioBase64: base64,
+            mimeType: blob.type || "audio/webm",
+            sourceChannel: activeSocialChannel,
+          });
+          broadcastRealtimeEvent({
+            type: "VOICE_NOTE_PROCESSED",
+            intent: res.intent,
+          });
+          notify.success(
+            res.transcript
+              ? `Heard: "${res.transcript}" → ${res.intent}`
+              : "Voice note received.",
+            "🎤 Voice Note Processed",
+          );
+        } catch (err) {
+          notify.error(
+            err instanceof Error
+              ? err.message
+              : "Failed to transcribe voice note.",
+          );
+        } finally {
+          setSending(false);
+        }
       };
       mediaRecorderRef.current = recorder;
       recorder.start();
@@ -275,14 +272,9 @@ export function ChatDrawer({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result;
-      if (typeof result === "string") {
-        setAttachedImage(result);
-      }
-    };
-    reader.readAsDataURL(file);
+    void readBlobAsDataUrl(file)
+      .then((result) => setAttachedImage(result))
+      .catch(() => {});
   };
 
   const handleSend = async (e?: React.FormEvent) => {

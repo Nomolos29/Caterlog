@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { api, buildStorefrontUrl } from "@/lib/api";
 import { notify } from "@/components/utility/feedback-provider";
 import { useAsyncMutation, useAsyncQuery } from "@/hooks/use-async";
+import { useMediaUpload } from "@/hooks/use-media-upload";
 import {
   fileToDataUrl,
   sanitizeMarketingOverview,
@@ -176,18 +177,19 @@ export function useMarketingState({
     { fallbackErrorMessage: "Could not delete popup." },
   );
 
+  const { processFile: processMediaFile } = useMediaUpload();
+
   const uploadPopupImageMutation = useAsyncMutation(
     async (file: File): Promise<string> => {
       if (!file.type.startsWith("image/")) {
         throw new Error("Please select an image file (JPG, PNG, or WebP).");
       }
-      const dataUrl = await fileToDataUrl(file);
-      const out = await api.uploadMedia(dataUrl);
-      if (!out.url) {
+      const result = await processMediaFile(file, { uploadToServer: true });
+      if (!result?.uploadedUrl) {
         throw new Error("Image upload failed.");
       }
       notify.success("Popup image uploaded!");
-      return out.url;
+      return result.uploadedUrl;
     },
     { fallbackErrorMessage: "Image upload failed." },
   );

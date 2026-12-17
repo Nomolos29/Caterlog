@@ -11,6 +11,10 @@ import {
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
 import { useRealtimeSync } from "@/hooks/use-realtime-sync";
+import {
+  buildNotificationSignature,
+  useNotifications,
+} from "@/hooks/use-notifications";
 import { notify } from "./utility/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
@@ -372,92 +376,7 @@ export function Dashboard() {
     }
   }, [lockStandbyRun]);
 
-  const seenLiveNotifKeysRef = useRef<Set<string>>(new Set());
-  const liveNotifInitializedRef = useRef<boolean>(false);
-
-  // Real-time VendorNotification sync (catches Super Admin broadcasts, KYC, payouts, disputes & security alerts live)
-  useEffect(() => {
-    if (!authSession || standbyLocked || typeof window === "undefined") return;
-    let cancelled = false;
-
-    let pollTick = 0;
-
-    const pollLiveNotifications = async () => {
-      if (document.visibilityState !== "visible") return;
-      pollTick += 1;
-      try {
-        const res = await api.getLiveNotifications();
-        if (cancelled || !Array.isArray(res.notifications)) return;
-
-        let hasNewEvent = false;
-        // Seed seen keys on first fetch so existing history doesn't spam toasts on reload
-        if (!liveNotifInitializedRef.current) {
-          res.notifications.forEach((n) =>
-            seenLiveNotifKeysRef.current.add(n.notificationKey),
-          );
-          liveNotifInitializedRef.current = true;
-        } else {
-          for (const n of res.notifications) {
-            if (!seenLiveNotifKeysRef.current.has(n.notificationKey)) {
-              seenLiveNotifKeysRef.current.add(n.notificationKey);
-              hasNewEvent = true;
-              if (!n.isRead && !n.isDismissed) {
-                notify.info(
-                  n.message,
-                  n.category === "ANNOUNCEMENT" ? `📢 ${n.title}` : n.title,
-                );
-              }
-            }
-          }
-        }
-
-        setState((prev) => {
-          if (!prev) return prev;
-          const prevKeySig = (prev.notifications || [])
-            .map(
-              (n) =>
-                `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`,
-            )
-            .join("|");
-          const nextKeySig = res.notifications
-            .map(
-              (n) =>
-                `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`,
-            )
-            .join("|");
-          if (prevKeySig === nextKeySig) return prev;
-          return { ...prev, notifications: res.notifications };
-        });
-
-        // Only re-fetch full Dashboard state when an actual new event arrives (prevents excessive Neon DB transfer)
-        if (hasNewEvent) {
-          void loadState();
-        }
-      } catch {
-        // Non-fatal background sync
-      }
-    };
-
-    void pollLiveNotifications();
-    const intervalId = window.setInterval(
-      () => void pollLiveNotifications(),
-      30_000,
-    );
-    const onFocusOrVisible = () => {
-      if (document.visibilityState === "visible") {
-        void pollLiveNotifications();
-      }
-    };
-    window.addEventListener("focus", onFocusOrVisible);
-    document.addEventListener("visibilitychange", onFocusOrVisible);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-      window.removeEventListener("focus", onFocusOrVisible);
-      document.removeEventListener("visibilitychange", onFocusOrVisible);
-    };
-  }, [authSession, standbyLocked]);
+  // Real-time VendorNotification sync is managed via useNotifications below.
 
   // Listen for server HTTP 423 SESSION_STANDBY_LOCKED responses
   useEffect(() => {
@@ -710,6 +629,29 @@ export function Dashboard() {
     vendorId: state?.vendor?.id,
     onSync: () => {
       void loadState();
+    },
+  });
+
+  // Live VendorNotification 30s poll + focus sync + mark-read/dismiss mutations
+  const { syncNotifications: handleSyncNotifications } = useNotifications({
+    enabled: Boolean(authSession && !standbyLocked),
+    onNotificationsUpdated: (notifications) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        if (
+          buildNotificationSignature(prev.notifications) ===
+          buildNotificationSignature(notifications)
+        ) {
+          return prev;
+        }
+        return { ...prev, notifications };
+      });
+    },
+    onNewEvent: () => {
+      void loadState();
+    },
+    onStateChange: (next) => {
+      setState(next);
     },
   });
 
@@ -1170,20 +1112,6 @@ export function Dashboard() {
       setState(next);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleSyncNotifications = async (input: {
-    readKeys?: string[];
-    dismissedKeys?: string[];
-    markAllRead?: boolean;
-  }) => {
-    try {
-      const next = await api.syncNotifications(input);
-      setState(next);
-      return true;
-    } catch {
-      return false;
     }
   };
 
