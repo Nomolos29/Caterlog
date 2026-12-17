@@ -5,6 +5,7 @@ import { api, buildStorefrontUrl } from "@/lib/api";
 import { isValidRecord } from "@/lib/api-guards";
 import { useAsyncMutation, useAsyncQuery } from "@/hooks/use-async";
 import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
+import { useRealtimeSync } from "@/hooks/use-realtime-sync";
 import type { PlatformRole, VendorState } from "@/lib/types";
 import {
   canUseFullWebsiteMode,
@@ -131,16 +132,14 @@ export function useStorefrontState({
     [draftConfig, isFullWebsiteEligible, previewFullWebsiteAsStarter]
   );
 
+  const { publish: publishRealtime } = useRealtimeSync();
+
   // Real-time BroadcastChannel + Debounced Backend Auto-Save so the Storefront App updates without reloading
   useEffect(() => {
-    if (typeof window !== "undefined" && "BroadcastChannel" in window) {
-      const bc = new BroadcastChannel("caterlog_realtime_sync");
-      bc.postMessage({
-        type: "STOREFRONT_CONFIG_DRAFT",
-        config: effectivePreviewConfig,
-      });
-      bc.close();
-    }
+    publishRealtime({
+      type: "STOREFRONT_CONFIG_DRAFT",
+      config: effectivePreviewConfig,
+    });
 
     if (isInitialMount.current) {
       isInitialMount.current = false;

@@ -15,6 +15,7 @@ import {
   FacebookMessengerBadgeIcon,
 } from "./icons";
 import { api, resolveImageUrl } from "@/lib/api";
+import { broadcastRealtimeEvent } from "@/hooks/use-realtime-sync";
 import { notify } from "./utility/feedback-provider";
 
 export interface ChatDrawerProps {
@@ -123,11 +124,10 @@ export function ChatDrawer({
           sourceChannel: activeSocialChannel,
         });
         setInputText("");
-        if (typeof window !== "undefined" && "BroadcastChannel" in window) {
-          const bc = new BroadcastChannel("caterlog_realtime_sync");
-          bc.postMessage({ type: "VOICE_NOTE_PROCESSED", intent: res.intent });
-          bc.close();
-        }
+        broadcastRealtimeEvent({
+          type: "VOICE_NOTE_PROCESSED",
+          intent: res.intent,
+        });
         notify.success(
           `Voice note processed as ${res.intent}${res.bookingId ? " (Booking created)" : ""}.`,
           "🎤 Voice Note Processed",
@@ -177,14 +177,10 @@ export function ChatDrawer({
               mimeType: blob.type || "audio/webm",
               sourceChannel: activeSocialChannel,
             });
-            if (typeof window !== "undefined" && "BroadcastChannel" in window) {
-              const bc = new BroadcastChannel("caterlog_realtime_sync");
-              bc.postMessage({
-                type: "VOICE_NOTE_PROCESSED",
-                intent: res.intent,
-              });
-              bc.close();
-            }
+            broadcastRealtimeEvent({
+              type: "VOICE_NOTE_PROCESSED",
+              intent: res.intent,
+            });
             notify.success(
               res.transcript
                 ? `Heard: "${res.transcript}" → ${res.intent}`
