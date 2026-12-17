@@ -9,6 +9,7 @@ import {
   setStoredSessionToken,
 } from "@/lib/api";
 import { subscribeToNeonRealtime } from "@/lib/neon-realtime";
+import { useAuthSession } from "@/hooks/use-auth-session";
 import { notify } from "./utility/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
@@ -51,6 +52,16 @@ const INACTIVITY_STANDBY_MS = 15 * 60 * 1000; // 15 minutes idle -> 6-digit Stan
 const STANDBY_HARD_LIMIT_MS = 2 * 60 * 60 * 1000; // 2 hours idle/standby -> Full re-login required
 
 export function Dashboard() {
+  const {
+    fetchSessionMe,
+    logoutMutation,
+    lockStandbyMutation,
+    verifyMagicLinkMutation,
+  } = useAuthSession();
+  const logoutAccountRun = logoutMutation.run;
+  const lockStandbyRun = lockStandbyMutation.run;
+  const verifyMagicLinkRun = verifyMagicLinkMutation.run;
+
   const [impersonatedStaffRole, setImpersonatedStaffRole] =
     useState<StaffRole | null>(null);
   const [authSession, setAuthSession] = useState<{
@@ -328,34 +339,37 @@ export function Dashboard() {
     return `${m} ${m === 1 ? "min" : "mins"} left`;
   })();
 
-  const handleForceFullLogout = useCallback((reason?: string) => {
-    void api.logoutAccount().catch(() => {});
-    setAuthSession(null);
-    setState(null);
-    setStandbyLocked(false);
-    setStandbyExpiresAt(null);
-    setSessionExpiresAt(null);
-    setStoredSessionToken(null);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("caterlog_auth");
-      localStorage.removeItem("caterlog_last_active_at");
-    }
-    if (reason) {
-      notify.info(reason, "Session Security");
-    }
-  }, []);
+  const handleForceFullLogout = useCallback(
+    (reason?: string) => {
+      void logoutAccountRun();
+      setAuthSession(null);
+      setState(null);
+      setStandbyLocked(false);
+      setStandbyExpiresAt(null);
+      setSessionExpiresAt(null);
+      setStoredSessionToken(null);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("caterlog_auth");
+        localStorage.removeItem("caterlog_last_active_at");
+      }
+      if (reason) {
+        notify.info(reason, "Session Security");
+      }
+    },
+    [logoutAccountRun],
+  );
 
   const handleTriggerStandbyLock = useCallback(async () => {
     setStandbyLocked(true);
-    try {
-      const res = await api.lockStandbySession();
-      if (res.standbyExpiresAt) setStandbyExpiresAt(res.standbyExpiresAt);
-    } catch {
+    const res = await lockStandbyRun();
+    if (res?.standbyExpiresAt) {
+      setStandbyExpiresAt(res.standbyExpiresAt);
+    } else {
       setStandbyExpiresAt(
         new Date(Date.now() + STANDBY_HARD_LIMIT_MS).toISOString(),
       );
     }
-  }, []);
+  }, [lockStandbyRun]);
 
   const seenLiveNotifKeysRef = useRef<Set<string>>(new Set());
   const liveNotifInitializedRef = useRef<boolean>(false);
@@ -593,11 +607,7 @@ export function Dashboard() {
         ) {
           setAuthInitialMode(authIntent === "login" ? "login" : "onboarding");
           if (claimSlug) setAuthClaimSlug(claimSlug);
-          try {
-            await api.logoutAccount();
-          } catch {
-            // Ignore if no prior server session exists
-          }
+          await logoutAccountRun();
           if (!active) return;
           setAuthSession(null);
           setStoredSessionToken(null);
@@ -609,7 +619,7 @@ export function Dashboard() {
       }
 
       try {
-        const me = await api.getCurrentSessionMe();
+        const me = await fetchSessionMe();
         if (!active) return;
         if (me.authenticated && me.vendor) {
           const nextAuth = {
@@ -660,7 +670,7 @@ export function Dashboard() {
     return () => {
       active = false;
     };
-  }, [loadState]);
+  }, [loadState, fetchSessionMe, logoutAccountRun]);
 
   // Check URL for 1-tap WhatsApp Magic Link Token (?token=...)
   useEffect(() => {
@@ -669,28 +679,24 @@ export function Dashboard() {
     const token = params.get("token");
     if (token) {
       void (async () => {
-        try {
-          const res = await api.verifyMagicLinkToken(token);
-          if (res.authenticated) {
-            const user = {
-              email: `${res.vendor.whatsappPhone.replace(/\D/g, "")}@caterlog.store`,
-              businessName: res.vendor.businessName,
-            };
-            setAuthSession(user);
-            localStorage.setItem("caterlog_auth", JSON.stringify(user));
-            window.history.replaceState(
-              {},
-              document.title,
-              window.location.pathname,
-            );
-            void loadState();
-          }
-        } catch (err) {
-          console.error("Token verification failed:", err);
+        const res = await verifyMagicLinkRun(token);
+        if (res?.authenticated) {
+          const user = {
+            email: `${res.vendor.whatsappPhone.replace(/\D/g, "")}@caterlog.store`,
+            businessName: res.vendor.businessName,
+          };
+          setAuthSession(user);
+          localStorage.setItem("caterlog_auth", JSON.stringify(user));
+          window.history.replaceState(
+            {},
+            document.title,
+            window.location.pathname,
+          );
+          void loadState();
         }
       })();
     }
-  }, [loadState]);
+  }, [loadState, verifyMagicLinkRun]);
 
   // Action-driven sync via BroadcastChannel + visibility refresh (no 3s polling spam or legacy SSE reload loop)
   // Plus 15-minute Inactivity Dashboard Lock requiring 6-digit PIN.

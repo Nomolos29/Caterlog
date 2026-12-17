@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/lib/api";
-import { useAsyncMutation, useAsyncQuery } from "@/hooks/use-async";
+import { useAsyncMutation } from "@/hooks/use-async";
+import { useAuthSession } from "@/hooks/use-auth-session";
 import { notify } from "@/components/utility/feedback-provider";
 import type {
   CommerceEventItem,
@@ -86,43 +86,28 @@ export function useTeamState({
     setAuditLogs(mapAuditEventsFromCommerce(commerceEvents, vendorName));
   }, [commerceEvents, vendorName]);
 
-  // Current active staff session via strict useAsyncQuery
+  // Current active staff session via shared useAuthSession hook
   const [activeStaffEmail, setActiveStaffEmail] = useState<string>(
     "owner@caterlog.store",
   );
   const [activeStaffRole, setActiveStaffRole] = useState<string>("Owner");
 
-  useAsyncQuery([], {
-    fetcher: async () => api.getCurrentSession(),
-    onSuccess: (res) => {
-      if (res.authenticated && res.session) {
-        setActiveStaffEmail(res.session.email || "owner@caterlog.store");
-        setActiveStaffRole(res.session.staffRole || "Owner");
-      }
-    },
+  const { staffSession, staffLoginMutation } = useAuthSession({
+    fetchStaffSessionOnMount: true,
+    notifyOnError: true,
   });
+
+  useEffect(() => {
+    if (staffSession?.authenticated && staffSession.session) {
+      setActiveStaffEmail(staffSession.session.email || "owner@caterlog.store");
+      setActiveStaffRole(staffSession.session.staffRole || "Owner");
+    }
+  }, [staffSession]);
 
   const onSaveTeamMemberRef = useRef(onSaveTeamMember);
   onSaveTeamMemberRef.current = onSaveTeamMember;
   const onDeleteTeamMemberRef = useRef(onDeleteTeamMember);
   onDeleteTeamMemberRef.current = onDeleteTeamMember;
-
-  const switchStaffSessionMutation = useAsyncMutation(
-    async (member: TeamMember) => {
-      const res = await api.staffLogin(member.email);
-      setActiveStaffEmail(res.session.email || member.email);
-      setActiveStaffRole(res.session.staffRole || member.role);
-      return member;
-    },
-    {
-      fallbackErrorMessage: "Could not switch staff session.",
-      onSuccess: (member) => {
-        notify.success(
-          `Switched active session to ${member.name} (${member.role})`,
-        );
-      },
-    },
-  );
 
   const saveMemberMutation = useAsyncMutation(
     async (input: SaveTeamMemberInput) => {
@@ -154,9 +139,16 @@ export function useTeamState({
 
   const handleSwitchStaffSession = useCallback(
     async (member: TeamMember) => {
-      await switchStaffSessionMutation.run(member);
+      const res = await staffLoginMutation.run(member.email);
+      if (res) {
+        setActiveStaffEmail(res.session.email || member.email);
+        setActiveStaffRole(res.session.staffRole || member.role);
+        notify.success(
+          `Switched active session to ${member.name} (${member.role})`,
+        );
+      }
     },
-    [switchStaffSessionMutation],
+    [staffLoginMutation],
   );
 
   const handleInviteRoleChange = useCallback((nextRole: StaffRole) => {

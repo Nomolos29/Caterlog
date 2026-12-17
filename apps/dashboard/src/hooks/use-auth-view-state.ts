@@ -2,8 +2,8 @@
 
 import type React from "react";
 import { useCallback, useRef, useState } from "react";
-import { api, isSocialPluginsEnabled } from "@/lib/api";
-import { useAsyncMutation } from "@/hooks/use-async";
+import { isSocialPluginsEnabled } from "@/lib/api";
+import { useAuthSession } from "@/hooks/use-auth-session";
 import type { PlatformRole, SocialAccountSync } from "@/lib/types";
 import {
   EMAIL_REGEX,
@@ -84,160 +84,19 @@ export function useAuthViewState({
   const onLoginSuccessRef = useRef(onLoginSuccess);
   onLoginSuccessRef.current = onLoginSuccess;
 
-  const loginMutation = useAsyncMutation(
-    async (cleanEmail: string, password: string) => {
-      const res = await api.loginWithCredentials({
-        email: cleanEmail,
-        password,
-      });
-      const role = (res.vendor?.role as PlatformRole) || "growth";
-      onLoginSuccessRef.current({
-        email: res.vendor?.email || cleanEmail,
-        businessName: res.vendor?.businessName || "My Store",
-        role,
-        isNewUser: false,
-      });
-      return res;
+  const {
+    loginMutation,
+    requestSignupEmailCodeMutation,
+    confirmSignupEmailCodeMutation,
+    registerMutation,
+    requestPasswordResetMutation,
+    confirmPasswordResetMutation,
+    isAuthSubmitting: submitting,
+  } = useAuthSession({
+    onError: (err) => {
+      setErrorMessage(err.message);
     },
-    {
-      notifyOnError: false,
-      onError: (err) => {
-        setErrorMessage(err.message || "Invalid email or password.");
-      },
-    },
-  );
-
-  const requestSignupCodeMutation = useAsyncMutation(
-    async (cleanEmail: string, name: string) => {
-      const res = await api.requestSignupEmailCode(cleanEmail, name);
-      setDevEmailVerifyHint(
-        res.devVerifyCode
-          ? `Local dev verification code: ${res.devVerifyCode}`
-          : null,
-      );
-      setSuccessMessage(res.message);
-      setStep("SIGNUP_VERIFY_EMAIL");
-      return res;
-    },
-    {
-      notifyOnError: false,
-      onError: (err) => {
-        setErrorMessage(err.message || "Could not send verification code.");
-      },
-    },
-  );
-
-  const confirmSignupCodeMutation = useAsyncMutation(
-    async (cleanEmail: string, cleanCode: string) => {
-      await api.confirmSignupEmailCode({ email: cleanEmail, code: cleanCode });
-      setEmailVerified(true);
-      setDevEmailVerifyHint(null);
-      setStep("SIGNUP_STORE_PATH");
-    },
-    {
-      notifyOnError: false,
-      onError: (err) => {
-        setErrorMessage(
-          err.message || "Invalid or expired verification code.",
-        );
-      },
-    },
-  );
-
-  const registerAccountMutation = useAsyncMutation(
-    async () => {
-      const res = await api.registerAccount({
-        email: signupEmail.trim().toLowerCase(),
-        password: signupPassword,
-        fullName: fullName.trim(),
-        businessName: businessName.trim(),
-        slug: customSlug.trim() || undefined,
-        role: signupRole,
-        baseState,
-        baseCity: baseCity.trim() || baseState,
-        phone: signupPhone.trim() || undefined,
-      });
-
-      const payload: AuthSuccessPayload = {
-        email: res.user.email,
-        businessName: res.vendor.businessName,
-        role: res.vendor.role,
-        isNewUser: true,
-        onboardingLanding: res.onboardingLanding,
-      };
-      setRegisteredPayload(payload);
-      setRegisteredSlug(res.vendor.slug);
-
-      if (!isSocialPluginsEnabled()) {
-        onLoginSuccessRef.current(payload);
-        return res;
-      }
-      setStep("SIGNUP_OPTIONAL_SOCIALS");
-      return res;
-    },
-    {
-      notifyOnError: false,
-      onError: (err) => {
-        setErrorMessage(
-          err.message || "Could not create your account. Please try again.",
-        );
-      },
-    },
-  );
-
-  const requestResetMutation = useAsyncMutation(
-    async (cleanEmail: string) => {
-      const res = await api.requestPasswordReset(cleanEmail);
-      if (res.devResetCode) {
-        setDevResetHint(`Your 6-digit reset code: ${res.devResetCode}`);
-      }
-      setSuccessMessage(res.message);
-      setStep("RESET_PASSWORD");
-      return res;
-    },
-    {
-      notifyOnError: false,
-      onError: (err) => {
-        setErrorMessage(
-          err.message || "Could not send password reset code.",
-        );
-      },
-    },
-  );
-
-  const confirmResetMutation = useAsyncMutation(
-    async () => {
-      const cleanEmail = resetEmail.trim().toLowerCase();
-      const res = await api.confirmPasswordReset({
-        email: cleanEmail,
-        code: resetCode.trim(),
-        newPassword: resetNewPassword,
-      });
-      setLoginEmail(cleanEmail);
-      setLoginPassword("");
-      setResetCode("");
-      setResetNewPassword("");
-      setResetConfirmPassword("");
-      setDevResetHint(null);
-      setSuccessMessage(res.message);
-      setStep("LOGIN");
-      return res;
-    },
-    {
-      notifyOnError: false,
-      onError: (err) => {
-        setErrorMessage(err.message || "Could not reset password.");
-      },
-    },
-  );
-
-  const submitting =
-    loginMutation.loading ||
-    requestSignupCodeMutation.loading ||
-    confirmSignupCodeMutation.loading ||
-    registerAccountMutation.loading ||
-    requestResetMutation.loading ||
-    confirmResetMutation.loading;
+  });
 
   const handleBusinessNameChange = useCallback(
     (val: string) => {
@@ -263,7 +122,19 @@ export function useAuthViewState({
         setErrorMessage("Please enter your email address and password.");
         return;
       }
-      await loginMutation.run(cleanEmail, loginPassword);
+      const res = await loginMutation.run({
+        email: cleanEmail,
+        password: loginPassword,
+      });
+      if (res) {
+        const role = (res.vendor?.role as PlatformRole) || "growth";
+        onLoginSuccessRef.current({
+          email: res.vendor?.email || cleanEmail,
+          businessName: res.vendor?.businessName || "My Store",
+          role,
+          isNewUser: false,
+        });
+      }
     },
     [loginEmail, loginPassword, loginMutation],
   );
@@ -296,7 +167,19 @@ export function useAuthViewState({
         setStep("SIGNUP_STORE_PATH");
         return;
       }
-      await requestSignupCodeMutation.run(cleanEmail, fullName.trim());
+      const res = await requestSignupEmailCodeMutation.run(
+        cleanEmail,
+        fullName.trim(),
+      );
+      if (res) {
+        setDevEmailVerifyHint(
+          res.devVerifyCode
+            ? `Local dev verification code: ${res.devVerifyCode}`
+            : null,
+        );
+        setSuccessMessage(res.message);
+        setStep("SIGNUP_VERIFY_EMAIL");
+      }
     },
     [
       signupEmail,
@@ -304,7 +187,7 @@ export function useAuthViewState({
       signupPassword,
       confirmSignupPassword,
       emailVerified,
-      requestSignupCodeMutation,
+      requestSignupEmailCodeMutation,
     ],
   );
 
@@ -320,12 +203,17 @@ export function useAuthViewState({
         );
         return;
       }
-      await confirmSignupCodeMutation.run(
-        signupEmail.trim().toLowerCase(),
-        cleanCode,
-      );
+      const res = await confirmSignupEmailCodeMutation.run({
+        email: signupEmail.trim().toLowerCase(),
+        code: cleanCode,
+      });
+      if (res) {
+        setEmailVerified(true);
+        setDevEmailVerifyHint(null);
+        setStep("SIGNUP_STORE_PATH");
+      }
     },
-    [emailVerifyCode, signupEmail, confirmSignupCodeMutation],
+    [emailVerifyCode, signupEmail, confirmSignupEmailCodeMutation],
   );
 
   const handleRegisterStoreSubmit = useCallback(
@@ -336,9 +224,46 @@ export function useAuthViewState({
         setErrorMessage("Please enter your business or storefront name.");
         return;
       }
-      await registerAccountMutation.run();
+      const res = await registerMutation.run({
+        email: signupEmail.trim().toLowerCase(),
+        password: signupPassword,
+        fullName: fullName.trim(),
+        businessName: businessName.trim(),
+        slug: customSlug.trim() || undefined,
+        role: signupRole,
+        baseState,
+        baseCity: baseCity.trim() || baseState,
+        phone: signupPhone.trim() || undefined,
+      });
+      if (res) {
+        const payload: AuthSuccessPayload = {
+          email: res.user.email,
+          businessName: res.vendor.businessName,
+          role: res.vendor.role,
+          isNewUser: true,
+          onboardingLanding: res.onboardingLanding,
+        };
+        setRegisteredPayload(payload);
+        setRegisteredSlug(res.vendor.slug);
+        if (!isSocialPluginsEnabled()) {
+          onLoginSuccessRef.current(payload);
+          return;
+        }
+        setStep("SIGNUP_OPTIONAL_SOCIALS");
+      }
     },
-    [businessName, registerAccountMutation],
+    [
+      businessName,
+      signupEmail,
+      signupPassword,
+      fullName,
+      customSlug,
+      signupRole,
+      baseState,
+      baseCity,
+      signupPhone,
+      registerMutation,
+    ],
   );
 
   const handleFinishOnboarding = useCallback(() => {
@@ -358,9 +283,16 @@ export function useAuthViewState({
         setErrorMessage("Please enter a valid email address.");
         return;
       }
-      await requestResetMutation.run(cleanEmail);
+      const res = await requestPasswordResetMutation.run(cleanEmail);
+      if (res) {
+        if (res.devResetCode) {
+          setDevResetHint(`Your 6-digit reset code: ${res.devResetCode}`);
+        }
+        setSuccessMessage(res.message);
+        setStep("RESET_PASSWORD");
+      }
     },
-    [resetEmail, requestResetMutation],
+    [resetEmail, requestPasswordResetMutation],
   );
 
   const handleConfirmPasswordReset = useCallback(
@@ -382,9 +314,30 @@ export function useAuthViewState({
         );
         return;
       }
-      await confirmResetMutation.run();
+      const cleanEmail = resetEmail.trim().toLowerCase();
+      const res = await confirmPasswordResetMutation.run({
+        email: cleanEmail,
+        code: resetCode.trim(),
+        newPassword: resetNewPassword,
+      });
+      if (res) {
+        setLoginEmail(cleanEmail);
+        setLoginPassword("");
+        setResetCode("");
+        setResetNewPassword("");
+        setResetConfirmPassword("");
+        setDevResetHint(null);
+        setSuccessMessage(res.message);
+        setStep("LOGIN");
+      }
     },
-    [resetCode, resetNewPassword, resetConfirmPassword, confirmResetMutation],
+    [
+      resetEmail,
+      resetCode,
+      resetNewPassword,
+      resetConfirmPassword,
+      confirmPasswordResetMutation,
+    ],
   );
 
   const goToStep = useCallback((nextStep: AuthStep, clearSuccess = false) => {
