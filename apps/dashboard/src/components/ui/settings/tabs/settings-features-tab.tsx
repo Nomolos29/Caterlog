@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { api } from "@/lib/api";
+import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
 import type { VendorFeatureFlags, VendorProfile, VendorState } from "@/lib/types";
 import { Button, StatusBadge } from "../../../utility";
 import { notify } from "../../../utility/feedback-provider";
@@ -25,6 +26,10 @@ export function SettingsFeaturesTab({
   isVendor,
   onStateChange,
 }: SettingsFeaturesTabProps) {
+  const { refreshState } = useDashboardBootstrap({
+    onStateLoaded: (s) => onStateChange?.(s),
+  });
+
   const [pinStatus, setPinStatus] = useState<{
     hasPin: boolean;
     pinEnabled: boolean;
@@ -608,7 +613,7 @@ export function SettingsFeaturesTab({
               purpose: "SETTINGS",
               onVerified: () => {
                 refreshPinStatus();
-                void api.getState().then((s) => onStateChange?.(s)).catch(() => {});
+                void refreshState();
               },
             })
           }

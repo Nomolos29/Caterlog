@@ -10,6 +10,7 @@ import {
 } from "@/lib/api";
 import { subscribeToNeonRealtime } from "@/lib/neon-realtime";
 import { useAuthSession } from "@/hooks/use-auth-session";
+import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
 import { notify } from "./utility/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
@@ -564,26 +565,31 @@ export function Dashboard() {
     handleTriggerStandbyLock,
   ]);
 
-  const loadState = useCallback(async () => {
-    try {
-      const data = await api.getState();
+  const { refreshState } = useDashboardBootstrap({
+    onStateLoaded: (data) => {
       setState(data);
       setError(null);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setAuthSession(null);
-        setStoredSessionToken(null);
-        if (typeof window !== "undefined") {
-          localStorage.removeItem("caterlog_auth");
-        }
-        setState(null);
-        return;
+    },
+    onUnauthorized: () => {
+      setAuthSession(null);
+      setStoredSessionToken(null);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("caterlog_auth");
       }
-      setError(err instanceof Error ? err.message : String(err));
+      setState(null);
+    },
+    onError: (err) => {
+      setError(err.message);
+    },
+  });
+
+  const loadState = useCallback(async () => {
+    try {
+      await refreshState();
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshState]);
 
   // Strict production session check on mount (`GET /api/v1/auth/me`)
   // Security Rule: If the user explicitly navigated via ?auth=signup or ?auth=login

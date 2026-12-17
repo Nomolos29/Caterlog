@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/lib/api";
+import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
 import type { VendorProfile, VendorState } from "@/lib/types";
 import { GoogleAuthenticatorLinkingModal } from "./google-authenticator-modal";
 
@@ -41,6 +42,10 @@ export function TwoFactorSetupModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const { refreshState } = useDashboardBootstrap({
+    onStateLoaded: (s) => onStateChange?.(s),
+  });
+
   if (!isOpen || typeof document === "undefined") return null;
 
   if (showTotpModal) {
@@ -54,7 +59,7 @@ export function TwoFactorSetupModal({
           onClose();
         }}
         onVerified={() => {
-          void api.getState().then((s) => onStateChange?.(s)).catch(() => {});
+          void refreshState();
           setShowTotpModal(false);
           onClose();
         }}

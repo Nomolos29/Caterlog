@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, buildStorefrontUrl } from "@/lib/api";
 import { isValidRecord } from "@/lib/api-guards";
 import { useAsyncMutation, useAsyncQuery } from "@/hooks/use-async";
+import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
 import type { PlatformRole, VendorState } from "@/lib/types";
 import {
   canUseFullWebsiteMode,
@@ -181,10 +182,10 @@ export function useStorefrontState({
     }
   );
 
-  const refreshOrderStateMutation = useAsyncMutation(async () => {
-    const latest = await api.getState();
-    onStateChangeRef.current(latest);
-    return latest;
+  const { refreshState } = useDashboardBootstrap({
+    onStateLoaded: (latest) => {
+      onStateChangeRef.current(latest);
+    },
   });
 
   const tierParam = effectivePreviewConfig.mode === "FULL_WEBSITE" ? "GROWTH" : "STARTER";
@@ -220,12 +221,8 @@ export function useStorefrontState({
   }, [manualPublishMutation]);
 
   const handleOrderCompleted = useCallback(async () => {
-    try {
-      await refreshOrderStateMutation.run();
-    } catch {
-      // ignore preview order refresh failures
-    }
-  }, [refreshOrderStateMutation]);
+    await refreshState();
+  }, [refreshState]);
 
   const handleSelectPreviewPage = useCallback(
     (pg: StorefrontActivePage) => {
