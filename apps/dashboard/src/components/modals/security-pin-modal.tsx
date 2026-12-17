@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { api } from "@/lib/api";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 
 export type SecurityPinModalMode =
   | "CREATE"
@@ -57,6 +57,19 @@ export function SecurityPinModal({
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
+  const {
+    requestSecurityPinResetOtp,
+    verifySecurityPinResetChannel,
+    createSecurityPin,
+    deactivateSecurityPin,
+    activateSecurityPin,
+    changeSecurityPin,
+    confirmSecurityPinReset,
+  } = useTeamAndSecurity({
+    notifyOnError: false,
+    onError: (err) => setError(err.message),
+  });
+
   useEffect(() => {
     if (!isOpen) return;
     setMode(initialMode);
@@ -82,12 +95,12 @@ export function SecurityPinModal({
     setError(null);
     setInfo(null);
     try {
-      const res = await api.requestSecurityPinResetOtp();
-      setOtpSent(true);
-      setOtpEmailMasked(res.emailMasked || emailMasked || "your registered email");
-      setInfo(`A 6-digit verification code was sent to ${res.emailMasked}. Valid for 10 minutes.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send Email OTP.");
+      const res = await requestSecurityPinResetOtp();
+      if (res) {
+        setOtpSent(true);
+        setOtpEmailMasked(res.emailMasked || emailMasked || "your registered email");
+        setInfo(`A 6-digit verification code was sent to ${res.emailMasked}. Valid for 10 minutes.`);
+      }
     } finally {
       setBusy(false);
     }
@@ -103,17 +116,17 @@ export function SecurityPinModal({
     }
     setBusy(true);
     try {
-      const res = await api.verifySecurityPinResetChannel({
+      const res = await verifySecurityPinResetChannel({
         channel,
         code: verifyCode,
       });
-      setResetToken(res.resetToken);
-      setNewPin("");
-      setConfirmPin("");
-      setMode("RESET_SET_NEW");
-      setInfo("Identity verified! Now create your new 6-digit Security PIN.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Verification code invalid or expired.");
+      if (res) {
+        setResetToken(res.resetToken);
+        setNewPin("");
+        setConfirmPin("");
+        setMode("RESET_SET_NEW");
+        setInfo("Identity verified! Now create your new 6-digit Security PIN.");
+      }
     } finally {
       setBusy(false);
     }
@@ -132,15 +145,15 @@ export function SecurityPinModal({
       }
       setBusy(true);
       try {
-        await api.createSecurityPin({
+        const res = await createSecurityPin({
           newPin,
           password: password || undefined,
           resetToken: resetToken || undefined,
         });
-        onSuccess({ action: "created", hasPin: true, pinEnabled: true });
-        onClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not create Security PIN.");
+        if (res) {
+          onSuccess({ action: "created", hasPin: true, pinEnabled: true });
+          onClose();
+        }
       } finally {
         setBusy(false);
       }
@@ -151,11 +164,11 @@ export function SecurityPinModal({
       if (currentPin.length !== 6) return setError("Enter your current 6-digit PIN.");
       setBusy(true);
       try {
-        await api.deactivateSecurityPin({ currentPin });
-        onSuccess({ action: "deactivated", hasPin: true, pinEnabled: false });
-        onClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Incorrect 6-digit PIN.");
+        const res = await deactivateSecurityPin({ currentPin });
+        if (res) {
+          onSuccess({ action: "deactivated", hasPin: true, pinEnabled: false });
+          onClose();
+        }
       } finally {
         setBusy(false);
       }
@@ -170,11 +183,11 @@ export function SecurityPinModal({
       if (currentPin.length !== 6) return setError("Enter your existing 6-digit PIN to reactivate.");
       setBusy(true);
       try {
-        await api.activateSecurityPin({ currentPin });
-        onSuccess({ action: "activated", hasPin: true, pinEnabled: true });
-        onClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Incorrect 6-digit PIN.");
+        const res = await activateSecurityPin({ currentPin });
+        if (res) {
+          onSuccess({ action: "activated", hasPin: true, pinEnabled: true });
+          onClose();
+        }
       } finally {
         setBusy(false);
       }
@@ -187,11 +200,11 @@ export function SecurityPinModal({
       if (newPin !== confirmPin) return setError("New PIN confirmation does not match.");
       setBusy(true);
       try {
-        await api.changeSecurityPin({ currentPin, newPin });
-        onSuccess({ action: "changed", hasPin: true, pinEnabled: true });
-        onClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not change Security PIN.");
+        const res = await changeSecurityPin({ currentPin, newPin });
+        if (res) {
+          onSuccess({ action: "changed", hasPin: true, pinEnabled: true });
+          onClose();
+        }
       } finally {
         setBusy(false);
       }
@@ -207,20 +220,20 @@ export function SecurityPinModal({
       if (newPin !== confirmPin) return setError("Your new 6-digit PINs do not match.");
       setBusy(true);
       try {
-        const res = await api.confirmSecurityPinReset({
+        const res = await confirmSecurityPinReset({
           resetToken,
           newPin,
           unlockStandby: unlockStandbyOnReset,
         });
-        onSuccess({
-          action: "reset",
-          hasPin: true,
-          pinEnabled: true,
-          unlocked: res.unlocked,
-        });
-        onClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not reset Security PIN.");
+        if (res) {
+          onSuccess({
+            action: "reset",
+            hasPin: true,
+            pinEnabled: true,
+            unlocked: res.unlocked,
+          });
+          onClose();
+        }
       } finally {
         setBusy(false);
       }

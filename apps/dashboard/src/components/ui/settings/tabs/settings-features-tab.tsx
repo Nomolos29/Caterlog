@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { api } from "@/lib/api";
 import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 import type { VendorFeatureFlags, VendorProfile, VendorState } from "@/lib/types";
 import { Button, StatusBadge } from "../../../utility";
 import { notify } from "../../../utility/feedback-provider";
@@ -29,6 +29,10 @@ export function SettingsFeaturesTab({
   const { refreshState } = useDashboardBootstrap({
     onStateLoaded: (s) => onStateChange?.(s),
   });
+  const { getSecurityPinStatus, updateFeatureFlags } = useTeamAndSecurity({
+    onStateChange,
+    notifyOnError: false,
+  });
 
   const [pinStatus, setPinStatus] = useState<{
     hasPin: boolean;
@@ -46,10 +50,9 @@ export function SettingsFeaturesTab({
   const { openPinModal, openGoogleAuthModal } = useSecurityModals();
 
   const refreshPinStatus = () => {
-    api
-      .getSecurityPinStatus()
-      .then((st) => setPinStatus(st))
-      .catch(() => {});
+    void getSecurityPinStatus().then((st) => {
+      if (st) setPinStatus(st);
+    });
   };
 
   useEffect(() => {
@@ -103,17 +106,14 @@ export function SettingsFeaturesTab({
     setSavingFeatureKey(key);
     setFeatureFlags((prev) => ({ ...prev, [key]: nextValue }));
     try {
-      const res = await api.updateFeatureFlags({ [key]: nextValue });
-      if (res.featureFlags) {
-        setFeatureFlags(res.featureFlags);
+      const res = await updateFeatureFlags({ [key]: nextValue });
+      if (res) {
+        if (res.featureFlags) {
+          setFeatureFlags(res.featureFlags);
+        }
+        setFeatureToast(`✓ Feature "${key}" updated & synced with PostgreSQL`);
+        setTimeout(() => setFeatureToast(null), 3000);
       }
-      if (onStateChange && res.state) {
-        onStateChange(res.state);
-      }
-      setFeatureToast(`✓ Feature "${key}" updated & synced with PostgreSQL`);
-      setTimeout(() => setFeatureToast(null), 3000);
-    } catch {
-      // Keep optimistic state
     } finally {
       setSavingFeatureKey(null);
       setFeatureConfirmModal(null);

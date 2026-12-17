@@ -11,7 +11,8 @@ import type {
   SubscriptionPlanId,
   BillingCycle,
 } from "@/lib/types";
-import { api } from "@/lib/api";
+import { usePayoutsAndBank } from "@/hooks/use-payouts-and-bank";
+import { useSubscriptionBilling } from "@/hooks/use-subscription-billing";
 import {
   ShieldCheckIcon,
   CreditCardIcon,
@@ -154,24 +155,22 @@ export function BillingSubscriptionView({
     return `${mins} ${mins === 1 ? "min" : "mins"} left`;
   };
 
+  const { toggleSubscriptionAutoRenew } = useSubscriptionBilling();
+
   const handleToggleAutoRenew = async () => {
     const next = !autoRenewEnabled;
     setSavingAutoRenew(true);
     try {
-      await api.toggleSubscriptionAutoRenew(next);
-      setAutoRenewEnabled(next);
-      notify.success(
-        next
-          ? "Auto-renew enabled. Your plan will renew automatically on your billing date."
-          : "Auto-renew turned off. You will receive reminders 1 week, 3 days, and 1 day before renewal.",
-        "Subscription Updated",
-      );
-    } catch (err) {
-      notify.error(
-        err instanceof Error
-          ? err.message
-          : "Could not update auto-renew preference.",
-      );
+      const res = await toggleSubscriptionAutoRenew(next);
+      if (res) {
+        setAutoRenewEnabled(next);
+        notify.success(
+          next
+            ? "Auto-renew enabled. Your plan will renew automatically on your billing date."
+            : "Auto-renew turned off. You will receive reminders 1 week, 3 days, and 1 day before renewal.",
+          "Subscription Updated",
+        );
+      }
     } finally {
       setSavingAutoRenew(false);
     }
@@ -214,6 +213,19 @@ export function BillingSubscriptionView({
   const [localPendingBankUpdate, setLocalPendingBankUpdate] = useState(
     vendor.pendingBankUpdate || null,
   );
+
+  const {
+    requestOtp,
+    requestBankChange,
+    emergencyFreezeStore,
+    applyPendingBankUpdate,
+  } = usePayoutsAndBank({
+    notifyOnError: false,
+    onError: (err, action) => {
+      if (action === "applyPendingBankUpdate") return;
+      setErrorMessage(err.message);
+    },
+  });
   const [localIsFrozen, setLocalIsFrozen] = useState(
     vendor.isPayoutFrozen || false,
   );
@@ -260,16 +272,14 @@ export function BillingSubscriptionView({
     setOtpSending(true);
     setErrorMessage(null);
     try {
-      await api.requestOtp(vendor.whatsappPhone, "BANK_CHANGE");
-      setOtpSent(true);
-      setToastMessage(
-        `6-digit security code dispatched to ${vendor.whatsappPhone} via WhatsApp.`,
-      );
-      setTimeout(() => setToastMessage(null), 4000);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Failed to dispatch WhatsApp OTP.",
-      );
+      const res = await requestOtp(vendor.whatsappPhone, "BANK_CHANGE");
+      if (res) {
+        setOtpSent(true);
+        setToastMessage(
+          `6-digit security code dispatched to ${vendor.whatsappPhone} via WhatsApp.`,
+        );
+        setTimeout(() => setToastMessage(null), 4000);
+      }
     } finally {
       setOtpSending(false);
     }
@@ -290,12 +300,13 @@ export function BillingSubscriptionView({
     }
 
     try {
-      const res = await api.requestBankChange({
+      const res = await requestBankChange({
         bankCode: selectedBankCode,
         accountNumber: accountNumberInput.trim(),
         pin: pinInput.trim(),
         otpCode: otpInput.trim(),
       });
+      if (!res) return;
 
       const selectedBankName =
         NIGERIAN_BANKS.find((b) => b.code === selectedBankCode)?.name ||
@@ -315,12 +326,6 @@ export function BillingSubscriptionView({
           Date.now() + 72 * 3600 * 1000,
         ).toLocaleString()}. Emergency WhatsApp alert dispatched with Panic Killswitch.`,
       );
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Failed to submit bank account change.",
-      );
     } finally {
       setSubmittingBankChange(false);
     }
@@ -337,35 +342,22 @@ export function BillingSubscriptionView({
     });
     if (!confirmFreeze) return;
 
-    try {
-      await api.emergencyFreezeStore();
+    const res = await emergencyFreezeStore();
+    if (res) {
       setLocalIsFrozen(true);
       setLocalPendingBankUpdate(null);
       setToastMessage(
         "🛑 Store EMERGENCY FROZEN: All payouts suspended, pending bank changes cancelled, and active sessions revoked.",
       );
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Could not freeze store. Please sign in and try again.",
-      );
     }
   };
 
   const handleApplyPendingBank = async () => {
-    try {
-      await api.applyPendingBankUpdate();
-      setLocalPendingBankUpdate(null);
-      setToastMessage(
-        "72-Hour cooling-off completed: New payout bank account activated!",
-      );
-    } catch {
-      setLocalPendingBankUpdate(null);
-      setToastMessage(
-        "72-Hour cooling-off completed: New payout bank account activated!",
-      );
-    }
+    await applyPendingBankUpdate();
+    setLocalPendingBankUpdate(null);
+    setToastMessage(
+      "72-Hour cooling-off completed: New payout bank account activated!",
+    );
   };
 
   const progressPercent = Math.min(

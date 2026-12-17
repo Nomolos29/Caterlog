@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { api, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { useAuthSession } from "@/hooks/use-auth-session";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 import { SecurityPinModal } from "./security-pin-modal";
 
 interface StandbyLockOverlayProps {
@@ -52,6 +53,9 @@ export function StandbyLockOverlay({
     },
   });
   const submitting = unlockStandbyMutation.loading;
+  const { getSecurityPinStatus } = useTeamAndSecurity({
+    notifyOnError: false,
+  });
 
   useEffect(() => {
     setLiveHasPin(hasSecurityPin);
@@ -59,14 +63,12 @@ export function StandbyLockOverlay({
 
   useEffect(() => {
     pinInputRef.current?.focus();
-    api
-      .getSecurityPinStatus()
-      .then((st) => {
-        setTotpEnabled(Boolean(st.totpEnabled));
-        setLiveHasPin(Boolean(st.hasPin));
-      })
-      .catch(() => {});
-  }, []);
+    void getSecurityPinStatus().then((st) => {
+      if (!st) return;
+      setTotpEnabled(Boolean(st.totpEnabled));
+      setLiveHasPin(Boolean(st.hasPin));
+    });
+  }, [getSecurityPinStatus]);
 
   useEffect(() => {
     const id = window.setInterval(() => {

@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
-  api,
   ApiError,
   getStoredSessionToken,
   setStoredSessionToken,
@@ -19,6 +18,11 @@ import { useOrders } from "@/hooks/use-orders";
 import { useProducts } from "@/hooks/use-products";
 import { useMarketingCrm } from "@/hooks/use-marketing-crm";
 import { useNetworkDropship } from "@/hooks/use-network-dropship";
+import { usePayoutsAndBank } from "@/hooks/use-payouts-and-bank";
+import { useKycVerification } from "@/hooks/use-kyc-verification";
+import { useTrustTier } from "@/hooks/use-trust-tier";
+import { useSubscriptionBilling } from "@/hooks/use-subscription-billing";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 import { notify } from "./utility/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
@@ -87,6 +91,45 @@ export function Dashboard() {
   const { simulateWhatsApp } = useMarketingCrm({ onStateChange: setState });
   const { saveMarketBoost, mirrorSupplierCatalog } = useNetworkDropship({
     onStateChange: setState,
+  });
+  const {
+    simulateTransfer,
+    createPaymentLink,
+    deletePaymentLink,
+    saveSplitRule,
+  } = usePayoutsAndBank({
+    onStateChange: setState,
+  });
+  const { submitKyc } = useKycVerification({ onStateChange: setState });
+  const { fastTrackTrustTier } = useTrustTier({ onStateChange: setState });
+  const { upgradeSubscription } = useSubscriptionBilling({
+    onStateChange: setState,
+  });
+  const {
+    updateProfile,
+    updateSettings,
+    addShippingZone,
+    deleteShippingZone,
+    saveTeamMember,
+    deleteTeamMember,
+  } = useTeamAndSecurity({
+    onStateChange: setState,
+  });
+  const {
+    addProductMutation,
+    updateProductMutation,
+    updateStockMutation,
+    deleteProductMutation,
+    addDiscountMutation,
+    deleteDiscountMutation,
+    syncWhatsAppCatalogMutation,
+  } = useProducts({
+    onStateChange: (next) => setState(next),
+    notifyOnError: true,
+  });
+  const { dispatchOrderMutation, refundOrderMutation } = useOrders({
+    onStateChange: (next) => setState(next),
+    notifyOnError: true,
   });
   const [currentView, setCurrentView] = useState<NavView>("overview");
   const [networkInitialTab, setNetworkInitialTab] = useState<
@@ -281,19 +324,11 @@ export function Dashboard() {
       setProductsTab("my-inventory");
     }
     const targetPlan = roleToPlanId(newRole);
-    try {
-      await api.upgradeSubscription({
-        planId: targetPlan,
-        billingCycle: "MONTHLY",
-      });
-      const updated = await api.updateProfile({ role: newRole });
-      setState(updated);
-    } catch {
-      void api
-        .updateProfile({ role: newRole })
-        .then(setState)
-        .catch(() => {});
-    }
+    await upgradeSubscription({
+      planId: targetPlan,
+      billingCycle: "MONTHLY",
+    });
+    await updateProfile({ role: newRole });
   };
 
   const handleToggleWorkspace = () => {
@@ -771,19 +806,6 @@ export function Dashboard() {
     );
   }
 
-  const {
-    addProductMutation,
-    updateProductMutation,
-    updateStockMutation,
-    deleteProductMutation,
-    addDiscountMutation,
-    deleteDiscountMutation,
-    syncWhatsAppCatalogMutation,
-  } = useProducts({
-    onStateChange: (next) => setState(next),
-    notifyOnError: true,
-  });
-
   // Handlers for Views
   const handleAddProduct = async (input: {
     skuCode?: string;
@@ -853,32 +875,16 @@ export function Dashboard() {
     baseState?: string;
     baseCity?: string;
   }) => {
-    try {
-      const next = await api.updateProfile(input);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await updateProfile(input);
+    return Boolean(next);
   };
 
   const handleSimulateTransfer = async (
     orderCode: string,
     amountNaira: number,
   ) => {
-    try {
-      const res = await api.simulateTransfer(orderCode, amountNaira);
-      if (res.state) setState(res.state);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await simulateTransfer(orderCode, amountNaira);
   };
-
-  const { dispatchOrderMutation, refundOrderMutation } = useOrders({
-    onStateChange: (next) => setState(next),
-    notifyOnError: true,
-  });
 
   const handleMarkDispatched = async (
     orderCode: string,
@@ -899,36 +905,18 @@ export function Dashboard() {
     copilotIdleSeconds?: number;
     reservationTtlMinutes?: number;
   }) => {
-    try {
-      const next = await api.updateSettings(settings);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await updateSettings(settings);
+    return Boolean(next);
   };
 
   const handleAddShippingZone = async (name: string, feeNaira: number) => {
-    try {
-      const next = await api.addShippingZone(name, feeNaira);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await addShippingZone(name, feeNaira);
+    return Boolean(next);
   };
 
   const handleDeleteShippingZone = async (code: number) => {
-    try {
-      const next = await api.deleteShippingZone(code);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await deleteShippingZone(code);
+    return Boolean(next);
   };
 
   const handleAddDiscount = async (
@@ -988,23 +976,12 @@ export function Dashboard() {
     description?: string;
     amountNaira: number | string;
   }) => {
-    try {
-      const res = await api.createPaymentLink(input);
-      if (res.state) setState(res.state);
-      return res.link;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return null;
-    }
+    const res = await createPaymentLink(input);
+    return res?.link ?? null;
   };
 
   const handleDeletePaymentLink = async (slug: string) => {
-    try {
-      const next = await api.deletePaymentLink(slug);
-      setState(next);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await deletePaymentLink(slug);
   };
 
   const handleSaveSplitRule = async (input: {
@@ -1014,14 +991,8 @@ export function Dashboard() {
     resellerShareBps: number;
     platformFeeBps?: number;
   }) => {
-    try {
-      const res = await api.saveSplitRule(input);
-      if (res.state) setState(res.state);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const res = await saveSplitRule(input);
+    return Boolean(res);
   };
 
   const handleSubmitKyc = async (input: {
@@ -1036,25 +1007,19 @@ export function Dashboard() {
     whatsappPhone?: string;
     instagramHandle?: string;
   }) => {
-    try {
-      const res = await api.submitKyc({
-        businessName: input.businessName,
-        cacNumber: input.cacNumber || "",
-        tinNumber: input.tinNumber,
-        businessAddress: input.businessAddress,
-        businessCategory: input.businessCategory,
-        bankCode: input.bankCode || "035",
-        accountNumber: input.accountNumber || "",
-        resolvedAccountName: input.resolvedAccountName || input.businessName,
-        whatsappPhone: input.whatsappPhone,
-        instagramHandle: input.instagramHandle,
-      });
-      if (res.state) setState(res.state);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const res = await submitKyc({
+      businessName: input.businessName,
+      cacNumber: input.cacNumber || "",
+      tinNumber: input.tinNumber,
+      businessAddress: input.businessAddress,
+      businessCategory: input.businessCategory,
+      bankCode: input.bankCode || "035",
+      accountNumber: input.accountNumber || "",
+      resolvedAccountName: input.resolvedAccountName || input.businessName,
+      whatsappPhone: input.whatsappPhone,
+      instagramHandle: input.instagramHandle,
+    });
+    return Boolean(res);
   };
 
   const handleSaveTeamMember = async (input: {
@@ -1069,49 +1034,27 @@ export function Dashboard() {
     canProcessRefunds?: boolean;
     canOverrideCopilot?: boolean;
   }) => {
-    try {
-      const res = await api.saveTeamMember(input);
-      if (res.state) setState(res.state);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await saveTeamMember(input);
   };
 
   const handleDeleteTeamMember = async (idOrEmail: string) => {
-    try {
-      const next = await api.deleteTeamMember(idOrEmail);
-      setState(next);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await deleteTeamMember(idOrEmail);
   };
 
   const handleUpgradePlan = async (
     planId: SubscriptionPlanId,
     cycle: BillingCycle,
   ) => {
-    try {
-      const res = await api.upgradeSubscription({
-        planId,
-        billingCycle: cycle,
-      });
-      if (res.state) setState(res.state);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const res = await upgradeSubscription({
+      planId,
+      billingCycle: cycle,
+    });
+    return Boolean(res);
   };
 
   const handleFastTrackTrustTier = async (cacNumber?: string) => {
-    try {
-      const res = await api.fastTrackTrustTier({ cacNumber });
-      if (res.state) setState(res.state);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const res = await fastTrackTrustTier({ cacNumber });
+    return Boolean(res);
   };
 
   // WhatsApp Simulator Handlers

@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
 import { sanitizeOrders } from "@/lib/api-guards";
 import { notify } from "@/components/utility/feedback-provider";
 import { useAsyncMutation } from "@/hooks/use-async";
+import { usePayoutsAndBank } from "@/hooks/use-payouts-and-bank";
 import {
   createDefaultUniversalFilter,
   type UniversalRecordFilterState,
@@ -146,44 +146,59 @@ export function usePaymentsState({
     [transactions, searchTx, statusFilter, settlementFilter, universalFilter],
   );
 
-  // Mutations (concurrency-locked via useAsyncMutation)
-  const requestPinMutation = useAsyncMutation(
-    async () => {
-      setCodeSentNotice(null);
-      setWithdrawError(null);
-      const res = await api.requestOtp(
-        vendor?.whatsappPhone || "+2348031234567",
-        "WITHDRAWAL",
-      );
+  const {
+    requestOtp,
+    withdrawFunds,
+    withdrawingFunds,
+    linkBankAccount,
+    linkingBankAccount,
+  } = usePayoutsAndBank({
+    notifyOnError: false,
+    onError: (err, action) => {
+      if (action === "linkBankAccount") {
+        notify.error(
+          err.message || "Failed to link settlement account.",
+          "Settlement Link Failed",
+        );
+      } else if (action === "requestOtp") {
+        setWithdrawError(err.message || "Failed to send WhatsApp code.");
+      } else if (action === "withdrawFunds") {
+        setWithdrawError(err.message || "Withdrawal failed.");
+      }
+    },
+  });
+
+  const requestWithdrawalPin = useCallback(async () => {
+    setCodeSentNotice(null);
+    setWithdrawError(null);
+    const res = await requestOtp(
+      vendor?.whatsappPhone || "+2348031234567",
+      "WITHDRAWAL",
+    );
+    if (res) {
       setCodeSentNotice(
         `🔐 6-digit PIN sent to your WhatsApp (${res.destinationPhone})!`,
       );
-      return res;
-    },
-    {
-      notifyOnError: false,
-      onError: (err) => {
-        setWithdrawError(err.message || "Failed to send WhatsApp code.");
-      },
-    },
-  );
+    }
+    return res;
+  }, [requestOtp, vendor?.whatsappPhone]);
 
-  const executeWithdrawalMutation = useAsyncMutation(
-    async () => {
-      setWithdrawError(null);
-      const cleanPin = withdrawPin.replace(/\D/g, "");
-      if (cleanPin.length !== 6) {
-        setWithdrawError(
-          "Please enter the 6-digit WhatsApp verification code.",
-        );
-        return null;
-      }
-      const res = await api.withdrawFunds({
-        amountNaira: Number(withdrawAmount) || 0,
-        bankName: withdrawBank,
-        accountNumber: withdrawAccount,
-        securityCode: cleanPin,
-      });
+  const executeWithdrawal = useCallback(async () => {
+    setWithdrawError(null);
+    const cleanPin = withdrawPin.replace(/\D/g, "");
+    if (cleanPin.length !== 6) {
+      setWithdrawError(
+        "Please enter the 6-digit WhatsApp verification code.",
+      );
+      return null;
+    }
+    const res = await withdrawFunds({
+      amountNaira: Number(withdrawAmount) || 0,
+      bankName: withdrawBank,
+      accountNumber: withdrawAccount,
+      securityCode: cleanPin,
+    });
+    if (res) {
       setWithdrawSuccess(
         `✓ Dispatched payout of ₦${Number(withdrawAmount).toLocaleString()}! Reference: ${res.reference}`,
       );
@@ -193,42 +208,27 @@ export function usePaymentsState({
         setWithdrawSuccess(null);
         setCodeSentNotice(null);
       }, 2500);
-      return res;
-    },
-    {
-      notifyOnError: false,
-      onError: (err) => {
-        setWithdrawError(err.message || "Withdrawal failed.");
-      },
-    },
-  );
+    }
+    return res ?? null;
+  }, [withdrawPin, withdrawFunds, withdrawAmount, withdrawBank, withdrawAccount]);
 
-  const validateAccountMutation = useAsyncMutation(
-    async () => {
-      if (accountNumber.length !== 10) return null;
-      const code = BANK_NAME_TO_CODE[bankSelect] || "50515";
-      const res = await api.linkBankAccount({
-        bankCode: code,
-        accountNumber,
-      });
+  const validateAccount = useCallback(async () => {
+    if (accountNumber.length !== 10) return null;
+    const code = BANK_NAME_TO_CODE[bankSelect] || "50515";
+    const res = await linkBankAccount({
+      bankCode: code,
+      accountNumber,
+    });
+    if (res) {
       setReplacementValidated(true);
       setGatewayTimeoutResolved(true);
       notify.success(
         `Monnify subaccount provisioned: ${res.subAccountCode}`,
         "Settlement Account Verified",
       );
-      return res;
-    },
-    {
-      notifyOnError: false,
-      onError: (err) => {
-        notify.error(
-          err.message || "Failed to link settlement account.",
-          "Settlement Link Failed",
-        );
-      },
-    },
-  );
+    }
+    return res ?? null;
+  }, [accountNumber, bankSelect, linkBankAccount]);
 
   const saveSplitRuleMutation = useAsyncMutation(
     async (supplierShareBps: number, resellerShareBps: number) => {
@@ -325,12 +325,12 @@ export function usePaymentsState({
     setWithdrawAccount,
     withdrawPin,
     setWithdrawPin,
-    withdrawSubmitting: executeWithdrawalMutation.loading,
+    withdrawSubmitting: withdrawingFunds,
     withdrawError,
     withdrawSuccess,
     codeSentNotice,
-    requestWithdrawalPin: requestPinMutation.run,
-    executeWithdrawal: executeWithdrawalMutation.run,
+    requestWithdrawalPin,
+    executeWithdrawal,
 
     // Bank accounts & verification modal
     showVerificationModal,
@@ -339,8 +339,8 @@ export function usePaymentsState({
     setBankSelect,
     accountNumber,
     handleAccountChange,
-    accountValidating: validateAccountMutation.loading,
-    validateAccount: validateAccountMutation.run,
+    accountValidating: linkingBankAccount,
+    validateAccount,
     gatewayChecking,
     replacementValidated,
     gatewayTimeoutResolved,

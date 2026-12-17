@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
-import { api } from "@/lib/api";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 import type { SocialAccountSync } from "@/lib/types";
 
 export interface SocialSyncWizardModalProps {
@@ -188,36 +188,10 @@ export function SocialSyncWizardModal({
     syncedCustomersCount: number;
   } | null>(null);
 
-  const handleCommitSyncToDatabase = async () => {
-    setErrorMsg(null);
-    if (!handleOrPhone.trim()) {
-      setErrorMsg(
-        `Please enter your ${meta.inputLabel.toLowerCase()} before syncing.`,
-      );
-      return;
-    }
-    setSyncing(true);
-    try {
-      const res = await api.syncSocialAccount({
-        platform,
-        connected: true,
-        handleOrPhone: handleOrPhone.trim(),
-        businessAssetId: businessAssetId.trim(),
-        businessPortfolioName: businessPortfolioName.trim(),
-        syncCatalogToSocial,
-        importSocialBuyersToCrm,
-        copilotAutoReply,
-        importSampleProductsFromSocial,
-      });
-
-      setCompletedResult({
-        socialAccount: res.socialAccount,
-        importedProductsCount: res.importedProductsCount,
-        syncedCustomersCount: res.syncedCustomersCount,
-      });
-      setActivePopup("POPUP_SYNC_CELEBRATION");
-    } catch (err) {
-      const raw = err instanceof Error ? err.message : "";
+  const { syncSocialAccount } = useTeamAndSecurity({
+    notifyOnError: false,
+    onError: (err) => {
+      const raw = err.message || "";
       if (/401|auth|session|sign in/i.test(raw)) {
         setErrorMsg(
           "Your session could not be verified. Please refresh or sign in again, then retry connecting your social account.",
@@ -235,6 +209,39 @@ export function SocialSyncWizardModal({
           raw ||
             `Could not link ${meta.shortName} right now. You can retry or skip for now — your storefront works without social linking.`,
         );
+      }
+    },
+  });
+
+  const handleCommitSyncToDatabase = async () => {
+    setErrorMsg(null);
+    if (!handleOrPhone.trim()) {
+      setErrorMsg(
+        `Please enter your ${meta.inputLabel.toLowerCase()} before syncing.`,
+      );
+      return;
+    }
+    setSyncing(true);
+    try {
+      const res = await syncSocialAccount({
+        platform,
+        connected: true,
+        handleOrPhone: handleOrPhone.trim(),
+        businessAssetId: businessAssetId.trim(),
+        businessPortfolioName: businessPortfolioName.trim(),
+        syncCatalogToSocial,
+        importSocialBuyersToCrm,
+        copilotAutoReply,
+        importSampleProductsFromSocial,
+      });
+
+      if (res) {
+        setCompletedResult({
+          socialAccount: res.socialAccount,
+          importedProductsCount: res.importedProductsCount,
+          syncedCustomersCount: res.syncedCustomersCount,
+        });
+        setActivePopup("POPUP_SYNC_CELEBRATION");
       }
     } finally {
       setSyncing(false);

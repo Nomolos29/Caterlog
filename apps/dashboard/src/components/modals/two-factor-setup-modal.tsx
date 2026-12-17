@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
-import { api } from "@/lib/api";
 import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
+import { usePayoutsAndBank } from "@/hooks/use-payouts-and-bank";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 import type { VendorProfile, VendorState } from "@/lib/types";
 import { GoogleAuthenticatorLinkingModal } from "./google-authenticator-modal";
 
@@ -45,6 +46,14 @@ export function TwoFactorSetupModal({
   const { refreshState } = useDashboardBootstrap({
     onStateLoaded: (s) => onStateChange?.(s),
   });
+  const { requestOtp } = usePayoutsAndBank({
+    notifyOnError: false,
+    onError: (err) => setErrorMsg(err.message),
+  });
+  const { setupTransactionPin, verifyOtp } = useTeamAndSecurity({
+    notifyOnError: false,
+    onError: (err) => setErrorMsg(err.message),
+  });
 
   if (!isOpen || typeof document === "undefined") return null;
 
@@ -80,14 +89,12 @@ export function TwoFactorSetupModal({
     }
     setSavingPin(true);
     try {
-      const res = await api.setupTransactionPin({ pin });
-      if (res.state) onStateChange?.(res.state);
-      setSuccessMsg("✓ 6-Digit Security PIN enabled and synced to PostgreSQL!");
-      setTimeout(() => onClose(), 1400);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Could not save your 6-digit PIN."
-      );
+      const res = await setupTransactionPin({ pin });
+      if (res) {
+        if (res.state) onStateChange?.(res.state);
+        setSuccessMsg("✓ 6-Digit Security PIN enabled and synced to PostgreSQL!");
+        setTimeout(() => onClose(), 1400);
+      }
     } finally {
       setSavingPin(false);
     }
@@ -101,15 +108,13 @@ export function TwoFactorSetupModal({
     }
     setVerifyingOtp(true);
     try {
-      const res = await api.requestOtp(otpPhone.trim());
-      setOtpSent(true);
-      if (res.devCode) {
-        setOtpHint(`Verification code: ${res.devCode}`);
+      const res = await requestOtp(otpPhone.trim());
+      if (res) {
+        setOtpSent(true);
+        if (res.devCode) {
+          setOtpHint(`Verification code: ${res.devCode}`);
+        }
       }
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Could not send verification code."
-      );
     } finally {
       setVerifyingOtp(false);
     }
@@ -124,17 +129,15 @@ export function TwoFactorSetupModal({
     }
     setVerifyingOtp(true);
     try {
-      const res = await api.verifyOtp({
+      const res = await verifyOtp({
         phone: otpPhone.trim(),
         code: otpCode.trim(),
       });
-      if (res.state) onStateChange?.(res.state);
-      setSuccessMsg("✓ Phone OTP 2-Step Verification enabled!");
-      setTimeout(() => onClose(), 1400);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Invalid or expired 6-digit code."
-      );
+      if (res) {
+        if (res.state) onStateChange?.(res.state);
+        setSuccessMsg("✓ Phone OTP 2-Step Verification enabled!");
+        setTimeout(() => onClose(), 1400);
+      }
     } finally {
       setVerifyingOtp(false);
     }
