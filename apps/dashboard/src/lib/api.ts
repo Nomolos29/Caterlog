@@ -660,9 +660,13 @@ export const api = {
     );
   },
 
-  getOrderWaybill(shortCode: string): Promise<{ waybill: OrderWaybill }> {
+  getOrderWaybill(
+    shortCode: string,
+    signal?: AbortSignal
+  ): Promise<{ waybill: OrderWaybill }> {
     return request<{ waybill: OrderWaybill }>(
-      `/api/v1/vendor/orders/${encodeURIComponent(shortCode)}/waybill`
+      `/api/v1/vendor/orders/${encodeURIComponent(shortCode)}/waybill`,
+      { signal }
     );
   },
 
@@ -1778,7 +1782,7 @@ export const api = {
     });
   },
 
-  getMarketingOverview(): Promise<{
+  getMarketingOverview(signal?: AbortSignal): Promise<{
     marketing: {
       subscribers: Array<{
         id: string;
@@ -1965,7 +1969,7 @@ export const api = {
       }>;
     };
   }> {
-    return request("/api/v1/vendor/marketing/overview", { method: "GET" });
+    return request("/api/v1/vendor/marketing/overview", { method: "GET", signal });
   },
 
   addMarketingSubscriber(input: {
