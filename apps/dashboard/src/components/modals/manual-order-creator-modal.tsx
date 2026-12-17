@@ -2,7 +2,8 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { api, buildTrackOrderUrl } from "@/lib/api";
+import { buildTrackOrderUrl } from "@/lib/api";
+import { useOrders } from "@/hooks/use-orders";
 import type {
   DiscountItem,
   OrderItem,
@@ -185,6 +186,13 @@ export function ManualOrderCreatorModal({
     setLineItems((prev) => prev.filter((i) => i.id !== id));
   };
 
+  const { createManualOrderMutation } = useOrders({
+    notifyOnError: false,
+    onError: (err) => {
+      setError(err.message || "Could not record manual order.");
+    },
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -199,7 +207,7 @@ export function ManualOrderCreatorModal({
 
     setSubmitting(true);
     try {
-      const res = await api.createManualOrder({
+      const res = await createManualOrderMutation.run({
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         customerEmail: customerEmail.trim() || undefined,
@@ -227,10 +235,10 @@ export function ManualOrderCreatorModal({
         })),
       });
 
-      setCreatedResult({ order: res.order, receipt: res.receipt });
-      onOrderCreated?.(res.order, res.state);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not record manual order.");
+      if (res) {
+        setCreatedResult({ order: res.order, receipt: res.receipt });
+        onOrderCreated?.(res.order, res.state);
+      }
     } finally {
       setSubmitting(false);
     }

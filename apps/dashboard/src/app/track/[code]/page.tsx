@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState } from "react";
 import { useParams } from "next/navigation";
-import { api } from "@/lib/api";
-import { notify } from "@/components/utility/feedback-provider";
+import { usePublicOrderTracker } from "@/hooks/use-orders";
 import type {
   PublicOrderReceipt,
   ShipbubbleCourierQuoteItem,
@@ -13,15 +12,13 @@ export default function PublicOrderTrackerPage() {
   const params = useParams<{ code: string }>();
   const rawCode = params?.code ? decodeURIComponent(params.code) : "";
 
-  const [receipt, setReceipt] = useState<PublicOrderReceipt | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [receiptOverride, setReceiptOverride] =
+    useState<PublicOrderReceipt | null>(null);
 
   // Delivery & Landmark form state
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryLandmark, setDeliveryLandmark] = useState("");
   const [alternatePhone, setAlternatePhone] = useState("");
-  const [savingDelivery, setSavingDelivery] = useState(false);
   const [deliverySavedBanner, setDeliverySavedBanner] = useState<string | null>(
     null,
   );
@@ -32,33 +29,40 @@ export default function PublicOrderTrackerPage() {
     ShipbubbleCourierQuoteItem[]
   >([]);
   const [liveRequestToken, setLiveRequestToken] = useState<string>("");
-  const [loadingLiveRates, setLoadingLiveRates] = useState(false);
   const [selectingCourierId, setSelectingCourierId] = useState<string | null>(
     null,
   );
 
+  const {
+    receipt: polledReceipt,
+    loading,
+    error,
+    updateDeliveryMutation,
+    fetchRatesMutation,
+    selectRateMutation,
+  } = usePublicOrderTracker(rawCode, {
+    onReceiptLoaded: (data) => {
+      setReceiptOverride(data);
+      setDeliveryAddress((prev) => prev || data.deliveryAddress || "");
+      setDeliveryLandmark((prev) => prev || data.deliveryLandmark || "");
+      setAlternatePhone((prev) => prev || data.alternatePhone || "");
+    },
+  });
+
+  const receipt = receiptOverride ?? polledReceipt;
+  const savingDelivery = updateDeliveryMutation.loading;
+  const loadingLiveRates = fetchRatesMutation.loading;
+
   const handleFetchLiveCourierRates = async () => {
     if (!receipt) return;
-    setLoadingLiveRates(true);
-    try {
-      const addr =
-        deliveryAddress.trim() ||
-        receipt.deliveryAddress ||
-        `${receipt.shippingZoneName}, Lagos, Nigeria`;
-      const res = await api.fetchPublicOrderShipbubbleRates(
-        receipt.shortCode,
-        addr,
-      );
+    const addr =
+      deliveryAddress.trim() ||
+      receipt.deliveryAddress ||
+      `${receipt.shippingZoneName}, Lagos, Nigeria`;
+    const res = await fetchRatesMutation.run(receipt.shortCode, addr);
+    if (res) {
       setLiveCouriers(res.couriers);
       setLiveRequestToken(res.requestToken);
-    } catch (err) {
-      notify.error(
-        err instanceof Error
-          ? err.message
-          : "Failed to fetch live courier quotes.",
-      );
-    } finally {
-      setLoadingLiveRates(false);
     }
   };
 
@@ -66,7 +70,7 @@ export default function PublicOrderTrackerPage() {
     if (!receipt) return;
     setSelectingCourierId(c.courier_id);
     try {
-      const res = await api.selectPublicOrderShipbubbleRate(receipt.shortCode, {
+      const res = await selectRateMutation.run(receipt.shortCode, {
         courierId: c.courier_id,
         serviceCode: c.service_code,
         courierName: c.courier_name,
@@ -74,70 +78,33 @@ export default function PublicOrderTrackerPage() {
         deliveryAddress: deliveryAddress.trim() || undefined,
         requestToken: liveRequestToken,
       });
-      setReceipt(res.receipt);
-      setDeliverySavedBanner(
-        `✓ Selected ${c.courier_name} (₦${Math.round(c.total).toLocaleString()}). Order total updated!`,
-      );
-      setTimeout(() => setDeliverySavedBanner(null), 5000);
-    } catch (err) {
-      notify.error(
-        err instanceof Error ? err.message : "Failed to apply courier rate.",
-      );
+      if (res) {
+        setReceiptOverride(res.receipt);
+        setDeliverySavedBanner(
+          `✓ Selected ${c.courier_name} (₦${Math.round(c.total).toLocaleString()}). Order total updated!`,
+        );
+        setTimeout(() => setDeliverySavedBanner(null), 5000);
+      }
     } finally {
       setSelectingCourierId(null);
     }
   };
 
-  const loadReceipt = useCallback(
-    async (showSpinner = false) => {
-      if (!rawCode) return;
-      if (showSpinner) setLoading(true);
-      try {
-        const { receipt: data } = await api.getPublicOrderReceipt(rawCode);
-        setReceipt(data);
-        setError(null);
-        setDeliveryAddress((prev) => prev || data.deliveryAddress || "");
-        setDeliveryLandmark((prev) => prev || data.deliveryLandmark || "");
-        setAlternatePhone((prev) => prev || data.alternatePhone || "");
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Order receipt not found",
-        );
-      } finally {
-        if (showSpinner) setLoading(false);
-      }
-    },
-    [rawCode],
-  );
-
-  useEffect(() => {
-    void loadReceipt(true);
-    const interval = setInterval(() => {
-      void loadReceipt(false);
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [loadReceipt]);
-
   const handleSaveDelivery = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!receipt) return;
-    setSavingDelivery(true);
     setDeliverySavedBanner(null);
-    try {
-      const res = await api.updatePublicOrderDelivery(receipt.shortCode, {
-        deliveryAddress: deliveryAddress.trim() || undefined,
-        deliveryLandmark: deliveryLandmark.trim() || undefined,
-        alternatePhone: alternatePhone.trim() || undefined,
-      });
-      setReceipt(res.receipt);
+    const res = await updateDeliveryMutation.run(receipt.shortCode, {
+      deliveryAddress: deliveryAddress.trim() || undefined,
+      deliveryLandmark: deliveryLandmark.trim() || undefined,
+      alternatePhone: alternatePhone.trim() || undefined,
+    });
+    if (res) {
+      setReceiptOverride(res.receipt);
       setDeliverySavedBanner(
         "Delivery landmark & contact details synced to vendor and dispatch rider!",
       );
       setTimeout(() => setDeliverySavedBanner(null), 5000);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSavingDelivery(false);
     }
   };
 

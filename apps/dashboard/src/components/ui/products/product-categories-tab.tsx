@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { api } from "@/lib/api";
 import { notify } from "@/components/utility/feedback-provider";
 import { Button } from "@/components/utility";
-import { useAsyncMutation, useAsyncQuery } from "@/hooks/use-async";
+import { useAsyncMutation } from "@/hooks/use-async";
+import { useProducts } from "@/hooks/use-products";
 import {
   buildHierarchicalCategories,
   type VendorCategoryNode,
@@ -29,30 +29,34 @@ export function ProductCategoriesTab({
   const [description, setDescription] = useState("");
   const [search, setSearch] = useState("");
 
-  const categoriesQuery = useAsyncQuery<VendorCategoryNode[]>([], {
-    fetcher: async () => {
-      const res = await api.getVendorCategories();
-      const list = Array.isArray(res.categories) ? res.categories : [];
-      onCategoriesChanged?.(list);
-      return list;
-    },
-    onError: (err) => {
-      notify.error(err.message || "Could not load categories.");
-    },
+  const {
+    categories,
+    categoriesLoading,
+    refetchCategories,
+    saveVendorCategoryMutation,
+    deleteVendorCategoryMutation,
+  } = useProducts({
+    fetchCategoriesOnMount: true,
+    onCategoriesLoaded: onCategoriesChanged,
+    notifyOnError: true,
   });
 
-  const categories = categoriesQuery.data ?? [];
+  const categoriesQuery = {
+    loading: categoriesLoading,
+    refetch: refetchCategories,
+  };
 
   const saveCategoryMutation = useAsyncMutation(
     async () => {
       if (!name.trim()) return false;
-      await api.saveVendorCategory({
+      const saved = await saveVendorCategoryMutation.run({
         id: editingId,
         name: name.trim(),
         slug: slug.trim() || undefined,
         parentId: parentId || null,
         description: description.trim() || undefined,
       });
+      if (!saved) return false;
       notify.success(editingId ? "Category updated!" : "Category created!");
       setEditingId(undefined);
       setName("");
@@ -62,17 +66,18 @@ export function ProductCategoriesTab({
       await categoriesQuery.refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not save category." },
+    { notifyOnError: false },
   );
 
   const deleteCategoryMutation = useAsyncMutation(
     async (cat: VendorCategoryNode) => {
-      await api.deleteVendorCategory(cat.id);
+      const deleted = await deleteVendorCategoryMutation.run(cat.id);
+      if (!deleted) return false;
       notify.success(`Deleted "${cat.name}".`);
       await categoriesQuery.refetch();
       return true;
     },
-    { fallbackErrorMessage: "Could not delete category." },
+    { notifyOnError: false },
   );
 
   const productCounts = useMemo(() => {

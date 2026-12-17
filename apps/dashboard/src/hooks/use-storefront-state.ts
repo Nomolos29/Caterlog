@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, buildStorefrontUrl } from "@/lib/api";
 import { isValidRecord } from "@/lib/api-guards";
-import { useAsyncMutation, useAsyncQuery } from "@/hooks/use-async";
+import { useAsyncMutation } from "@/hooks/use-async";
 import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
 import { useRealtimeSync } from "@/hooks/use-realtime-sync";
+import { useProducts } from "@/hooks/use-products";
 import type { PlatformRole, VendorState } from "@/lib/types";
 import {
   canUseFullWebsiteMode,
@@ -75,16 +76,16 @@ export function useStorefrontState({
   const onStateChangeRef = useRef(onStateChange);
   onStateChangeRef.current = onStateChange;
 
-  // Strict async query for vendor categories
-  const categoriesQuery = useAsyncQuery<VendorCategoryOption[]>([state.vendor.id], {
-    fetcher: async () => {
-      const res = await api.getVendorCategories();
-      return sanitizeVendorCategories(res);
-    },
-    initialData: [],
+  // Shared vendor categories query via useProducts
+  const { categories: rawVendorCategories } = useProducts({
+    fetchCategoriesOnMount: true,
+    categoriesDeps: [state.vendor.id],
   });
 
-  const vendorCategories = categoriesQuery.data ?? [];
+  const vendorCategories: VendorCategoryOption[] = useMemo(
+    () => sanitizeVendorCategories({ categories: rawVendorCategories }),
+    [rawVendorCategories],
+  );
 
   // Sync workspace mode eligibility when switching workspaces
   useEffect(() => {

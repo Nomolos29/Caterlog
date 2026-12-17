@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useProducts } from "@/hooks/use-products";
 import { useAsyncMutation, useAsyncQuery } from "@/hooks/use-async";
 import { confirmDeleteProductWithCartImpact } from "@/lib/products/products-helpers";
 import {
@@ -117,14 +117,11 @@ export function ProductEditorModal({
       : [],
   );
 
-  // Fetch vendor categories when modal opens (AbortController-safe)
-  useAsyncQuery<VendorCategoryNode[]>([isOpen, product?.id], {
-    enabled: isOpen,
-    fetcher: async () => {
-      const res = await api.getVendorCategories();
-      return Array.isArray(res.categories) ? res.categories : [];
-    },
-    onSuccess: (list) => {
+  // Fetch vendor categories when modal opens via shared useProducts hook
+  useProducts({
+    fetchCategoriesOnMount: isOpen,
+    categoriesDeps: [product?.id],
+    onCategoriesLoaded: (list) => {
       setVendorCategories(list);
       if (product) {
         const cfIds = (product.customFields?.categoryIds || "")

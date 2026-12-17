@@ -15,6 +15,8 @@ import {
   buildNotificationSignature,
   useNotifications,
 } from "@/hooks/use-notifications";
+import { useOrders } from "@/hooks/use-orders";
+import { useProducts } from "@/hooks/use-products";
 import { notify } from "./utility/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
@@ -763,6 +765,19 @@ export function Dashboard() {
     );
   }
 
+  const {
+    addProductMutation,
+    updateProductMutation,
+    updateStockMutation,
+    deleteProductMutation,
+    addDiscountMutation,
+    deleteDiscountMutation,
+    syncWhatsAppCatalogMutation,
+  } = useProducts({
+    onStateChange: (next) => setState(next),
+    notifyOnError: true,
+  });
+
   // Handlers for Views
   const handleAddProduct = async (input: {
     skuCode?: string;
@@ -775,32 +790,27 @@ export function Dashboard() {
     variants?: any[];
     customFields?: Record<string, string>;
   }) => {
-    try {
-      const wasFirstProduct = (state?.products?.length ?? 0) === 0;
-      const next = await api.addProduct({
-        skuCode: input.skuCode || undefined,
-        name: input.name,
-        description: input.description,
-        category: input.category,
-        priceNaira: input.priceNaira,
-        stockTotal: input.stockTotal,
-        primaryImageUrl: input.primaryImageUrl,
-        variants: input.variants,
-        customFields: input.customFields,
-      });
-      setState(next);
-      if (
-        wasFirstProduct &&
-        !twoFactorPromptDismissed &&
-        !next.vendor.totpEnabled
-      ) {
-        setTwoFactorPrompt("FIRST_PRODUCT");
-      }
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
+    const wasFirstProduct = (state?.products?.length ?? 0) === 0;
+    const next = await addProductMutation.run({
+      skuCode: input.skuCode || undefined,
+      name: input.name,
+      description: input.description,
+      category: input.category,
+      priceNaira: input.priceNaira,
+      stockTotal: input.stockTotal,
+      primaryImageUrl: input.primaryImageUrl,
+      variants: input.variants,
+      customFields: input.customFields,
+    });
+    if (!next) return false;
+    if (
+      wasFirstProduct &&
+      !twoFactorPromptDismissed &&
+      !next.vendor.totpEnabled
+    ) {
+      setTwoFactorPrompt("FIRST_PRODUCT");
     }
+    return true;
   };
 
   const handleUpdateProduct = async (
@@ -816,36 +826,18 @@ export function Dashboard() {
       customFields?: Record<string, string>;
     },
   ) => {
-    try {
-      const next = await api.updateProduct(sku, input);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await updateProductMutation.run(sku, input);
+    return Boolean(next);
   };
 
   const handleUpdateStock = async (sku: string, stock: number) => {
-    try {
-      const next = await api.updateStock(sku, stock);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await updateStockMutation.run(sku, stock);
+    return Boolean(next);
   };
 
   const handleDeleteProduct = async (sku: string) => {
-    try {
-      const next = await api.deleteProduct(sku);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await deleteProductMutation.run(sku);
+    return Boolean(next);
   };
 
   const handleUpdateProfile = async (input: {
@@ -877,25 +869,22 @@ export function Dashboard() {
     }
   };
 
+  const { dispatchOrderMutation, refundOrderMutation } = useOrders({
+    onStateChange: (next) => setState(next),
+    notifyOnError: true,
+  });
+
   const handleMarkDispatched = async (
     orderCode: string,
     riderPhone?: string,
   ) => {
-    try {
-      const next = await api.dispatchOrder(orderCode, riderPhone);
-      setState(next);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await dispatchOrderMutation.run(orderCode, riderPhone);
   };
 
   const handleRefundOrder = async (orderCode: string, reason?: string) => {
-    try {
-      const res = await api.refundOrder(orderCode, { reason });
-      if (res.state) setState(res.state);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      throw err;
+    const res = await refundOrderMutation.run(orderCode, { reason });
+    if (!res) {
+      throw new Error("Could not process order refund.");
     }
   };
 
@@ -941,36 +930,18 @@ export function Dashboard() {
     type: "PERCENTAGE" | "FLAT_KOBO",
     value: number,
   ) => {
-    try {
-      const next = await api.addDiscount({ code, type, value });
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await addDiscountMutation.run({ code, type, value });
+    return Boolean(next);
   };
 
   const handleDeleteDiscount = async (code: string) => {
-    try {
-      const next = await api.deleteDiscount(code);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await deleteDiscountMutation.run(code);
+    return Boolean(next);
   };
 
   const handleSyncWhatsAppCatalog = async () => {
-    try {
-      const res = await api.syncWhatsAppCatalog(true);
-      if (res.state) setState(res.state);
-      return res.result;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return null;
-    }
+    const res = await syncWhatsAppCatalogMutation.run(true);
+    return res?.result ?? null;
   };
 
   const handleSaveMarketBoost = async (

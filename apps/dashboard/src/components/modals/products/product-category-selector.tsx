@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { api } from "@/lib/api";
 import { useAsyncMutation } from "@/hooks/use-async";
+import { useProducts } from "@/hooks/use-products";
 import {
   buildHierarchicalCategories,
   type VendorCategoryNode,
@@ -32,16 +32,21 @@ export function ProductCategorySelector({
     [vendorCategories],
   );
 
+  const { saveVendorCategoryMutation } = useProducts({ notifyOnError: true });
+
   const quickAddMutation = useAsyncMutation(
     async () => {
       if (!quickCatName.trim()) return;
-      const res = (await api.saveVendorCategory({
+      const res = (await saveVendorCategoryMutation.run({
         name: quickCatName.trim(),
         parentId: quickCatParentId || null,
-      })) as {
-        category?: { id: string; name: string };
-        categories?: VendorCategoryNode[];
-      };
+      })) as
+        | {
+            category?: { id: string; name: string };
+            categories?: VendorCategoryNode[];
+          }
+        | undefined;
+      if (!res) return;
       if (Array.isArray(res.categories)) {
         onVendorCategoriesChange(res.categories);
       }
@@ -55,7 +60,7 @@ export function ProductCategorySelector({
       setQuickCatName("");
       setQuickCatParentId("");
     },
-    { fallbackErrorMessage: "Could not add category." },
+    { notifyOnError: false },
   );
 
   return (

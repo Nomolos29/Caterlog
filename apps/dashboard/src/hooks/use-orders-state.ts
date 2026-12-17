@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
 import { sanitizeOrders } from "@/lib/api-guards";
 import { useAsyncMutation, useAsyncQuery } from "@/hooks/use-async";
+import { useOrders } from "@/hooks/use-orders";
 import {
   createDefaultUniversalFilter,
   type UniversalRecordFilterState,
@@ -110,6 +110,16 @@ export function useOrdersState({
   const [sbSelectedCourier, setSbSelectedCourier] =
     useState<ShipbubbleCourierQuoteItem | null>(null);
 
+  const {
+    fetchOrderWaybill,
+    fetchShipbubbleRatesMutation,
+    bookShipbubbleCourierMutation,
+    simulateShipbubbleStatusMutation,
+  } = useOrders({
+    onStateChange,
+    notifyOnError: false,
+  });
+
   // Waybill query (AbortController-safe)
   const waybillQuery = useAsyncQuery<OrderWaybill | null>(
     [showPrintModal, selectedOrder?.shortCode],
@@ -117,7 +127,7 @@ export function useOrdersState({
       enabled: Boolean(showPrintModal && selectedOrder?.shortCode),
       fetcher: async (signal) => {
         if (!selectedOrder?.shortCode) return null;
-        const res = await api.getOrderWaybill(selectedOrder.shortCode, signal);
+        const res = await fetchOrderWaybill(selectedOrder.shortCode, signal);
         return res.waybill ?? null;
       },
       onError: () => {
@@ -135,11 +145,17 @@ export function useOrdersState({
       customKgOverride?: number,
     ) => {
       setSbRatesError(null);
-      const res = await api.fetchOrderShipbubbleRates(shortCode, {
+      const res = await fetchShipbubbleRatesMutation.run(shortCode, {
         deliveryAddress: addressOverride ?? sbDeliveryAddress,
         weightPreset: presetOverride ?? sbWeightPreset,
         customWeightKg: customKgOverride ?? (Number(sbCustomWeightKg) || 1.5),
       });
+      if (!res) {
+        throw new Error(
+          fetchShipbubbleRatesMutation.error?.message ||
+            "Failed to fetch live courier quotes from Shipbubble.",
+        );
+      }
       setSbRequestToken(res.requestToken);
       setSbCouriers(res.couriers);
       setSbCheapestId(res.cheapestCourier?.courier_id ?? null);
@@ -173,7 +189,7 @@ export function useOrdersState({
     async () => {
       if (!selectedOrder || !sbSelectedCourier) return null;
       setSbRatesError(null);
-      const res = await api.bookOrderShipbubbleCourier(
+      const res = await bookShipbubbleCourierMutation.run(
         selectedOrder.shortCode,
         {
           requestToken: sbRequestToken,
@@ -184,8 +200,11 @@ export function useOrdersState({
           customWeightKg: Number(sbCustomWeightKg) || 1.5,
         },
       );
-      if (onStateChange && res.state) {
-        onStateChange(res.state);
+      if (!res) {
+        throw new Error(
+          bookShipbubbleCourierMutation.error?.message ||
+            "Failed to book courier on Shipbubble.",
+        );
       }
       setActiveCourierReceipt(res.receipt);
       setShowShipbubbleModal(false);
@@ -205,12 +224,15 @@ export function useOrdersState({
   // Shipbubble webhook simulator mutation (local dev)
   const simulateCourierStatusMutation = useAsyncMutation(
     async (shortCode: string, nextStatus: ShipbubbleWebhookStatus) => {
-      const res = await api.simulateOrderShipbubbleStatus(
+      const res = await simulateShipbubbleStatusMutation.run(
         shortCode,
         nextStatus,
       );
-      if (onStateChange && res.state) {
-        onStateChange(res.state);
+      if (!res) {
+        throw new Error(
+          simulateShipbubbleStatusMutation.error?.message ||
+            "Failed to update courier status.",
+        );
       }
       setActiveCourierReceipt(res.receipt);
       return res;
