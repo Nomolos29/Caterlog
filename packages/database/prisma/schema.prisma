@@ -88,6 +88,7 @@ model Vendor {
   paymentLinks             PaymentLink[]
   payoutWithdrawals        PayoutWithdrawal[]
   products                 Product[]
+  productReviews           ProductReview[]
   resellerMirrors          ResellerCatalogMirror[]
   settlementSplitRules     SettlementSplitRule[]
   shippingZones            ShippingZone[]
@@ -98,6 +99,11 @@ model Vendor {
   kycSubmissions           VendorKycSubmission[]
   notifications            VendorNotification[]
   accountUsers             AccountUser[]
+  serviceOfferings         ServiceOffering[]
+  serviceAvailabilityRules ServiceAvailabilityRule[]
+  serviceDateOverrides     ServiceDateOverride[]
+  serviceAppointments      ServiceAppointment[]
+  wholesaleBookings        WholesaleBooking[]
 
   @@index([whatsappPhone])
 }
@@ -138,6 +144,7 @@ model Product {
   vendor          Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   variants        ProductVariant[]
   reservations    StockReservation[]
+  reviews         ProductReview[]
 
   @@unique([vendorId, skuCode])
   @@index([vendorId, isActive])
@@ -157,6 +164,52 @@ model ProductVariant {
   reservations  StockReservation[]
 
   @@unique([productId, skuSuffix])
+}
+
+model WholesaleBooking {
+  id                   String   @id @default(uuid()) @db.Uuid
+  vendorId             String   @db.Uuid
+  reference            String
+  clientName           String
+  clientOrganization   String?
+  clientPhone          String
+  clientType           String   @default("VIP_BUYER")
+  channel              String   @default("PORTAL")
+  productSku           String
+  productName          String
+  quantity             Int
+  unitPriceNaira       Int
+  totalAmountNaira     Int
+  depositRequiredNaira Int
+  depositPaidNaira     Int      @default(0)
+  depositStatus        String   @default("UNPAID")
+  targetDeliveryDate   String
+  requestedAt          String
+  status               String   @default("DEPOSIT_PENDING")
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  vendor               Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, reference])
+  @@index([vendorId, status, createdAt])
+}
+
+model ProductReview {
+  id           String   @id @default(uuid()) @db.Uuid
+  vendorId     String   @db.Uuid
+  productId    String   @db.Uuid
+  customerName String
+  rating       Int
+  comment      String?
+  isPublished  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  vendor       Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([productId, isPublished, createdAt])
+  @@index([vendorId, createdAt])
 }
 
 model ShippingZone {
@@ -204,8 +257,9 @@ model Customer {
   lifetimeSpendKobo BigInt    @default(0)
   firstSeenAt       DateTime  @default(now())
   lastOrderAt       DateTime?
-  vendor            Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vendor            Vendor               @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   orders            Order[]
+  serviceAppointments ServiceAppointment[]
 
   @@unique([vendorId, whatsappPhone])
 }
@@ -1057,4 +1111,136 @@ model ActiveCartHold {
 
   @@unique([sessionKey, canonicalProductId, variantKey])
   @@index([canonicalProductId, expiresAt])
+}
+
+enum AppointmentStatus {
+  DEPOSIT_PENDING
+  PENDING
+  CONFIRMED
+  RESCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  EXPIRED
+}
+
+enum AppointmentDepositStatus {
+  NONE
+  PENDING
+  PAID
+  REFUNDED
+  FORFEITED
+}
+
+model ServiceOffering {
+  id                 String               @id @default(uuid()) @db.Uuid
+  vendorId           String               @db.Uuid
+  name               String
+  category           String?
+  description        String?
+  imageUrl           String?
+  imageGallery       String[]             @default([])
+  durationMinutes    Int                  @default(60)
+  bufferMinutes      Int                  @default(0)
+  slotCapacity       Int                  @default(1)
+  priceKobo          BigInt               @default(0)
+  depositKobo        BigInt               @default(0)
+  depositHoldMinutes Int                  @default(30)
+  minNoticeHours     Int                  @default(2)
+  maxAdvanceDays     Int                  @default(60)
+  cancelCutoffHours  Int                  @default(12)
+  customHours        Json?
+  locationType       String               @default("IN_STORE")
+  locationDetails    String?
+  autoConfirm        Boolean              @default(true)
+  isActive           Boolean              @default(true)
+  sortOrder          Int                  @default(0)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  vendor             Vendor               @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  appointments       ServiceAppointment[]
+
+  @@index([vendorId, isActive, sortOrder])
+}
+
+model ServiceAvailabilityRule {
+  id             String   @id @default(uuid()) @db.Uuid
+  vendorId       String   @db.Uuid
+  dayOfWeek      Int
+  startTime      String   @default("09:00")
+  endTime        String   @default("17:00")
+  breakStartTime String?
+  breakEndTime   String?
+  isOpen         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  vendor         Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, dayOfWeek])
+  @@index([vendorId, isOpen])
+}
+
+model ServiceDateOverride {
+  id        String   @id @default(uuid()) @db.Uuid
+  vendorId  String   @db.Uuid
+  date      String
+  isClosed  Boolean  @default(true)
+  startTime String?
+  endTime   String?
+  reason    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  vendor    Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, date])
+  @@index([vendorId, date])
+}
+
+model ServiceAppointment {
+  id                   String                   @id @default(uuid()) @db.Uuid
+  vendorId             String                   @db.Uuid
+  serviceId            String                   @db.Uuid
+  customerId           String?                  @db.Uuid
+  bookingCode          String                   @unique
+  manageTokenHash      String?
+  customerName         String
+  customerPhone        String
+  customerEmail        String?
+  appointmentDate      String
+  startTime            String
+  endTime              String
+  partySize            Int                      @default(1)
+  status               AppointmentStatus        @default(CONFIRMED)
+  priceKobo            BigInt                   @default(0)
+  depositKobo          BigInt                   @default(0)
+  depositStatus        AppointmentDepositStatus @default(NONE)
+  depositPaidKobo      BigInt                   @default(0)
+  depositPaidAt        DateTime?
+  depositExpiresAt     DateTime?
+  paymentMethod        String?
+  paymentReference     String?
+  invoiceReference     String?
+  virtualAccountNumber String?
+  virtualBankName      String?
+  virtualAccountName   String?
+  depositRefundedAt    DateTime?
+  depositForfeitedAt   DateTime?
+  notes                String?
+  cancelReason         String?
+  rescheduleCount      Int                      @default(0)
+  timezone             String                   @default("Africa/Lagos")
+  checkedInAt          DateTime?
+  auditLog             Json?
+  confirmedAt          DateTime?
+  cancelledAt          DateTime?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  vendor               Vendor                   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  service              ServiceOffering          @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  customer             Customer?                @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([vendorId, appointmentDate, status])
+  @@index([serviceId, appointmentDate, status])
+  @@index([customerId, createdAt])
+  @@index([customerPhone])
 }

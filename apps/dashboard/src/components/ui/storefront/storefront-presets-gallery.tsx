@@ -70,27 +70,40 @@ export function StorefrontPresetsGallery({
         </div>
       )}
 
-      <div>
-        <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-900 mb-2">
-          Full Brand Website Presets (Growth &amp; Pro)
-        </h3>
-        <div className="space-y-2">
-          {growthProPresets.map((preset: StorefrontPresetDefinition) => (
-            <VariantOptionCard
-              key={preset.id}
-              selected={draftConfig.presetId === preset.id}
-              title={preset.name}
-              subtitle={preset.tagline}
-              badge={preset.mockupReference}
-              onClick={() => onApplyPreset(preset.id)}
-            />
-          ))}
+      {!isFullWebsiteEligible && (
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+          <p className="font-bold">Storefront-only account</p>
+          <p className="mt-1 text-amber-800">
+            Dropshippers and resellers can customize a catalog storefront (products, theme, and share link). Full multi-page websites are for vendor accounts.
+          </p>
         </div>
-      </div>
+      )}
+
+      {isFullWebsiteEligible && (
+        <div>
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-900 mb-2">
+            Full Brand Website Presets (Growth &amp; Pro)
+          </h3>
+          <div className="space-y-2">
+            {growthProPresets.map((preset: StorefrontPresetDefinition) => (
+              <VariantOptionCard
+                key={preset.id}
+                selected={draftConfig.presetId === preset.id}
+                title={preset.name}
+                subtitle={preset.tagline}
+                badge={preset.mockupReference}
+                onClick={() => onApplyPreset(preset.id)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       <div>
         <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-900 mb-2">
-          Catalog Storefront Presets (Starter &amp; Dropshipper)
+          {isFullWebsiteEligible
+            ? "Catalog Storefront Presets (Starter & Dropshipper)"
+            : "Your Storefront Presets"}
         </h3>
         <div className="space-y-2">
           {starterPresets.map((preset: StorefrontPresetDefinition) => (

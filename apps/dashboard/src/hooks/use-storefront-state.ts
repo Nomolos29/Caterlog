@@ -141,6 +141,20 @@ export function useStorefrontState({
     [draftConfig, isFullWebsiteEligible, previewFullWebsiteAsStarter]
   );
 
+  const clampPublishableConfig = useCallback(
+    (config: StorefrontConfig): StorefrontConfig => {
+      // Never persist a full-website mode for ineligible workspaces.
+      if (!isFullWebsiteEligible) {
+        return {
+          ...config,
+          mode: "STOREFRONT_ONLY",
+        };
+      }
+      return config;
+    },
+    [isFullWebsiteEligible]
+  );
+
   const { publish: publishRealtime } = useRealtimeSync();
 
   // Real-time BroadcastChannel + Debounced Backend Auto-Save so the Storefront App updates without reloading
@@ -155,7 +169,8 @@ export function useStorefrontState({
       return;
     }
 
-    scheduleAutoSave(draftConfig, activeWorkspace, 550);
+    // Persist only the publishable (capability-clamped) config.
+    scheduleAutoSave(clampPublishableConfig(draftConfig), activeWorkspace, 550);
     return () => cancelAutoSave();
   }, [
     draftConfig,
@@ -164,6 +179,7 @@ export function useStorefrontState({
     publishRealtime,
     scheduleAutoSave,
     cancelAutoSave,
+    clampPublishableConfig,
   ]);
 
   const { refreshState } = useDashboardBootstrap({
@@ -178,31 +194,39 @@ export function useStorefrontState({
     `tier=${tierParam}`
   );
 
+
   const handleApplyPreset = useCallback(
     (presetId: string) => {
       const preset = getStorefrontPresetById(presetId);
-      const shouldPreviewFull =
-        !isFullWebsiteEligible && preset.recommendedTier === "GROWTH_PRO";
-      if (shouldPreviewFull) {
-        setPreviewFullWebsiteAsStarter(true);
+      const isFullPreset = preset.recommendedTier === "GROWTH_PRO";
+
+      // Resellers/dropshippers (and other ineligible workspaces) can only apply
+      // storefront-only presets. Full-website presets are never written to draft.
+      if (!isFullWebsiteEligible && isFullPreset) {
+        setPreviewFullWebsiteAsStarter(false);
+        setActivePreviewPage("shop");
+        setActiveSection("shop-banner");
+        return;
       }
-      const nextMode = isFullWebsiteEligible
-        ? preset.config.mode
-        : shouldPreviewFull
-          ? "FULL_WEBSITE"
-          : "STOREFRONT_ONLY";
+
+      const nextMode = isFullWebsiteEligible ? preset.config.mode : "STOREFRONT_ONLY";
       setDraftConfig({
         ...preset.config,
         mode: nextMode,
       });
+      setPreviewFullWebsiteAsStarter(false);
       setActivePreviewPage(nextMode === "FULL_WEBSITE" ? "home" : "shop");
+      setActiveSection(nextMode === "FULL_WEBSITE" ? "hero" : "shop-banner");
     },
     [isFullWebsiteEligible]
   );
 
   const handleManualPublish = useCallback(async () => {
-    await saveStorefrontConfigMutation.run(draftConfig, activeWorkspace);
-  }, [saveStorefrontConfigMutation, draftConfig, activeWorkspace]);
+    await saveStorefrontConfigMutation.run(
+      clampPublishableConfig(draftConfig),
+      activeWorkspace
+    );
+  }, [saveStorefrontConfigMutation, draftConfig, activeWorkspace, clampPublishableConfig]);
 
   const handleOrderCompleted = useCallback(async () => {
     await refreshState();

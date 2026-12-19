@@ -23,6 +23,7 @@ import { useKycVerification } from "@/hooks/use-kyc-verification";
 import { useTrustTier } from "@/hooks/use-trust-tier";
 import { useSubscriptionBilling } from "@/hooks/use-subscription-billing";
 import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
+import { useMenuBadges } from "@/hooks/use-menu-badges";
 import { notify } from "./utility/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
@@ -221,6 +222,7 @@ export function Dashboard() {
         "orders",
         "products",
         "storefront",
+        "bookings",
         "network",
         "customers",
         "marketing",
@@ -237,6 +239,7 @@ export function Dashboard() {
         "orders",
         "products",
         "storefront",
+        "bookings",
         "market-boost",
         "network",
         "customers",
@@ -696,6 +699,15 @@ export function Dashboard() {
     onStateChange: (next) => {
       setState(next);
     },
+  });
+
+  const handleMarkAllNotificationsRead = useCallback(
+    () => handleSyncNotifications({ markAllRead: true }),
+    [handleSyncNotifications],
+  );
+
+  const { menuBadges, markMenuSeen } = useMenuBadges(state, currentView, {
+    onMarkAllNotificationsRead: handleMarkAllNotificationsRead,
   });
 
   if (authVerifying) {
@@ -1171,6 +1183,7 @@ export function Dashboard() {
           currentView={currentView}
           onSelectView={(v) => {
             setCurrentView(v);
+            markMenuSeen(v);
             handleSelectOrder(null);
             if (v === "orders") {
               setOrdersFilter("ALL");
@@ -1181,6 +1194,7 @@ export function Dashboard() {
             void loadState();
           }}
           pendingCount={state.analytics.pendingOrdersCount}
+          menuBadges={menuBadges}
           onOpenNewOrder={() => setManualOrderOpen(true)}
           activeWorkspace={activeWorkspace}
           onToggleWorkspace={handleToggleWorkspace}
@@ -1521,6 +1535,7 @@ export function Dashboard() {
 
                   {currentView === "bookings" && (
                     <BookingsView
+                      vendorSlug={state.vendor.slug}
                       products={state.products}
                       orders={state.orders}
                       dbBookings={state.wholesaleBookings}

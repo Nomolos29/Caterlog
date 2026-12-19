@@ -32,6 +32,14 @@ export function SettingsFeaturesTab({
   const { getSecurityPinStatus, updateFeatureFlags } = useTeamAndSecurity({
     onStateChange,
     notifyOnError: false,
+    onError: (err, action) => {
+      if (action === "updateFeatureFlags") {
+        const msg =
+          err.message || "Could not verify and save feature setting to database.";
+        setFeatureConfirmError(msg);
+        notify.error(msg);
+      }
+    },
   });
 
   const [pinStatus, setPinStatus] = useState<{
@@ -87,6 +95,9 @@ export function SettingsFeaturesTab({
   }));
   const [featureConfirmModal, setFeatureConfirmModal] =
     useState<FeatureConfirmModalState | null>(null);
+  const [featureConfirmError, setFeatureConfirmError] = useState<string | null>(
+    null,
+  );
   const [featureToast, setFeatureToast] = useState<string | null>(null);
   const [savingFeatureKey, setSavingFeatureKey] = useState<string | null>(null);
 
@@ -102,21 +113,29 @@ export function SettingsFeaturesTab({
   const applyFeatureToggle = async (
     key: keyof VendorFeatureFlags,
     nextValue: boolean,
+    securityPin?: string,
   ) => {
     setSavingFeatureKey(key);
-    setFeatureFlags((prev) => ({ ...prev, [key]: nextValue }));
+    setFeatureConfirmError(null);
     try {
-      const res = await updateFeatureFlags({ [key]: nextValue });
+      const payload: Partial<VendorFeatureFlags> & { securityPin?: string } = {
+        [key]: nextValue,
+      };
+      if (securityPin) {
+        payload.securityPin = securityPin;
+      }
+      const res = await updateFeatureFlags(payload);
       if (res) {
-        if (res.featureFlags) {
-          setFeatureFlags(res.featureFlags);
-        }
-        setFeatureToast(`✓ Feature "${key}" updated & synced with PostgreSQL`);
+        setFeatureFlags(
+          res.featureFlags ?? { ...featureFlags, [key]: nextValue },
+        );
+        setFeatureConfirmModal(null);
+        setFeatureConfirmError(null);
+        setFeatureToast(`✓ Feature "${key}" verified & synced with PostgreSQL`);
         setTimeout(() => setFeatureToast(null), 3000);
       }
     } finally {
       setSavingFeatureKey(null);
-      setFeatureConfirmModal(null);
     }
   };
 
@@ -630,8 +649,14 @@ export function SettingsFeaturesTab({
         <FeatureFlagConfirmModal
           modal={featureConfirmModal}
           saving={Boolean(savingFeatureKey)}
-          onClose={() => setFeatureConfirmModal(null)}
-          onConfirm={(key, nextVal) => applyFeatureToggle(key, nextVal)}
+          error={featureConfirmError}
+          onClose={() => {
+            setFeatureConfirmModal(null);
+            setFeatureConfirmError(null);
+          }}
+          onConfirm={(key, nextVal, pin) =>
+            applyFeatureToggle(key, nextVal, pin)
+          }
         />
       )}
 

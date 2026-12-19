@@ -15,29 +15,49 @@ import {
 } from "./presets";
 import { StorefrontRenderer } from "./storefront-renderer";
 import { PlatformStateScreen } from "./platform-states";
+import { StorefrontPageSkeleton } from "./storefront-skeleton";
 import { resolveStorefrontApiBase } from "./primitives";
 
 export interface LiveStorefrontPageClientProps {
   slug?: string;
   tierOverride?: string;
   initialPage?: StorefrontActivePage;
+  initialData?: PublicStorefrontPayload | null;
+}
+
+function resolveInitialConfig(
+  initialData: PublicStorefrontPayload | null | undefined,
+  slug: string,
+  tierOverride?: string,
+): StorefrontConfig | null {
+  if (!initialData) return null;
+  const roleOrPlan =
+    (initialData.vendor.role || "").toUpperCase() === "RESELLER"
+      ? "RESELLER"
+      : tierOverride || initialData.vendor.subscriptionPlanId || initialData.vendor.role;
+  return resolveVendorStorefrontConfig(
+    initialData.storefrontConfig,
+    roleOrPlan,
+    initialData.vendor.businessName,
+  );
 }
 
 export function LiveStorefrontPageClient({
   slug = "store",
   tierOverride,
   initialPage,
+  initialData = null,
 }: LiveStorefrontPageClientProps) {
-  const [vendor, setVendor] = useState<StorefrontVendorSummary | null>(null);
-  const [config, setConfig] = useState<StorefrontConfig | null>(null);
-  const [products, setProducts] = useState<StorefrontProduct[]>([]);
+  const [vendor, setVendor] = useState<StorefrontVendorSummary | null>(initialData?.vendor ?? null);
+  const [config, setConfig] = useState<StorefrontConfig | null>(() => resolveInitialConfig(initialData, slug, tierOverride));
+  const [products, setProducts] = useState<StorefrontProduct[]>(initialData?.products ?? []);
   const [shippingZones, setShippingZones] = useState<StorefrontShippingZone[]>(
-    [],
+    initialData?.shippingZones ?? [],
   );
-  const [discounts, setDiscounts] = useState<StorefrontDiscount[]>([]);
-  const [categories, setCategories] = useState<PublicStorefrontPayload["categories"]>([]);
-  const [marketing, setMarketing] = useState<PublicStorefrontPayload["marketing"]>(undefined);
-  const [loading, setLoading] = useState(true);
+  const [discounts, setDiscounts] = useState<StorefrontDiscount[]>(initialData?.discounts ?? []);
+  const [categories, setCategories] = useState<PublicStorefrontPayload["categories"]>(initialData?.categories ?? []);
+  const [marketing, setMarketing] = useState<PublicStorefrontPayload["marketing"]>(initialData?.marketing);
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<
     "not_found" | "server_error" | "network_error" | null
@@ -99,9 +119,13 @@ export function LiveStorefrontPageClient({
         }
         setErrorStatus(null);
         const data = (await res.json()) as PublicStorefrontPayload;
+        const roleOrPlan =
+          (data.vendor.role || "").toUpperCase() === "RESELLER"
+            ? "RESELLER"
+            : tierOverride || data.vendor.subscriptionPlanId || data.vendor.role;
         const resolvedConfig = resolveVendorStorefrontConfig(
           data.storefrontConfig,
-          tierOverride || data.vendor.subscriptionPlanId || data.vendor.role,
+          roleOrPlan,
           data.vendor.businessName,
         );
         setVendor((prev) =>
@@ -160,6 +184,9 @@ export function LiveStorefrontPageClient({
   );
 
   useEffect(() => {
+    // If server provided initial data, we already have first paint.
+    // Skip immediate duplicate fetch; realtime/order events will refresh as needed.
+    if (initialData) return;
     void loadStorefront(true);
   }, [loadStorefront]);
 
@@ -262,14 +289,7 @@ export function LiveStorefrontPageClient({
   }, [getApiHost, loadStorefront, slug]);
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-white text-gray-900 p-6">
-        <div className="w-9 h-9 rounded-full border-2 border-gray-900 border-t-transparent animate-spin mb-3" />
-        <p className="text-xs font-semibold uppercase tracking-widest text-gray-500">
-          Loading Storefront...
-        </p>
-      </div>
-    );
+    return <StorefrontPageSkeleton />;
   }
 
   if (error || !vendor || !config) {

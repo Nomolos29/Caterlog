@@ -76,10 +76,18 @@ export function StorefrontView({
     onStateChange,
   });
 
-  const previewPages =
+  const basePreviewPages =
     studio.effectivePreviewConfig.mode === "FULL_WEBSITE"
       ? FULL_WEBSITE_PAGES
       : STOREFRONT_ONLY_PAGES;
+  const previewPages =
+    activeWorkspace === "reseller"
+      ? basePreviewPages.filter((p) => p.id !== "book")
+      : basePreviewPages;
+
+  const visibleStudioTabs = studio.isFullWebsiteEligible
+    ? STUDIO_TABS
+    : STUDIO_TABS.filter((tab) => tab.id !== "domain-policies");
 
   return (
     <div className="space-y-4 w-full max-w-full overflow-x-hidden">
@@ -226,39 +234,28 @@ export function StorefrontView({
         </div>
       </div>
 
-      {/* TIER BANNER FOR STARTER / DROPSHIPPER */}
+      {/* ROLE BANNER: RESELLER / DROPSHIPPER STOREFRONT-ONLY */}
       {!studio.isFullWebsiteEligible && (
         <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs">
             <span className="inline-block px-2 py-0.5 rounded-xs bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase mr-2">
-              {activeWorkspace === "reseller" ? "Dropshipper Plan" : "Starter Plan"}
+              {activeWorkspace === "reseller" ? "Dropshipper / Reseller" : "Storefront Plan"}
             </span>
             <span className="font-semibold">
-              {studio.previewFullWebsiteAsStarter
-                ? "Previewing Growth/Pro Full Brand Website Mode."
-                : "Active in Catalog Storefront Mode. Upgrade to Growth or Pro to publish multi-page Full Brand Websites."}
+              Your storefront is in Catalog Storefront mode. You can customize your catalog look, theme, and share link here. Full multi-page brand websites and domain/pixel controls are available to vendor accounts.
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={studio.togglePreviewFullWebsiteAsStarter}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-            >
-              {studio.previewFullWebsiteAsStarter
-                ? "Back to Storefront Mode"
-                : "✨ Preview Full Website"}
-            </button>
-            {onNavigateToPlans && (
+          {onNavigateToPlans && (
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={onNavigateToPlans}
                 className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer"
               >
-                Upgrade →
+                View Plans →
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -271,22 +268,26 @@ export function StorefrontView({
               studio.mobileStudioPane === "preview" ? "hidden lg:block" : "block"
             }`}
           >
-            {/* 4 Clean Studio Tabs */}
-            <div className="grid grid-cols-4 border-b border-gray-200 bg-gray-50/80 text-[11px] font-extrabold">
-              {STUDIO_TABS.map((t) => (
+            {/* Studio Tabs (role-aware) */}
+            <div className={`grid ${visibleStudioTabs.length === 3 ? "grid-cols-3" : "grid-cols-4"} border-b border-gray-200 bg-gray-50/80 text-[11px] font-extrabold`}>
+              {visibleStudioTabs.map((t) => {
+                const activeTab = (!studio.isFullWebsiteEligible && studio.studioTab === "domain-policies")
+                  ? "sections"
+                  : studio.studioTab;
+                return (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => studio.setStudioTab(t.id)}
                   className={`py-3 text-center border-b-2 transition-all cursor-pointer whitespace-nowrap px-1 ${
-                    studio.studioTab === t.id
+                    activeTab === t.id
                       ? "bg-white text-[#0d5c3a] border-[#0d5c3a]"
                       : "text-gray-500 border-transparent hover:text-gray-800"
                   }`}
                 >
                   {t.label}
                 </button>
-              ))}
+              );})}
             </div>
 
             <div className="p-3.5 sm:p-4 max-h-[75dvh] lg:max-h-[820px] overflow-y-auto space-y-3">
@@ -320,7 +321,7 @@ export function StorefrontView({
                 />
               )}
 
-              {studio.studioTab === "domain-policies" && (
+              {studio.studioTab === "domain-policies" && studio.isFullWebsiteEligible && (
                 <StorefrontDomainPoliciesForm
                   vendorSlug={state.vendor.slug}
                   draftConfig={studio.draftConfig}

@@ -44,6 +44,7 @@ interface SidebarProps {
   currentView: NavView;
   onSelectView: (view: NavView) => void;
   pendingCount?: number;
+  menuBadges?: Partial<Record<NavView, number>>;
   onOpenNewOrder?: () => void;
   activeWorkspace?: PlatformRole;
   onToggleWorkspace?: () => void;
@@ -59,6 +60,7 @@ export function Sidebar({
   currentView,
   onSelectView,
   pendingCount = 0,
+  menuBadges,
   onOpenNewOrder,
   activeWorkspace = "growth",
   onToggleWorkspace,
@@ -207,12 +209,13 @@ export function Sidebar({
       "settings",
     ];
   } else if (activeWorkspace === "starter") {
-    // 2. Starter Vendor ($10) - My Suppliers and Find Suppliers only, NO reseller network
+    // 2. Starter Vendor ($10)
     allowedViews = [
       "overview",
       "orders",
       "products",
       "storefront",
+      "bookings",
       "network",
       "customers",
       "marketing",
@@ -222,12 +225,13 @@ export function Sidebar({
       "settings",
     ];
   } else if (activeWorkspace === "growth") {
-    // 3. Growth Vendor ($15) - My Suppliers and Find Suppliers, Market Boost, Team & Audit capped to 4
+    // 3. Growth Vendor ($15)
     allowedViews = [
       "overview",
       "orders",
       "products",
       "storefront",
+      "bookings",
       "market-boost",
       "network",
       "customers",
@@ -300,6 +304,12 @@ export function Sidebar({
         <nav className="p-3 space-y-1">
           {visibleNavItems.map((item) => {
             const isActive = currentView === item.id;
+            const badgeCount =
+              menuBadges?.[item.id] ??
+              item.badge ??
+              (item.id === "orders" ? pendingCount : 0);
+            const isAlertBadge =
+              item.id === "notifications" || item.id === "settings";
             return (
               <button
                 key={item.id}
@@ -319,9 +329,15 @@ export function Sidebar({
                   </span>
                   <span>{item.label}</span>
                 </div>
-                {item.badge ? (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                    {item.badge}
+                {badgeCount > 0 ? (
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full min-w-[20px] text-center ${
+                      isAlertBadge
+                        ? "bg-rose-500 text-white"
+                        : "bg-emerald-100 text-emerald-800"
+                    }`}
+                  >
+                    {badgeCount > 99 ? "99+" : badgeCount}
                   </span>
                 ) : null}
               </button>

@@ -55,6 +55,7 @@ export const PAGE_DISPLAY_NAME: Record<StorefrontActivePage, string> = {
   about: "Our Story & About",
   checkout: "Checkout Page",
   track: "Order Tracker",
+  book: "Booking & Scheduling",
 };
 
 export const FULL_WEBSITE_PAGES: ReadonlyArray<{ id: StorefrontActivePage; label: string }> = [
@@ -62,12 +63,14 @@ export const FULL_WEBSITE_PAGES: ReadonlyArray<{ id: StorefrontActivePage; label
   { id: "shop", label: "Shop" },
   { id: "collections", label: "Lookbook" },
   { id: "about", label: "Story" },
+  { id: "book", label: "Book" },
   { id: "checkout", label: "Checkout" },
   { id: "track", label: "Tracker" },
 ];
 
 export const STOREFRONT_ONLY_PAGES: ReadonlyArray<{ id: StorefrontActivePage; label: string }> = [
   { id: "shop", label: "Catalog" },
+  { id: "book", label: "Book" },
   { id: "checkout", label: "Checkout" },
   { id: "track", label: "Tracker" },
 ];
@@ -173,6 +176,14 @@ export function buildSectionTree(
             pages: ["home", "collections"] as StorefrontActivePage[],
           },
           {
+            id: "featured-products" as StudioSectionId,
+            title: "Featured Products (Home Collection)",
+            badge: `${draftConfig.gridColumns} cols`,
+            visibilityKey: "showFeaturedCarousel" as const,
+            fullWebsiteOnly: true,
+            pages: ["home"] as StorefrontActivePage[],
+          },
+          {
             id: "promo-deal" as StudioSectionId,
             title: "Flash Deal & Countdown",
             badge: draftConfig.promoDealVariant,
@@ -225,6 +236,7 @@ export function getDefaultSectionForPage(
     about: "brand-story",
     checkout: "header",
     track: "header",
+    book: "header",
   };
   return defaultSectionByPage[page] ?? "header";
 }
