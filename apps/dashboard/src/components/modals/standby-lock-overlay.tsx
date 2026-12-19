@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { api, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
+import { useAuthSession } from "@/hooks/use-auth-session";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 import { SecurityPinModal } from "./security-pin-modal";
 
 interface StandbyLockOverlayProps {
@@ -31,7 +33,6 @@ export function StandbyLockOverlay({
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [accountPassword, setAccountPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [showForgotPinModal, setShowForgotPinModal] = useState(false);
@@ -39,20 +40,35 @@ export function StandbyLockOverlay({
   const [liveHasPin, setLiveHasPin] = useState(hasSecurityPin);
   const pinInputRef = useRef<HTMLInputElement>(null);
 
+  const { unlockStandbyMutation } = useAuthSession({
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 401) {
+        onForceFullLogout(
+          err.message || "Session expired. Please sign in again.",
+        );
+        return;
+      }
+      setError(err.message || "Could not unlock standby session.");
+      setPin("");
+    },
+  });
+  const submitting = unlockStandbyMutation.loading;
+  const { getSecurityPinStatus } = useTeamAndSecurity({
+    notifyOnError: false,
+  });
+
   useEffect(() => {
     setLiveHasPin(hasSecurityPin);
   }, [hasSecurityPin]);
 
   useEffect(() => {
     pinInputRef.current?.focus();
-    api
-      .getSecurityPinStatus()
-      .then((st) => {
-        setTotpEnabled(Boolean(st.totpEnabled));
-        setLiveHasPin(Boolean(st.hasPin));
-      })
-      .catch(() => {});
-  }, []);
+    void getSecurityPinStatus().then((st) => {
+      if (!st) return;
+      setTotpEnabled(Boolean(st.totpEnabled));
+      setLiveHasPin(Boolean(st.hasPin));
+    });
+  }, [getSecurityPinStatus]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -98,25 +114,15 @@ export function StandbyLockOverlay({
       }
     }
 
-    setSubmitting(true);
-    try {
-      await api.unlockStandbySession({
-        pin: cleanPin,
-        ...(liveHasPin ? {} : { password: accountPassword }),
-      });
+    const res = await unlockStandbyMutation.run({
+      pin: cleanPin,
+      ...(liveHasPin ? {} : { password: accountPassword }),
+    });
+    if (res) {
       setPin("");
       setConfirmPin("");
       setAccountPassword("");
       onUnlocked();
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        onForceFullLogout(err.message || "Session expired. Please sign in again.");
-        return;
-      }
-      setError(err instanceof Error ? err.message : "Could not unlock standby session.");
-      setPin("");
-    } finally {
-      setSubmitting(false);
     }
   };
 

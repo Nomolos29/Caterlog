@@ -66,7 +66,28 @@ import {
   requestSecurityPinResetOtp,
   verifySecurityPinResetChannel,
   confirmSecurityPinReset,
+  verifyVendorSecurityPin,
 } from "./auth/production-auth.ts";
+import {
+  buildAppointmentIcsCalendarDb,
+  cancelPublicAppointmentDb,
+  checkPublicAppointmentRateLimit,
+  createServiceAppointmentDb,
+  deleteVendorDateOverrideDb,
+  deleteVendorServiceDb,
+  getPublicAppointmentByCode,
+  getPublicStorefrontScheduler,
+  getVendorSchedulerBundleDb,
+  listCustomerAppointmentsDb,
+  payPublicAppointmentDepositDb,
+  requestPublicCustomerAppointmentOtp,
+  reschedulePublicAppointmentDb,
+  saveVendorAvailabilityDb,
+  updateVendorAppointmentDb,
+  upsertVendorDateOverrideDb,
+  upsertVendorServiceDb,
+  verifyPublicCustomerAppointmentOtp,
+} from "./appointments-service.ts";
 import {
   getVendorMarketingState,
   addMarketingSubscriber,
@@ -2673,8 +2694,22 @@ export function createCaterlogApiServer(
       ) {
         const body = JSON.parse(await readRawBody(req)) as Partial<
           import("./runtime-types.ts").RuntimeFeatureFlags
-        >;
-        const featureFlags = engine.updateFeatureFlags(body);
+        > & { securityPin?: string };
+        const { securityPin, ...flagUpdates } = body;
+
+        const requiresSecurityPin =
+          flagUpdates.requirePasskeyForWithdrawals === false ||
+          flagUpdates.requireSmsOtpOnNewDevice === false ||
+          Boolean(securityPin && String(securityPin).trim().length > 0);
+
+        if (requiresSecurityPin) {
+          await verifyVendorSecurityPin({
+            vendorId: engine.vendor.id,
+            pin: securityPin,
+          });
+        }
+
+        const featureFlags = engine.updateFeatureFlags(flagUpdates);
         await engine.flushPersistence();
         return sendJson(res, 200, {
           status: "updated",
@@ -3686,8 +3721,45 @@ export function createCaterlogApiServer(
 
       // 14e. Dashboard REST API: Wholesale Bookings & Catalog Rules (`GET/POST/PATCH /api/v1/vendor/bookings`)
       if (req.method === "GET" && path === "/api/v1/vendor/bookings") {
+        let bookings = engine.getWholesaleBookings();
+        if (isDatabaseMode) {
+          try {
+            const rows = await prisma.wholesaleBooking.findMany({
+              where: { vendorId: engine.vendor.id },
+              orderBy: { createdAt: "desc" },
+              take: 500,
+            });
+            const mapped = rows.map((row: any) => ({
+              id: row.id,
+              reference: row.reference,
+              clientName: row.clientName,
+              clientOrganization: row.clientOrganization || undefined,
+              clientPhone: row.clientPhone,
+              clientType: row.clientType,
+              channel: row.channel,
+              productSku: row.productSku,
+              productName: row.productName,
+              quantity: row.quantity,
+              unitPriceNaira: row.unitPriceNaira,
+              totalAmountNaira: row.totalAmountNaira,
+              depositRequiredNaira: row.depositRequiredNaira,
+              depositPaidNaira: row.depositPaidNaira,
+              depositStatus: row.depositStatus,
+              targetDeliveryDate: row.targetDeliveryDate,
+              requestedAt: row.requestedAt,
+              status: row.status,
+              notes: row.notes || undefined,
+            }));
+            // Prefer DB records; keep any in-memory-only records not present in DB.
+            const seen = new Set(mapped.map((b: any) => String(b.reference).toUpperCase()));
+            const memOnly = (bookings || []).filter((b: any) => !seen.has(String(b.reference || "").toUpperCase()));
+            bookings = [...mapped, ...memOnly];
+          } catch {
+            // fallback to engine bookings
+          }
+        }
         return sendJson(res, 200, {
-          bookings: engine.getWholesaleBookings(),
+          bookings,
           rules: engine.getBookingCatalogRules(),
         });
       }
@@ -3739,6 +3811,123 @@ export function createCaterlogApiServer(
           booking,
           state: engine.serializeState(),
         });
+      }
+
+      // 14f. Dashboard REST API: Service Scheduler (Services, Weekly Availability, Date Overrides, Appointments)
+      if (req.method === "GET" && path === "/api/v1/vendor/scheduler") {
+        const urlObj = new URL(req.url || "/", "http://localhost");
+        const limitParam = Number(urlObj.searchParams.get("limit"));
+        const offsetParam = Number(urlObj.searchParams.get("offset"));
+        const bundle = await getVendorSchedulerBundleDb(engine.vendor.id, {
+          limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          offset: Number.isFinite(offsetParam) && offsetParam >= 0 ? offsetParam : undefined,
+        });
+        return sendJson(res, 200, bundle);
+      }
+
+      if (
+        (req.method === "POST" || req.method === "PUT") &&
+        path === "/api/v1/vendor/scheduler/services"
+      ) {
+        const body = JSON.parse((await readRawBody(req)) || "{}");
+        const service = await upsertVendorServiceDb(engine.vendor.id, body);
+        const bundle = await getVendorSchedulerBundleDb(engine.vendor.id);
+        return sendJson(res, 200, { status: "saved", service, ...bundle });
+      }
+
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/scheduler/services/")
+      ) {
+        const serviceId = decodeURIComponent(
+          path.slice("/api/v1/vendor/scheduler/services/".length),
+        ).trim();
+        await deleteVendorServiceDb(engine.vendor.id, serviceId);
+        const bundle = await getVendorSchedulerBundleDb(engine.vendor.id);
+        return sendJson(res, 200, { status: "deleted", ...bundle });
+      }
+
+      if (
+        (req.method === "PUT" || req.method === "POST") &&
+        path === "/api/v1/vendor/scheduler/availability"
+      ) {
+        const body = JSON.parse((await readRawBody(req)) || "{}") as {
+          rules?: Array<{
+            dayOfWeek: number;
+            startTime: string;
+            endTime: string;
+            breakStartTime?: string;
+            breakEndTime?: string;
+            isOpen: boolean;
+          }>;
+        };
+        const availability = await saveVendorAvailabilityDb(
+          engine.vendor.id,
+          Array.isArray(body.rules) ? body.rules : [],
+        );
+        return sendJson(res, 200, { status: "saved", availability });
+      }
+
+      if (
+        (req.method === "POST" || req.method === "PUT") &&
+        path === "/api/v1/vendor/scheduler/date-overrides"
+      ) {
+        const body = JSON.parse((await readRawBody(req)) || "{}");
+        const override = await upsertVendorDateOverrideDb(engine.vendor.id, {
+          date: String(body.date || ""),
+          isClosed: Boolean(body.isClosed),
+          startTime: body.startTime ? String(body.startTime) : undefined,
+          endTime: body.endTime ? String(body.endTime) : undefined,
+          reason: body.reason !== undefined ? String(body.reason) : undefined,
+        });
+        const bundle = await getVendorSchedulerBundleDb(engine.vendor.id);
+        return sendJson(res, 200, { status: "saved", override, ...bundle });
+      }
+
+      if (
+        req.method === "DELETE" &&
+        path.startsWith("/api/v1/vendor/scheduler/date-overrides/")
+      ) {
+        const idOrDate = decodeURIComponent(
+          path.slice("/api/v1/vendor/scheduler/date-overrides/".length),
+        ).trim();
+        await deleteVendorDateOverrideDb(engine.vendor.id, idOrDate);
+        const bundle = await getVendorSchedulerBundleDb(engine.vendor.id);
+        return sendJson(res, 200, { status: "deleted", ...bundle });
+      }
+
+      if (req.method === "POST" && path === "/api/v1/vendor/scheduler/appointments") {
+        const body = JSON.parse((await readRawBody(req)) || "{}");
+        const result = await createServiceAppointmentDb({
+          ...body,
+          vendorId: engine.vendor.id,
+          isVendorCreated: true,
+          forceOverride: Boolean(body.forceOverride),
+        });
+        const bundle = await getVendorSchedulerBundleDb(engine.vendor.id);
+        return sendJson(res, 201, {
+          status: "created",
+          appointment: result.appointment,
+          manageToken: result.manageToken,
+          ...bundle,
+        });
+      }
+
+      if (
+        (req.method === "PATCH" || req.method === "PUT") &&
+        path.startsWith("/api/v1/vendor/scheduler/appointments/")
+      ) {
+        const apptId = decodeURIComponent(
+          path.slice("/api/v1/vendor/scheduler/appointments/".length),
+        ).trim();
+        const body = JSON.parse((await readRawBody(req)) || "{}");
+        const appointment = await updateVendorAppointmentDb(
+          engine.vendor.id,
+          apptId,
+          body,
+        );
+        const bundle = await getVendorSchedulerBundleDb(engine.vendor.id);
+        return sendJson(res, 200, { status: "updated", appointment, ...bundle });
       }
 
       // 15. Dashboard REST API: Mark Order Dispatched (`POST /api/v1/vendor/orders/:code/dispatch`)
@@ -4210,6 +4399,276 @@ export function createCaterlogApiServer(
         });
       }
 
+      // Public product reviews (list + create)
+      if (
+        (req.method === "GET" || req.method === "POST") &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.endsWith("/reviews")
+      ) {
+        const rest = path.slice("/api/v1/public/storefront/".length);
+        const slugParam = decodeURIComponent(rest.split("/")[0] || "").trim();
+        if (!slugParam) throw new HttpError(404, "Storefront slug is required.");
+        const vendor = await prisma.vendor.findUnique({
+          where: { slug: slugParam },
+          select: { id: true, slug: true, businessName: true },
+        });
+        if (!vendor) throw new HttpError(404, `Storefront "${slugParam}" was not found.`);
+
+        const urlObj = new URL(req.url || "/", "http://localhost");
+        const productId = (urlObj.searchParams.get("productId") || "").trim();
+
+        if (req.method === "GET") {
+          const where: any = { vendorId: vendor.id, isPublished: true };
+          if (productId) where.productId = productId;
+          const reviews = await prisma.productReview.findMany({
+            where,
+            orderBy: { createdAt: "desc" },
+            take: 100,
+            select: {
+              id: true,
+              productId: true,
+              customerName: true,
+              rating: true,
+              comment: true,
+              createdAt: true,
+            },
+          });
+          const summary = reviews.length
+            ? {
+                count: reviews.length,
+                averageRating:
+                  Math.round((reviews.reduce((s, r) => s + (r.rating || 0), 0) / reviews.length) * 10) / 10,
+              }
+            : { count: 0, averageRating: 0 };
+          return sendJson(res, 200, { reviews, summary });
+        }
+
+        // POST create review
+        const rawBody = await (readRawBody as any)(req);
+        let body: any = {};
+        try { body = rawBody ? JSON.parse(String(rawBody)) : {}; } catch { body = {}; }
+        const customerName = String(body.customerName || "").trim().slice(0, 80);
+        const comment = String(body.comment || "").trim().slice(0, 1000);
+        const rating = Math.max(1, Math.min(5, Number(body.rating || 0)));
+        const reviewProductId = String(body.productId || productId || "").trim();
+        if (!reviewProductId) throw new HttpError(400, "productId is required.");
+        if (!customerName) throw new HttpError(400, "customerName is required.");
+        if (!comment) throw new HttpError(400, "comment is required.");
+        if (!Number.isFinite(rating) || rating < 1 || rating > 5) throw new HttpError(400, "rating must be 1-5.");
+
+        const product = await prisma.product.findFirst({
+          where: { id: reviewProductId, vendorId: vendor.id, isActive: true },
+          select: { id: true },
+        });
+        if (!product) throw new HttpError(404, "Product not found for this storefront.");
+
+        const review = await prisma.productReview.create({
+          data: {
+            vendorId: vendor.id,
+            productId: product.id,
+            customerName,
+            rating,
+            comment,
+            isPublished: true,
+          },
+          select: {
+            id: true,
+            productId: true,
+            customerName: true,
+            rating: true,
+            comment: true,
+            createdAt: true,
+          },
+        });
+        return sendJson(res, 201, { review });
+      }
+
+      // 15g-appt1. Public Storefront Service Scheduler & Availability Slots (`GET /api/v1/public/storefront/:slug/scheduler`)
+      if (
+        req.method === "GET" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.endsWith("/scheduler")
+      ) {
+        const rest = path.slice("/api/v1/public/storefront/".length);
+        const slugParam = decodeURIComponent(rest.split("/")[0] || "").trim();
+        if (!slugParam) {
+          throw new HttpError(404, "Storefront slug is required.");
+        }
+        const urlObj = new URL(req.url || "/", "http://localhost");
+        const serviceId = (urlObj.searchParams.get("serviceId") || "").trim() || undefined;
+        const date = (urlObj.searchParams.get("date") || "").trim() || undefined;
+        const payload = await getPublicStorefrontScheduler({
+          slug: slugParam,
+          serviceId,
+          date,
+        });
+        return sendJson(res, 200, payload);
+      }
+
+      // 15g-appt2. Public Storefront Book Service Appointment (`POST /api/v1/public/storefront/:slug/appointments`)
+      if (
+        req.method === "POST" &&
+        path.startsWith("/api/v1/public/storefront/") &&
+        path.endsWith("/appointments")
+      ) {
+        checkPublicAppointmentRateLimit(`${clientIp}:appt-create`, 12, 60_000);
+        const rest = path.slice("/api/v1/public/storefront/".length);
+        const slugParam = decodeURIComponent(rest.split("/")[0] || "").trim();
+        if (!slugParam) {
+          throw new HttpError(404, "Storefront slug is required.");
+        }
+        const body = JSON.parse((await readRawBody(req)) || "{}");
+        const created = await createServiceAppointmentDb({
+          ...body,
+          vendorSlug: slugParam,
+        });
+        return sendJson(res, 201, {
+          status: created.depositRequired ? "awaiting_deposit" : "booked",
+          appointment: created.appointment,
+          manageToken: created.manageToken,
+          depositRequired: created.depositRequired,
+        });
+      }
+
+      // 15g-appt3a. Customer OTP Auth & "My Appointments" History (`/api/v1/public/appointments/auth/*` & `/my`)
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/public/appointments/auth/request-otp"
+      ) {
+        checkPublicAppointmentRateLimit(`${clientIp}:appt-otp-req`, 8, 60_000);
+        const body = JSON.parse((await readRawBody(req)) || "{}");
+        const out = await requestPublicCustomerAppointmentOtp({
+          phone: String(body.phone || ""),
+        });
+        return sendJson(res, 200, out);
+      }
+
+      if (
+        req.method === "POST" &&
+        path === "/api/v1/public/appointments/auth/verify-otp"
+      ) {
+        checkPublicAppointmentRateLimit(`${clientIp}:appt-otp-verify`, 12, 60_000);
+        const body = JSON.parse((await readRawBody(req)) || "{}");
+        const out = await verifyPublicCustomerAppointmentOtp({
+          phone: String(body.phone || ""),
+          code: String(body.code || ""),
+        });
+        return sendJson(res, 200, out);
+      }
+
+      if (req.method === "GET" && path === "/api/v1/public/appointments/my") {
+        const urlObj = new URL(req.url || "/", "http://localhost");
+        const authHeader = String(req.headers.authorization || "");
+        const bearer = authHeader.toLowerCase().startsWith("bearer ")
+          ? authHeader.slice(7).trim()
+          : "";
+        const customerAccessToken =
+          bearer || (urlObj.searchParams.get("accessToken") || "").trim();
+        const vendorSlug =
+          (urlObj.searchParams.get("storeSlug") || "").trim() || undefined;
+        const out = await listCustomerAppointmentsDb({
+          customerAccessToken,
+          vendorSlug,
+        });
+        return sendJson(res, 200, out);
+      }
+
+      // 15g-appt3b. Public Appointment Lookup, Calendar (.ics), Deposit Payment, Reschedule & Cancel (`/api/v1/public/appointments/:code`)
+      if (path.startsWith("/api/v1/public/appointments/")) {
+        const tail = path.slice("/api/v1/public/appointments/".length);
+        const parts = tail.split("/").filter(Boolean);
+        const rawFirst = decodeURIComponent(parts[0] || "").trim();
+        const isDirectIcs = rawFirst.toLowerCase().endsWith(".ics");
+        const bookingCode = isDirectIcs
+          ? rawFirst.slice(0, -4)
+          : rawFirst;
+        const action = isDirectIcs ? "calendar.ics" : parts[1] || "";
+
+        const authHeader = String(req.headers.authorization || "");
+        const bearer = authHeader.toLowerCase().startsWith("bearer ")
+          ? authHeader.slice(7).trim()
+          : "";
+
+        if (req.method === "GET" && action === "calendar.ics") {
+          const ics = await buildAppointmentIcsCalendarDb(bookingCode);
+          res.writeHead(200, {
+            "Content-Type": "text/calendar; charset=utf-8",
+            "Content-Disposition": `attachment; filename="${ics.filename}"`,
+            "Cache-Control": "no-store",
+          });
+          return res.end(ics.icsContent);
+        }
+
+        if (req.method === "GET" && !action) {
+          checkPublicAppointmentRateLimit(`${clientIp}:appt-read`, 45, 60_000);
+          const urlObj = new URL(req.url || "/", "http://localhost");
+          const rescheduleDate =
+            (urlObj.searchParams.get("rescheduleDate") || "").trim() || undefined;
+          const manageToken =
+            (urlObj.searchParams.get("manageToken") || "").trim() || undefined;
+          const customerAccessToken =
+            bearer ||
+            (urlObj.searchParams.get("accessToken") || "").trim() ||
+            undefined;
+          const payload = await getPublicAppointmentByCode({
+            bookingCode,
+            rescheduleDate,
+            manageToken,
+            customerAccessToken,
+          });
+          return sendJson(res, 200, payload);
+        }
+
+        if (req.method === "POST" && action === "pay-deposit") {
+          checkPublicAppointmentRateLimit(`${clientIp}:appt-write`, 15, 60_000);
+          const body = JSON.parse((await readRawBody(req)) || "{}");
+          const appointment = await payPublicAppointmentDepositDb({
+            bookingCode,
+            paymentMethod:
+              body.paymentMethod === "BANK_TRANSFER" ? "BANK_TRANSFER" : "CARD",
+            paymentReference: body.paymentReference
+              ? String(body.paymentReference)
+              : undefined,
+            cardLast4: body.cardLast4 ? String(body.cardLast4) : undefined,
+          });
+          return sendJson(res, 200, { status: "deposit_paid", appointment });
+        }
+
+        if (req.method === "POST" && action === "reschedule") {
+          checkPublicAppointmentRateLimit(`${clientIp}:appt-write`, 12, 60_000);
+          const body = JSON.parse((await readRawBody(req)) || "{}");
+          const appointment = await reschedulePublicAppointmentDb({
+            bookingCode,
+            appointmentDate: String(body.appointmentDate || ""),
+            startTime: String(body.startTime || ""),
+            manageToken: body.manageToken ? String(body.manageToken) : undefined,
+            customerAccessToken:
+              bearer ||
+              (body.customerAccessToken
+                ? String(body.customerAccessToken)
+                : undefined),
+            notes: body.notes !== undefined ? String(body.notes) : undefined,
+          });
+          return sendJson(res, 200, { status: "rescheduled", appointment });
+        }
+
+        if (req.method === "POST" && action === "cancel") {
+          checkPublicAppointmentRateLimit(`${clientIp}:appt-write`, 12, 60_000);
+          const body = JSON.parse((await readRawBody(req)) || "{}");
+          const appointment = await cancelPublicAppointmentDb({
+            bookingCode,
+            manageToken: body.manageToken ? String(body.manageToken) : undefined,
+            customerAccessToken:
+              bearer ||
+              (body.customerAccessToken
+                ? String(body.customerAccessToken)
+                : undefined),
+            reason: body.reason ? String(body.reason) : undefined,
+          });
+          return sendJson(res, 200, { status: "cancelled", appointment });
+        }
+      }
+
       // 15g-sf1. Public Storefront & Brand Website Payload (`GET /api/v1/public/storefront` & `GET /api/v1/public/storefront/:slug`)
       if (
         req.method === "GET" &&
@@ -4217,9 +4676,12 @@ export function createCaterlogApiServer(
           (path.startsWith("/api/v1/public/storefront/") &&
             !path.endsWith("/checkout") &&
             !path.endsWith("/bookings") &&
+            !path.endsWith("/scheduler") &&
+            !path.endsWith("/appointments") &&
             !path.endsWith("/stock") &&
             !path.endsWith("/newsletter") &&
             !path.endsWith("/campaign-hit") &&
+            !path.endsWith("/reviews") &&
             !path.includes("/forms/")))
       ) {
         let storefrontEngine = engine;
@@ -5291,25 +5753,76 @@ export function createCaterlogApiServer(
             ? body.targetDeliveryDate
             : minDeliveryDate;
 
-        const created = storefrontEngine.saveWholesaleBooking({
-          clientName: body.clientName.trim(),
-          clientOrganization: body.clientOrganization?.trim(),
-          clientPhone: body.clientPhone.trim(),
-          clientType: body.clientType || "VIP_BUYER",
-          channel: "PORTAL",
-          productSku: targetProduct.skuCode,
-          quantity: requestedQty,
-          targetDeliveryDate: deliveryDate,
-          notes: body.notes?.trim() || "Submitted via Storefront (Awaiting Deposit Payment)",
-        });
-        // Payment validates booking: keep booking in DEPOSIT_PENDING until upfront deposit is settled
-        created.status = "DEPOSIT_PENDING";
-        await storefrontEngine.flushPersistence();
         const totalAmountNaira =
           Math.round(Number(targetProduct.basePriceKobo) / 100) * requestedQty;
         const depositAmountNaira = Math.round(
           (totalAmountNaira * depositPercent) / 100,
         );
+
+        let created: any;
+        if (isDatabaseMode) {
+          const reference = `BKG-${Math.floor(1000 + Math.random() * 9000)}`;
+          const requestedAt = new Date().toISOString().replace("T", " ").slice(0, 16);
+          const row = await prisma.wholesaleBooking.create({
+            data: {
+              vendorId: storefrontEngine.vendor.id,
+              reference,
+              clientName: body.clientName.trim(),
+              clientOrganization: body.clientOrganization?.trim() || null,
+              clientPhone: body.clientPhone.trim(),
+              clientType: body.clientType || "VIP_BUYER",
+              channel: "PORTAL",
+              productSku: targetProduct.skuCode,
+              productName: targetProduct.name || "Wholesale Merchandise",
+              quantity: requestedQty,
+              unitPriceNaira: Math.round(Number(targetProduct.basePriceKobo) / 100),
+              totalAmountNaira,
+              depositRequiredNaira: depositAmountNaira,
+              depositPaidNaira: 0,
+              depositStatus: "UNPAID",
+              targetDeliveryDate: deliveryDate,
+              requestedAt,
+              status: "DEPOSIT_PENDING",
+              notes: body.notes?.trim() || "Submitted via Storefront (Awaiting Deposit Payment)",
+            },
+          });
+          created = {
+            id: row.id,
+            reference: row.reference,
+            clientName: row.clientName,
+            clientOrganization: row.clientOrganization || undefined,
+            clientPhone: row.clientPhone,
+            clientType: row.clientType,
+            channel: row.channel,
+            productSku: row.productSku,
+            productName: row.productName,
+            quantity: row.quantity,
+            unitPriceNaira: row.unitPriceNaira,
+            totalAmountNaira: row.totalAmountNaira,
+            depositRequiredNaira: row.depositRequiredNaira,
+            depositPaidNaira: row.depositPaidNaira,
+            depositStatus: row.depositStatus,
+            targetDeliveryDate: row.targetDeliveryDate,
+            requestedAt: row.requestedAt,
+            status: row.status,
+            notes: row.notes || undefined,
+          };
+        } else {
+          created = storefrontEngine.saveWholesaleBooking({
+            clientName: body.clientName.trim(),
+            clientOrganization: body.clientOrganization?.trim(),
+            clientPhone: body.clientPhone.trim(),
+            clientType: body.clientType || "VIP_BUYER",
+            channel: "PORTAL",
+            productSku: targetProduct.skuCode,
+            quantity: requestedQty,
+            targetDeliveryDate: deliveryDate,
+            notes: body.notes?.trim() || "Submitted via Storefront (Awaiting Deposit Payment)",
+          });
+          // Payment validates booking: keep booking in DEPOSIT_PENDING until upfront deposit is settled
+          created.status = "DEPOSIT_PENDING";
+          await storefrontEngine.flushPersistence();
+        }
         return sendJson(res, 201, {
           status: "awaiting_payment",
           booking: created,
@@ -5342,24 +5855,78 @@ export function createCaterlogApiServer(
           paymentReference?: string;
           depositAmountNaira?: number;
         };
-        const targetBooking = loaded.getWholesaleBookings().find(
-          (b) =>
-            b.reference.toUpperCase() === bookingCode.toUpperCase() ||
-            b.id === bookingCode,
-        );
-        if (!targetBooking) {
-          throw new HttpError(404, `Booking "${bookingCode}" was not found.`);
+        let targetBooking: any = null;
+        let dbBookingRow: any = null;
+        if (isDatabaseMode) {
+          const cleanCode = bookingCode.trim();
+          const isUuid = /^[0-9a-fA-F-]{36}$/.test(cleanCode);
+          dbBookingRow = await prisma.wholesaleBooking.findFirst({
+            where: {
+              vendorId: loaded.vendor.id,
+              OR: [
+                { reference: cleanCode.toUpperCase() },
+                ...(isUuid ? [{ id: cleanCode }] : []),
+              ],
+            },
+          });
         }
+        if (!dbBookingRow) {
+          targetBooking = loaded.getWholesaleBookings().find(
+            (b) =>
+              b.reference.toUpperCase() === bookingCode.toUpperCase() ||
+              b.id === bookingCode,
+          );
+        }
+        if (!targetBooking && !dbBookingRow) {
+          throw new HttpError(404, `Booking "${bookingCode}" was not found. If this booking was created before the latest update, please submit the booking again.`);
+        }
+        const current = dbBookingRow || targetBooking;
         const paidNaira =
           body.depositAmountNaira && body.depositAmountNaira > 0
             ? Math.round(body.depositAmountNaira)
-            : targetBooking.depositRequiredNaira;
-        targetBooking.depositPaidNaira = paidNaira;
-        targetBooking.depositStatus =
-          paidNaira >= targetBooking.depositRequiredNaira ? "PAID" : "PARTIAL";
-        targetBooking.status = "DEPOSIT_PAID";
-        targetBooking.notes = `${targetBooking.notes ? `${targetBooking.notes} · ` : ""}Validated via ${body.paymentMethod || "CARD"} (${body.paymentReference || `BKPAY-${Date.now().toString(36).toUpperCase()}`})`;
-        await loaded.flushPersistence();
+            : Number(current.depositRequiredNaira || 0);
+        const nextDepositStatus =
+          paidNaira >= Number(current.depositRequiredNaira || 0) ? "PAID" : "PARTIAL";
+        const nextNotes = `${current.notes ? `${current.notes} · ` : ""}Validated via ${body.paymentMethod || "CARD"} (${body.paymentReference || `BKPAY-${Date.now().toString(36).toUpperCase()}`})`;
+
+        if (dbBookingRow) {
+          const updated = await prisma.wholesaleBooking.update({
+            where: { id: dbBookingRow.id },
+            data: {
+              depositPaidNaira: paidNaira,
+              depositStatus: nextDepositStatus,
+              status: "DEPOSIT_PAID",
+              notes: nextNotes,
+            },
+          });
+          targetBooking = {
+            id: updated.id,
+            reference: updated.reference,
+            clientName: updated.clientName,
+            clientOrganization: updated.clientOrganization || undefined,
+            clientPhone: updated.clientPhone,
+            clientType: updated.clientType,
+            channel: updated.channel,
+            productSku: updated.productSku,
+            productName: updated.productName,
+            quantity: updated.quantity,
+            unitPriceNaira: updated.unitPriceNaira,
+            totalAmountNaira: updated.totalAmountNaira,
+            depositRequiredNaira: updated.depositRequiredNaira,
+            depositPaidNaira: updated.depositPaidNaira,
+            depositStatus: updated.depositStatus,
+            targetDeliveryDate: updated.targetDeliveryDate,
+            requestedAt: updated.requestedAt,
+            status: updated.status,
+            notes: updated.notes || undefined,
+          };
+        } else {
+          targetBooking.depositPaidNaira = paidNaira;
+          targetBooking.depositStatus = nextDepositStatus;
+          targetBooking.status = "DEPOSIT_PAID";
+          targetBooking.notes = nextNotes;
+          await loaded.flushPersistence();
+        }
 
         if (isDatabaseMode) {
           await prisma.vendorNotification
@@ -5868,7 +6435,14 @@ export function createCaterlogApiServer(
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      const status = err instanceof HttpError ? err.status : 500;
+      const explicitStatus =
+        err instanceof HttpError
+          ? err.status
+          : typeof (err as { status?: unknown })?.status === "number"
+            ? Number((err as { status: number }).status)
+            : 500;
+      const status =
+        explicitStatus >= 400 && explicitStatus < 600 ? explicitStatus : 500;
       if (status >= 500) {
         captureServerError(err, {
           route: `${req.method} ${path}`,

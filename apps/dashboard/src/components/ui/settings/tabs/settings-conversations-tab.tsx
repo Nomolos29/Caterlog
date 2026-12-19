@@ -17,7 +17,7 @@ import {
 } from "../types";
 
 const SessionDetailModal = dynamic(
-  () => import("../../../modals/session-detail-modal"),
+  () => import("../../../modals/settings/session-detail-modal"),
   { ssr: false },
 );
 

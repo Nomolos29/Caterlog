@@ -2,17 +2,18 @@
 
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { api, buildStorefrontUrl, isSocialPluginsEnabled } from "@/lib/api";
+import { buildStorefrontUrl, isSocialPluginsEnabled } from "@/lib/api";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 import type { VendorProfile } from "@/lib/types";
 import { Button, CopyButton, StatusBadge } from "../../../utility";
 import type { SettingsTabId } from "../types";
 
 const InstagramConnectModal = dynamic(
-  () => import("../../../modals/instagram-connect-modal"),
+  () => import("../../../modals/settings/instagram-connect-modal"),
   { ssr: false },
 );
 const FacebookConnectModal = dynamic(
-  () => import("../../../modals/facebook-connect-modal"),
+  () => import("../../../modals/settings/facebook-connect-modal"),
   { ssr: false },
 );
 const SocialSyncWizardModal = dynamic(
@@ -104,17 +105,19 @@ export function SettingsSetupTab({
     setTimeout(() => setChannelToast(null), 3500);
   };
 
+  const { updateSocialChannels, updateFeatureFlags } = useTeamAndSecurity({
+    notifyOnError: false,
+  });
+
   const handleSaveSocialChannel = async (updates: {
     instagramHandle?: string;
     instagramConnected?: boolean;
     facebookPageName?: string;
     facebookConnected?: boolean;
   }) => {
-    try {
-      await api.updateSocialChannels(updates);
+    const res = await updateSocialChannels(updates);
+    if (res) {
       showChannelToast("✓ Meta omnichannel integration updated");
-    } catch {
-      // Fallback local state already updated
     }
   };
 
@@ -136,7 +139,7 @@ export function SettingsSetupTab({
         copilotIdleSeconds: nextIdleSeconds,
         reservationTtlMinutes: vendor.reservationTtlMinutes,
       });
-      await api.updateFeatureFlags({
+      await updateFeatureFlags({
         whatsappCopilotEnabled: nextCopilotMode !== "MANUAL",
         autoHoldStockOnChatCheckout: requireLiveInventory,
       });

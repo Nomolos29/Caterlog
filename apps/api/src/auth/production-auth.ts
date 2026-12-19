@@ -1059,6 +1059,45 @@ export async function confirmSecurityPinReset(input: {
   return { ok: true, hasPin: true, pinEnabled: true, unlocked };
 }
 
+export async function verifyVendorSecurityPin(input: {
+  vendorId: string;
+  pin?: string;
+}): Promise<{ verified: true }> {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: input.vendorId },
+    select: { storefrontConfig: true },
+  });
+  if (!vendor) {
+    throw Object.assign(new Error("Vendor account not found."), {
+      status: 404,
+    });
+  }
+  const pinState = extractVendorPinState(vendor.storefrontConfig);
+  if (!pinState.pinHash) {
+    throw Object.assign(
+      new Error(
+        "No 6-digit Security PIN is configured yet. Create your Security PIN first under Security & Protection.",
+      ),
+      { status: 400 },
+    );
+  }
+  const cleanPin = String(input.pin ?? "").trim();
+  if (!/^\d{6}$/.test(cleanPin)) {
+    throw Object.assign(
+      new Error("Enter your 6-digit Security PIN to confirm this change."),
+      { status: 400 },
+    );
+  }
+  const ok = verifySixDigitPinHash(cleanPin, pinState.pinHash);
+  if (!ok) {
+    throw Object.assign(
+      new Error("Incorrect 6-digit Security PIN. Setting was not updated."),
+      { status: 403 },
+    );
+  }
+  return { verified: true };
+}
+
 function verifySixDigitPinHash(pin: string, storedHash: string): boolean {
   if (storedHash.startsWith("scrypt-v2$") || storedHash.startsWith("scrypt$")) {
     return verifyPassword(pin, storedHash);

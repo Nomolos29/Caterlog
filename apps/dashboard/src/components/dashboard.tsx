@@ -3,12 +3,27 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
-  api,
   ApiError,
   getStoredSessionToken,
   setStoredSessionToken,
 } from "@/lib/api";
-import { subscribeToNeonRealtime } from "@/lib/neon-realtime";
+import { useAuthSession } from "@/hooks/use-auth-session";
+import { useDashboardBootstrap } from "@/hooks/use-dashboard-bootstrap";
+import { useRealtimeSync } from "@/hooks/use-realtime-sync";
+import {
+  buildNotificationSignature,
+  useNotifications,
+} from "@/hooks/use-notifications";
+import { useOrders } from "@/hooks/use-orders";
+import { useProducts } from "@/hooks/use-products";
+import { useMarketingCrm } from "@/hooks/use-marketing-crm";
+import { useNetworkDropship } from "@/hooks/use-network-dropship";
+import { usePayoutsAndBank } from "@/hooks/use-payouts-and-bank";
+import { useKycVerification } from "@/hooks/use-kyc-verification";
+import { useTrustTier } from "@/hooks/use-trust-tier";
+import { useSubscriptionBilling } from "@/hooks/use-subscription-billing";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
+import { useMenuBadges } from "@/hooks/use-menu-badges";
 import { notify } from "./utility/feedback-provider";
 import type { VendorState, OrderItem, PlatformRole } from "@/lib/types";
 import {
@@ -44,12 +59,23 @@ import { PlatformTourGuide } from "./platform-tour";
 import { TwoFactorSetupModal } from "./modals/two-factor-setup-modal";
 import { ManualOrderCreatorModal } from "./modals/manual-order-creator-modal";
 import { StandbyLockOverlay } from "./modals/standby-lock-overlay";
+import { SecurityModalsProvider } from "./utility/security-modals-provider";
 import type { SubscriptionPlanId, BillingCycle } from "@/lib/types";
 
 const INACTIVITY_STANDBY_MS = 15 * 60 * 1000; // 15 minutes idle -> 6-digit Standby Lock
 const STANDBY_HARD_LIMIT_MS = 2 * 60 * 60 * 1000; // 2 hours idle/standby -> Full re-login required
 
 export function Dashboard() {
+  const {
+    fetchSessionMe,
+    logoutMutation,
+    lockStandbyMutation,
+    verifyMagicLinkMutation,
+  } = useAuthSession();
+  const logoutAccountRun = logoutMutation.run;
+  const lockStandbyRun = lockStandbyMutation.run;
+  const verifyMagicLinkRun = verifyMagicLinkMutation.run;
+
   const [impersonatedStaffRole, setImpersonatedStaffRole] =
     useState<StaffRole | null>(null);
   const [authSession, setAuthSession] = useState<{
@@ -63,6 +89,49 @@ export function Dashboard() {
   const [hasSecurityPin, setHasSecurityPin] = useState<boolean>(false);
   const [sessionExpiresAt, setSessionExpiresAt] = useState<string | null>(null);
   const [state, setState] = useState<VendorState | null>(null);
+  const { simulateWhatsApp } = useMarketingCrm({ onStateChange: setState });
+  const { saveMarketBoost, mirrorSupplierCatalog } = useNetworkDropship({
+    onStateChange: setState,
+  });
+  const {
+    simulateTransfer,
+    createPaymentLink,
+    deletePaymentLink,
+    saveSplitRule,
+  } = usePayoutsAndBank({
+    onStateChange: setState,
+  });
+  const { submitKyc } = useKycVerification({ onStateChange: setState });
+  const { fastTrackTrustTier } = useTrustTier({ onStateChange: setState });
+  const { upgradeSubscription } = useSubscriptionBilling({
+    onStateChange: setState,
+  });
+  const {
+    updateProfile,
+    updateSettings,
+    addShippingZone,
+    deleteShippingZone,
+    saveTeamMember,
+    deleteTeamMember,
+  } = useTeamAndSecurity({
+    onStateChange: setState,
+  });
+  const {
+    addProductMutation,
+    updateProductMutation,
+    updateStockMutation,
+    deleteProductMutation,
+    addDiscountMutation,
+    deleteDiscountMutation,
+    syncWhatsAppCatalogMutation,
+  } = useProducts({
+    onStateChange: (next) => setState(next),
+    notifyOnError: true,
+  });
+  const { dispatchOrderMutation, refundOrderMutation } = useOrders({
+    onStateChange: (next) => setState(next),
+    notifyOnError: true,
+  });
   const [currentView, setCurrentView] = useState<NavView>("overview");
   const [networkInitialTab, setNetworkInitialTab] = useState<
     | "my-suppliers"
@@ -153,6 +222,7 @@ export function Dashboard() {
         "orders",
         "products",
         "storefront",
+        "bookings",
         "network",
         "customers",
         "marketing",
@@ -169,6 +239,7 @@ export function Dashboard() {
         "orders",
         "products",
         "storefront",
+        "bookings",
         "market-boost",
         "network",
         "customers",
@@ -216,7 +287,7 @@ export function Dashboard() {
           (o) => o.id === selectedOrderId || o.shortCode === selectedOrderId,
         ) ?? null)
       : null;
-  const [connected, setConnected] = useState(false);
+  // Live connection status comes from useRealtimeSync below
   const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [manualOrderOpen, setManualOrderOpen] = useState(false);
   const [dashboardLocked, setDashboardLocked] = useState(false);
@@ -256,19 +327,11 @@ export function Dashboard() {
       setProductsTab("my-inventory");
     }
     const targetPlan = roleToPlanId(newRole);
-    try {
-      await api.upgradeSubscription({
-        planId: targetPlan,
-        billingCycle: "MONTHLY",
-      });
-      const updated = await api.updateProfile({ role: newRole });
-      setState(updated);
-    } catch {
-      void api
-        .updateProfile({ role: newRole })
-        .then(setState)
-        .catch(() => {});
-    }
+    await upgradeSubscription({
+      planId: targetPlan,
+      billingCycle: "MONTHLY",
+    });
+    await updateProfile({ role: newRole });
   };
 
   const handleToggleWorkspace = () => {
@@ -327,121 +390,39 @@ export function Dashboard() {
     return `${m} ${m === 1 ? "min" : "mins"} left`;
   })();
 
-  const handleForceFullLogout = useCallback((reason?: string) => {
-    void api.logoutAccount().catch(() => {});
-    setAuthSession(null);
-    setState(null);
-    setStandbyLocked(false);
-    setStandbyExpiresAt(null);
-    setSessionExpiresAt(null);
-    setStoredSessionToken(null);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("caterlog_auth");
-      localStorage.removeItem("caterlog_last_active_at");
-    }
-    if (reason) {
-      notify.info(reason, "Session Security");
-    }
-  }, []);
+  const handleForceFullLogout = useCallback(
+    (reason?: string) => {
+      void logoutAccountRun();
+      setAuthSession(null);
+      setState(null);
+      setStandbyLocked(false);
+      setStandbyExpiresAt(null);
+      setSessionExpiresAt(null);
+      setStoredSessionToken(null);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("caterlog_auth");
+        localStorage.removeItem("caterlog_last_active_at");
+      }
+      if (reason) {
+        notify.info(reason, "Session Security");
+      }
+    },
+    [logoutAccountRun],
+  );
 
   const handleTriggerStandbyLock = useCallback(async () => {
     setStandbyLocked(true);
-    try {
-      const res = await api.lockStandbySession();
-      if (res.standbyExpiresAt) setStandbyExpiresAt(res.standbyExpiresAt);
-    } catch {
+    const res = await lockStandbyRun();
+    if (res?.standbyExpiresAt) {
+      setStandbyExpiresAt(res.standbyExpiresAt);
+    } else {
       setStandbyExpiresAt(
         new Date(Date.now() + STANDBY_HARD_LIMIT_MS).toISOString(),
       );
     }
-  }, []);
+  }, [lockStandbyRun]);
 
-  const seenLiveNotifKeysRef = useRef<Set<string>>(new Set());
-  const liveNotifInitializedRef = useRef<boolean>(false);
-
-  // Real-time VendorNotification sync (catches Super Admin broadcasts, KYC, payouts, disputes & security alerts live)
-  useEffect(() => {
-    if (!authSession || standbyLocked || typeof window === "undefined") return;
-    let cancelled = false;
-
-    let pollTick = 0;
-
-    const pollLiveNotifications = async () => {
-      if (document.visibilityState !== "visible") return;
-      pollTick += 1;
-      try {
-        const res = await api.getLiveNotifications();
-        if (cancelled || !Array.isArray(res.notifications)) return;
-
-        let hasNewEvent = false;
-        // Seed seen keys on first fetch so existing history doesn't spam toasts on reload
-        if (!liveNotifInitializedRef.current) {
-          res.notifications.forEach((n) =>
-            seenLiveNotifKeysRef.current.add(n.notificationKey),
-          );
-          liveNotifInitializedRef.current = true;
-        } else {
-          for (const n of res.notifications) {
-            if (!seenLiveNotifKeysRef.current.has(n.notificationKey)) {
-              seenLiveNotifKeysRef.current.add(n.notificationKey);
-              hasNewEvent = true;
-              if (!n.isRead && !n.isDismissed) {
-                notify.info(
-                  n.message,
-                  n.category === "ANNOUNCEMENT" ? `📢 ${n.title}` : n.title,
-                );
-              }
-            }
-          }
-        }
-
-        setState((prev) => {
-          if (!prev) return prev;
-          const prevKeySig = (prev.notifications || [])
-            .map(
-              (n) =>
-                `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`,
-            )
-            .join("|");
-          const nextKeySig = res.notifications
-            .map(
-              (n) =>
-                `${n.notificationKey}:${n.isRead ? 1 : 0}:${n.isDismissed ? 1 : 0}`,
-            )
-            .join("|");
-          if (prevKeySig === nextKeySig) return prev;
-          return { ...prev, notifications: res.notifications };
-        });
-
-        // Only re-fetch full Dashboard state when an actual new event arrives (prevents excessive Neon DB transfer)
-        if (hasNewEvent) {
-          void loadState();
-        }
-      } catch {
-        // Non-fatal background sync
-      }
-    };
-
-    void pollLiveNotifications();
-    const intervalId = window.setInterval(
-      () => void pollLiveNotifications(),
-      30_000,
-    );
-    const onFocusOrVisible = () => {
-      if (document.visibilityState === "visible") {
-        void pollLiveNotifications();
-      }
-    };
-    window.addEventListener("focus", onFocusOrVisible);
-    document.addEventListener("visibilitychange", onFocusOrVisible);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-      window.removeEventListener("focus", onFocusOrVisible);
-      document.removeEventListener("visibilitychange", onFocusOrVisible);
-    };
-  }, [authSession, standbyLocked]);
+  // Real-time VendorNotification sync is managed via useNotifications below.
 
   // Listen for server HTTP 423 SESSION_STANDBY_LOCKED responses
   useEffect(() => {
@@ -549,26 +530,31 @@ export function Dashboard() {
     handleTriggerStandbyLock,
   ]);
 
-  const loadState = useCallback(async () => {
-    try {
-      const data = await api.getState();
+  const { refreshState } = useDashboardBootstrap({
+    onStateLoaded: (data) => {
       setState(data);
       setError(null);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setAuthSession(null);
-        setStoredSessionToken(null);
-        if (typeof window !== "undefined") {
-          localStorage.removeItem("caterlog_auth");
-        }
-        setState(null);
-        return;
+    },
+    onUnauthorized: () => {
+      setAuthSession(null);
+      setStoredSessionToken(null);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("caterlog_auth");
       }
-      setError(err instanceof Error ? err.message : String(err));
+      setState(null);
+    },
+    onError: (err) => {
+      setError(err.message);
+    },
+  });
+
+  const loadState = useCallback(async () => {
+    try {
+      await refreshState();
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshState]);
 
   // Strict production session check on mount (`GET /api/v1/auth/me`)
   // Security Rule: If the user explicitly navigated via ?auth=signup or ?auth=login
@@ -592,11 +578,7 @@ export function Dashboard() {
         ) {
           setAuthInitialMode(authIntent === "login" ? "login" : "onboarding");
           if (claimSlug) setAuthClaimSlug(claimSlug);
-          try {
-            await api.logoutAccount();
-          } catch {
-            // Ignore if no prior server session exists
-          }
+          await logoutAccountRun();
           if (!active) return;
           setAuthSession(null);
           setStoredSessionToken(null);
@@ -608,7 +590,7 @@ export function Dashboard() {
       }
 
       try {
-        const me = await api.getCurrentSessionMe();
+        const me = await fetchSessionMe();
         if (!active) return;
         if (me.authenticated && me.vendor) {
           const nextAuth = {
@@ -659,7 +641,7 @@ export function Dashboard() {
     return () => {
       active = false;
     };
-  }, [loadState]);
+  }, [loadState, fetchSessionMe, logoutAccountRun]);
 
   // Check URL for 1-tap WhatsApp Magic Link Token (?token=...)
   useEffect(() => {
@@ -668,85 +650,65 @@ export function Dashboard() {
     const token = params.get("token");
     if (token) {
       void (async () => {
-        try {
-          const res = await api.verifyMagicLinkToken(token);
-          if (res.authenticated) {
-            const user = {
-              email: `${res.vendor.whatsappPhone.replace(/\D/g, "")}@caterlog.store`,
-              businessName: res.vendor.businessName,
-            };
-            setAuthSession(user);
-            localStorage.setItem("caterlog_auth", JSON.stringify(user));
-            window.history.replaceState(
-              {},
-              document.title,
-              window.location.pathname,
-            );
-            void loadState();
-          }
-        } catch (err) {
-          console.error("Token verification failed:", err);
+        const res = await verifyMagicLinkRun(token);
+        if (res?.authenticated) {
+          const user = {
+            email: `${res.vendor.whatsappPhone.replace(/\D/g, "")}@caterlog.store`,
+            businessName: res.vendor.businessName,
+          };
+          setAuthSession(user);
+          localStorage.setItem("caterlog_auth", JSON.stringify(user));
+          window.history.replaceState(
+            {},
+            document.title,
+            window.location.pathname,
+          );
+          void loadState();
         }
       })();
     }
-  }, [loadState]);
+  }, [loadState, verifyMagicLinkRun]);
 
-  // Action-driven sync via BroadcastChannel + visibility refresh (no 3s polling spam or legacy SSE reload loop)
-  // Plus 15-minute Inactivity Dashboard Lock requiring 6-digit PIN.
-  useEffect(() => {
-    if (typeof window === "undefined" || !authSession) return;
-    setConnected(true);
+  // Unified realtime sync: BroadcastChannel + visibilitychange + Neon Realtime WS
+  const { connected } = useRealtimeSync({
+    enabled: Boolean(authSession),
+    vendorId: state?.vendor?.id,
+    onSync: () => {
+      void loadState();
+    },
+  });
 
-    let channel: BroadcastChannel | null = null;
-    if ("BroadcastChannel" in window) {
-      channel = new BroadcastChannel("caterlog_realtime_sync");
-      channel.onmessage = () => {
-        void loadState();
-      };
-    }
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void loadState();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibility);
-
-    return () => {
-      if (channel) channel.close();
-      document.removeEventListener("visibilitychange", handleVisibility);
-    };
-  }, [authSession, loadState]);
-
-  // Neon Realtime WebSocket live query subscription on Lakebase Postgres orders
-  useEffect(() => {
-    const vendorId = state?.vendor?.id;
-    if (typeof window === "undefined" || !vendorId) return;
-
-    let cleanup: (() => void) | null = null;
-    let active = true;
-
-    void subscribeToNeonRealtime(vendorId, () => {
-      if (active) {
-        void loadState();
-      }
-    })
-      .then((unsub) => {
-        if (active) {
-          cleanup = unsub;
-        } else {
-          unsub();
+  // Live VendorNotification 30s poll + focus sync + mark-read/dismiss mutations
+  const { syncNotifications: handleSyncNotifications } = useNotifications({
+    enabled: Boolean(authSession && !standbyLocked),
+    onNotificationsUpdated: (notifications) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        if (
+          buildNotificationSignature(prev.notifications) ===
+          buildNotificationSignature(notifications)
+        ) {
+          return prev;
         }
-      })
-      .catch(() => {
-        // Fallback to SSE when Neon Realtime WebSocket is unreachable
+        return { ...prev, notifications };
       });
+    },
+    onNewEvent: () => {
+      void loadState();
+    },
+    onStateChange: (next) => {
+      setState(next);
+    },
+  });
 
-    return () => {
-      active = false;
-      if (cleanup) cleanup();
-    };
-  }, [state?.vendor?.id, loadState]);
+  const handleMarkAllNotificationsRead = useCallback(
+    () => handleSyncNotifications({ markAllRead: true }),
+    [handleSyncNotifications],
+  );
+
+  const { menuBadges, markMenuSeen } = useMenuBadges(state, currentView, {
+    onMarkAllNotificationsRead: handleMarkAllNotificationsRead,
+  });
 
   if (authVerifying) {
     return (
@@ -868,32 +830,27 @@ export function Dashboard() {
     variants?: any[];
     customFields?: Record<string, string>;
   }) => {
-    try {
-      const wasFirstProduct = (state?.products?.length ?? 0) === 0;
-      const next = await api.addProduct({
-        skuCode: input.skuCode || undefined,
-        name: input.name,
-        description: input.description,
-        category: input.category,
-        priceNaira: input.priceNaira,
-        stockTotal: input.stockTotal,
-        primaryImageUrl: input.primaryImageUrl,
-        variants: input.variants,
-        customFields: input.customFields,
-      });
-      setState(next);
-      if (
-        wasFirstProduct &&
-        !twoFactorPromptDismissed &&
-        !next.vendor.totpEnabled
-      ) {
-        setTwoFactorPrompt("FIRST_PRODUCT");
-      }
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
+    const wasFirstProduct = (state?.products?.length ?? 0) === 0;
+    const next = await addProductMutation.run({
+      skuCode: input.skuCode || undefined,
+      name: input.name,
+      description: input.description,
+      category: input.category,
+      priceNaira: input.priceNaira,
+      stockTotal: input.stockTotal,
+      primaryImageUrl: input.primaryImageUrl,
+      variants: input.variants,
+      customFields: input.customFields,
+    });
+    if (!next) return false;
+    if (
+      wasFirstProduct &&
+      !twoFactorPromptDismissed &&
+      !next.vendor.totpEnabled
+    ) {
+      setTwoFactorPrompt("FIRST_PRODUCT");
     }
+    return true;
   };
 
   const handleUpdateProduct = async (
@@ -909,36 +866,18 @@ export function Dashboard() {
       customFields?: Record<string, string>;
     },
   ) => {
-    try {
-      const next = await api.updateProduct(sku, input);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await updateProductMutation.run(sku, input);
+    return Boolean(next);
   };
 
   const handleUpdateStock = async (sku: string, stock: number) => {
-    try {
-      const next = await api.updateStock(sku, stock);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await updateStockMutation.run(sku, stock);
+    return Boolean(next);
   };
 
   const handleDeleteProduct = async (sku: string) => {
-    try {
-      const next = await api.deleteProduct(sku);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await deleteProductMutation.run(sku);
+    return Boolean(next);
   };
 
   const handleUpdateProfile = async (input: {
@@ -948,47 +887,28 @@ export function Dashboard() {
     baseState?: string;
     baseCity?: string;
   }) => {
-    try {
-      const next = await api.updateProfile(input);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await updateProfile(input);
+    return Boolean(next);
   };
 
   const handleSimulateTransfer = async (
     orderCode: string,
     amountNaira: number,
   ) => {
-    try {
-      const res = await api.simulateTransfer(orderCode, amountNaira);
-      if (res.state) setState(res.state);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await simulateTransfer(orderCode, amountNaira);
   };
 
   const handleMarkDispatched = async (
     orderCode: string,
     riderPhone?: string,
   ) => {
-    try {
-      const next = await api.dispatchOrder(orderCode, riderPhone);
-      setState(next);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await dispatchOrderMutation.run(orderCode, riderPhone);
   };
 
   const handleRefundOrder = async (orderCode: string, reason?: string) => {
-    try {
-      const res = await api.refundOrder(orderCode, { reason });
-      if (res.state) setState(res.state);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      throw err;
+    const res = await refundOrderMutation.run(orderCode, { reason });
+    if (!res) {
+      throw new Error("Could not process order refund.");
     }
   };
 
@@ -997,36 +917,18 @@ export function Dashboard() {
     copilotIdleSeconds?: number;
     reservationTtlMinutes?: number;
   }) => {
-    try {
-      const next = await api.updateSettings(settings);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await updateSettings(settings);
+    return Boolean(next);
   };
 
   const handleAddShippingZone = async (name: string, feeNaira: number) => {
-    try {
-      const next = await api.addShippingZone(name, feeNaira);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await addShippingZone(name, feeNaira);
+    return Boolean(next);
   };
 
   const handleDeleteShippingZone = async (code: number) => {
-    try {
-      const next = await api.deleteShippingZone(code);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await deleteShippingZone(code);
+    return Boolean(next);
   };
 
   const handleAddDiscount = async (
@@ -1034,36 +936,18 @@ export function Dashboard() {
     type: "PERCENTAGE" | "FLAT_KOBO",
     value: number,
   ) => {
-    try {
-      const next = await api.addDiscount({ code, type, value });
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await addDiscountMutation.run({ code, type, value });
+    return Boolean(next);
   };
 
   const handleDeleteDiscount = async (code: string) => {
-    try {
-      const next = await api.deleteDiscount(code);
-      setState(next);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const next = await deleteDiscountMutation.run(code);
+    return Boolean(next);
   };
 
   const handleSyncWhatsAppCatalog = async () => {
-    try {
-      const res = await api.syncWhatsAppCatalog(true);
-      if (res.state) setState(res.state);
-      return res.result;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return null;
-    }
+    const res = await syncWhatsAppCatalogMutation.run(true);
+    return res?.result ?? null;
   };
 
   const handleSaveMarketBoost = async (
@@ -1074,12 +958,7 @@ export function Dashboard() {
       startingPriceNaira?: number | string;
     },
   ) => {
-    try {
-      const res = await api.saveMarketBoost(input);
-      if (res.state) setState(res.state);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await saveMarketBoost(input);
   };
 
   const handleMirrorSupplier = async (
@@ -1087,12 +966,11 @@ export function Dashboard() {
     productSkus?: string[],
   ) => {
     const wasFirstMirror = (state?.resellerMirrors?.length ?? 0) === 0;
-    const res = await api.mirrorSupplierCatalog({
+    const res = await mirrorSupplierCatalog({
       supplierIdOrSlug,
       productSkus,
     });
-    if (res.state) {
-      setState(res.state);
+    if (res?.state) {
       if (
         wasFirstMirror &&
         !twoFactorPromptDismissed &&
@@ -1110,23 +988,12 @@ export function Dashboard() {
     description?: string;
     amountNaira: number | string;
   }) => {
-    try {
-      const res = await api.createPaymentLink(input);
-      if (res.state) setState(res.state);
-      return res.link;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return null;
-    }
+    const res = await createPaymentLink(input);
+    return res?.link ?? null;
   };
 
   const handleDeletePaymentLink = async (slug: string) => {
-    try {
-      const next = await api.deletePaymentLink(slug);
-      setState(next);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await deletePaymentLink(slug);
   };
 
   const handleSaveSplitRule = async (input: {
@@ -1136,14 +1003,8 @@ export function Dashboard() {
     resellerShareBps: number;
     platformFeeBps?: number;
   }) => {
-    try {
-      const res = await api.saveSplitRule(input);
-      if (res.state) setState(res.state);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const res = await saveSplitRule(input);
+    return Boolean(res);
   };
 
   const handleSubmitKyc = async (input: {
@@ -1158,25 +1019,19 @@ export function Dashboard() {
     whatsappPhone?: string;
     instagramHandle?: string;
   }) => {
-    try {
-      const res = await api.submitKyc({
-        businessName: input.businessName,
-        cacNumber: input.cacNumber || "",
-        tinNumber: input.tinNumber,
-        businessAddress: input.businessAddress,
-        businessCategory: input.businessCategory,
-        bankCode: input.bankCode || "035",
-        accountNumber: input.accountNumber || "",
-        resolvedAccountName: input.resolvedAccountName || input.businessName,
-        whatsappPhone: input.whatsappPhone,
-        instagramHandle: input.instagramHandle,
-      });
-      if (res.state) setState(res.state);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const res = await submitKyc({
+      businessName: input.businessName,
+      cacNumber: input.cacNumber || "",
+      tinNumber: input.tinNumber,
+      businessAddress: input.businessAddress,
+      businessCategory: input.businessCategory,
+      bankCode: input.bankCode || "035",
+      accountNumber: input.accountNumber || "",
+      resolvedAccountName: input.resolvedAccountName || input.businessName,
+      whatsappPhone: input.whatsappPhone,
+      instagramHandle: input.instagramHandle,
+    });
+    return Boolean(res);
   };
 
   const handleSaveTeamMember = async (input: {
@@ -1191,63 +1046,27 @@ export function Dashboard() {
     canProcessRefunds?: boolean;
     canOverrideCopilot?: boolean;
   }) => {
-    try {
-      const res = await api.saveTeamMember(input);
-      if (res.state) setState(res.state);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
+    await saveTeamMember(input);
   };
 
   const handleDeleteTeamMember = async (idOrEmail: string) => {
-    try {
-      const next = await api.deleteTeamMember(idOrEmail);
-      setState(next);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleSyncNotifications = async (input: {
-    readKeys?: string[];
-    dismissedKeys?: string[];
-    markAllRead?: boolean;
-  }) => {
-    try {
-      const next = await api.syncNotifications(input);
-      setState(next);
-      return true;
-    } catch {
-      return false;
-    }
+    await deleteTeamMember(idOrEmail);
   };
 
   const handleUpgradePlan = async (
     planId: SubscriptionPlanId,
     cycle: BillingCycle,
   ) => {
-    try {
-      const res = await api.upgradeSubscription({
-        planId,
-        billingCycle: cycle,
-      });
-      if (res.state) setState(res.state);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const res = await upgradeSubscription({
+      planId,
+      billingCycle: cycle,
+    });
+    return Boolean(res);
   };
 
   const handleFastTrackTrustTier = async (cacNumber?: string) => {
-    try {
-      const res = await api.fastTrackTrustTier({ cacNumber });
-      if (res.state) setState(res.state);
-      return true;
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    const res = await fastTrackTrustTier({ cacNumber });
+    return Boolean(res);
   };
 
   // WhatsApp Simulator Handlers
@@ -1255,12 +1074,11 @@ export function Dashboard() {
     text: string,
     attachedImage?: string,
   ) => {
-    const res = await api.simulateWhatsApp({
+    await simulateWhatsApp({
       role: "VENDOR_KEYWORD",
       text,
       attachedImageUrl: attachedImage,
     });
-    if (res.state) setState(res.state);
   };
 
   const handleSendBuyerInquiry = async (
@@ -1271,7 +1089,7 @@ export function Dashboard() {
     attachedImageUrl?: string,
     sourceChannel?: "WHATSAPP" | "INSTAGRAM" | "FACEBOOK",
   ) => {
-    const res = await api.simulateWhatsApp({
+    await simulateWhatsApp({
       role: "BUYER_INQUIRY",
       text,
       buyerPhone: buyerPhone || undefined,
@@ -1281,19 +1099,17 @@ export function Dashboard() {
       simulateFastForwardIdleTimer: true,
       sourceChannel,
     });
-    if (res.state) setState(res.state);
   };
 
   const handleSendVendorManualEcho = async (
     text: string,
     buyerPhone?: string,
   ) => {
-    const res = await api.simulateWhatsApp({
+    await simulateWhatsApp({
       role: "VENDOR_MANUAL_BUYER_REPLY",
       text,
       buyerPhone,
     });
-    if (res.state) setState(res.state);
   };
 
   const getBreadcrumb = () => {
@@ -1360,675 +1176,681 @@ export function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-[100vw] overflow-x-clip bg-[#F9FAFB] flex text-gray-900 font-sans antialiased">
-      {/* Sidebar Navigation (Desktop Persistent + Mobile Sliding Drawer) */}
-      <Sidebar
-        currentView={currentView}
-        onSelectView={(v) => {
-          setCurrentView(v);
-          handleSelectOrder(null);
-          if (v === "orders") {
-            setOrdersFilter("ALL");
-          }
-          if (v === "settings") {
-            setSettingsTab("setup");
-          }
-          void loadState();
-        }}
-        pendingCount={state.analytics.pendingOrdersCount}
-        onOpenNewOrder={() => setManualOrderOpen(true)}
-        activeWorkspace={activeWorkspace}
-        onToggleWorkspace={handleToggleWorkspace}
-        onSelectRole={handleSelectRole}
-        mobileOpen={mobileNavOpen}
-        onCloseMobile={() => setMobileNavOpen(false)}
-        vendorName={state.vendor.businessName}
-        subscription={state.subscription}
-        impersonatedStaffRole={impersonatedStaffRole}
-      />
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-clip">
-        {/* Top Header */}
-        <TopNav
-          vendor={state.vendor}
-          connected={connected}
-          onOpenSimulator={() => setSimulatorOpen(true)}
-          simulatorOpen={simulatorOpen}
-          onOpenTour={handleOpenTour}
+    <SecurityModalsProvider>
+      <div className="min-h-screen w-full max-w-[100vw] overflow-x-clip bg-[#F9FAFB] flex text-gray-900 font-sans antialiased">
+        {/* Sidebar Navigation (Desktop Persistent + Mobile Sliding Drawer) */}
+        <Sidebar
           currentView={currentView}
-          breadcrumb={getBreadcrumb()}
+          onSelectView={(v) => {
+            setCurrentView(v);
+            markMenuSeen(v);
+            handleSelectOrder(null);
+            if (v === "orders") {
+              setOrdersFilter("ALL");
+            }
+            if (v === "settings") {
+              setSettingsTab("setup");
+            }
+            void loadState();
+          }}
+          pendingCount={state.analytics.pendingOrdersCount}
+          menuBadges={menuBadges}
+          onOpenNewOrder={() => setManualOrderOpen(true)}
           activeWorkspace={activeWorkspace}
           onToggleWorkspace={handleToggleWorkspace}
           onSelectRole={handleSelectRole}
-          onOpenMobileNav={() => setMobileNavOpen(true)}
-          orders={state.orders}
-          products={state.products}
-          onSelectOrder={(ord) => {
-            handleSelectOrder(ord);
-            setCurrentView("orders");
-          }}
-          onSelectProduct={() => {
-            setCurrentView("products");
-          }}
-          onNavigateToView={(v) => {
-            if (v === "shipping") {
-              setCurrentView("settings");
-              setSettingsTab("shipping");
-            } else if (v === "profile-settings" || v === "profile") {
-              setProfileTab("profile");
-              setCurrentView("profile");
-            } else if (v === "verification") {
-              setProfileTab("verification");
-              setCurrentView("profile");
-            } else if (v === "notification-settings") {
-              setCurrentView("settings");
-              setSettingsTab("notifications");
-            } else if (v === "billing") {
-              setCurrentView("settings");
-              setSettingsTab("billing");
-            } else if (v === "trust-tier") {
-              setProfileTab("trust-tier");
-              setCurrentView("profile");
-            } else if (v === "subscriptions" || v === "plans") {
-              setCurrentView("subscriptions");
-            } else if (v === "settings") {
-              setCurrentView("settings");
-              setSettingsTab("setup");
-            } else {
-              setCurrentView(v as NavView);
-            }
-          }}
-          onLockStandby={() => {
-            void handleTriggerStandbyLock();
-          }}
-          onSignOut={() => {
-            handleForceFullLogout();
-          }}
+          mobileOpen={mobileNavOpen}
+          onCloseMobile={() => setMobileNavOpen(false)}
+          vendorName={state.vendor.businessName}
+          subscription={state.subscription}
+          impersonatedStaffRole={impersonatedStaffRole}
         />
 
-        {/* Staff Role Impersonation Banner */}
-        {impersonatedStaffRole && (
-          <div className="bg-amber-600 text-white px-4 py-2.5 text-xs font-semibold flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-md z-30 sticky top-14">
-            <div className="flex items-center gap-2">
-              <span className="bg-black/20 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">
-                Impersonation Testing Mode
-              </span>
-              <span>
-                Viewing dashboard as <strong>{impersonatedStaffRole}</strong>.
-                Menus and capabilities are restricted to this role&apos;s RBAC
-                scope.
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={impersonatedStaffRole}
-                onChange={(e) => {
-                  const role = e.target.value as StaffRole;
-                  setImpersonatedStaffRole(role === "Owner" ? null : role);
-                }}
-                className="bg-white text-gray-900 text-xs rounded-lg px-2.5 py-1 font-semibold cursor-pointer border-0 shadow-xs"
-              >
-                <option value="Owner">👑 Return to Owner</option>
-                <option value="Store Manager">👔 Store Manager</option>
-                <option value="Store Attendant">🛎️ Store Attendant</option>
-                <option value="Dispatch Coordinator">
-                  🚚 Dispatch Coordinator
-                </option>
-                <option value="Catalog Editor">📦 Catalog Editor</option>
-                <option value="Accountant">💰 Accountant</option>
-              </select>
-              <button
-                onClick={() => setImpersonatedStaffRole(null)}
-                className="bg-black/30 hover:bg-black/40 px-3 py-1 rounded-lg text-xs cursor-pointer font-bold transition-colors"
-              >
-                Exit Preview
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Main Content Area */}
+        <div className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-clip">
+          {/* Top Header */}
+          <TopNav
+            vendor={state.vendor}
+            connected={connected}
+            onOpenSimulator={() => setSimulatorOpen(true)}
+            simulatorOpen={simulatorOpen}
+            onOpenTour={handleOpenTour}
+            currentView={currentView}
+            breadcrumb={getBreadcrumb()}
+            activeWorkspace={activeWorkspace}
+            onToggleWorkspace={handleToggleWorkspace}
+            onSelectRole={handleSelectRole}
+            onOpenMobileNav={() => setMobileNavOpen(true)}
+            orders={state.orders}
+            products={state.products}
+            onSelectOrder={(ord) => {
+              handleSelectOrder(ord);
+              setCurrentView("orders");
+            }}
+            onSelectProduct={() => {
+              setCurrentView("products");
+            }}
+            onNavigateToView={(v) => {
+              if (v === "shipping") {
+                setCurrentView("settings");
+                setSettingsTab("shipping");
+              } else if (v === "profile-settings" || v === "profile") {
+                setProfileTab("profile");
+                setCurrentView("profile");
+              } else if (v === "verification") {
+                setProfileTab("verification");
+                setCurrentView("profile");
+              } else if (v === "notification-settings") {
+                setCurrentView("settings");
+                setSettingsTab("notifications");
+              } else if (v === "billing") {
+                setCurrentView("settings");
+                setSettingsTab("billing");
+              } else if (v === "trust-tier") {
+                setProfileTab("trust-tier");
+                setCurrentView("profile");
+              } else if (v === "subscriptions" || v === "plans") {
+                setCurrentView("subscriptions");
+              } else if (v === "settings") {
+                setCurrentView("settings");
+                setSettingsTab("setup");
+              } else {
+                setCurrentView(v as NavView);
+              }
+            }}
+            onLockStandby={() => {
+              void handleTriggerStandbyLock();
+            }}
+            onSignOut={() => {
+              handleForceFullLogout();
+            }}
+          />
 
-        {/* Dismissible Super Admin Broadcast Announcement Banner */}
-        {(() => {
-          const unreadAnnouncement = (state.notifications || []).find(
-            (n) => n.category === "ANNOUNCEMENT" && !n.isRead && !n.isDismissed,
-          );
-          if (!unreadAnnouncement) return null;
-          return (
-            <div className="bg-indigo-600 text-white px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider shrink-0">
-                  📢 Announcement
+          {/* Staff Role Impersonation Banner */}
+          {impersonatedStaffRole && (
+            <div className="bg-amber-600 text-white px-4 py-2.5 text-xs font-semibold flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-md z-30 sticky top-14">
+              <div className="flex items-center gap-2">
+                <span className="bg-black/20 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">
+                  Impersonation Testing Mode
                 </span>
-                <span className="font-bold truncate">
-                  {unreadAnnouncement.title}:
-                </span>
-                <span className="text-indigo-100 truncate">
-                  {unreadAnnouncement.message}
+                <span>
+                  Viewing dashboard as <strong>{impersonatedStaffRole}</strong>.
+                  Menus and capabilities are restricted to this role&apos;s RBAC
+                  scope.
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setCurrentView("notifications")}
-                  className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-[11px] cursor-pointer"
-                >
-                  View
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleSyncNotifications({
-                      readKeys: [unreadAnnouncement.notificationKey],
-                    });
+              <div className="flex items-center gap-2">
+                <select
+                  value={impersonatedStaffRole}
+                  onChange={(e) => {
+                    const role = e.target.value as StaffRole;
+                    setImpersonatedStaffRole(role === "Owner" ? null : role);
                   }}
-                  className="px-2 py-1 rounded-lg hover:bg-white/15 text-indigo-100 hover:text-white font-bold text-xs cursor-pointer"
-                  title="Dismiss announcement"
+                  className="bg-white text-gray-900 text-xs rounded-lg px-2.5 py-1 font-semibold cursor-pointer border-0 shadow-xs"
                 >
-                  ✕
+                  <option value="Owner">👑 Return to Owner</option>
+                  <option value="Store Manager">👔 Store Manager</option>
+                  <option value="Store Attendant">🛎️ Store Attendant</option>
+                  <option value="Dispatch Coordinator">
+                    🚚 Dispatch Coordinator
+                  </option>
+                  <option value="Catalog Editor">📦 Catalog Editor</option>
+                  <option value="Accountant">💰 Accountant</option>
+                </select>
+                <button
+                  onClick={() => setImpersonatedStaffRole(null)}
+                  className="bg-black/30 hover:bg-black/40 px-3 py-1 rounded-lg text-xs cursor-pointer font-bold transition-colors"
+                >
+                  Exit Preview
                 </button>
               </div>
-            </div>
-          );
-        })()}
-
-        {/* Adaptive Grace Period Banner — shown ONLY during the 1-week grace period */}
-        {state.subscription?.inGracePeriod &&
-          !state.subscription?.gracePeriodExhausted && (
-            <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 font-black text-[11px]">
-                  ⏳ {graceCountdownLabel}
-                </span>
-                <span className="font-semibold">
-                  Your 1-week subscription grace period is active. Renew before
-                  it ends to keep all premium features active.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCurrentView("subscriptions")}
-                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer"
-              >
-                Renew Plan →
-              </button>
             </div>
           )}
 
-        {/* View Surface */}
-        <main className="flex-1 p-3 sm:p-6 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0">
-          {state.subscription?.gracePeriodExhausted &&
-          [
-            "storefront",
-            "market-boost",
-            "analytics",
-            "bookings",
-            "team",
-          ].includes(currentView) ? (
-            <div className="max-w-lg mx-auto my-12 bg-white rounded-3xl border border-rose-200/80 shadow-[0_24px_70px_-15px_rgba(15,23,42,0.12)] p-8 text-center space-y-5">
-              <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-3xl mx-auto">
-                🔒
-              </div>
-              <div className="space-y-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                  1-Week Grace Period Exhausted
-                </span>
-                <h2 className="text-xl font-black text-slate-900">
-                  Reactivate Your Subscription to Access This Premium Feature
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  You have exhausted your 1-week grace period. To continue using
-                  premium features (Storefront Studio, Market Boost, Bookings,
-                  Team, and Advanced Analytics), please reactivate your
-                  subscription. All your products, customers, and orders remain
-                  safely preserved.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setCurrentView("subscriptions")}
-                  className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition-colors cursor-pointer"
-                >
-                  Reactivate Subscription →
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentView("overview")}
-                  className="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Back to Overview
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {error && (
-                <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex justify-between items-center animate-popup-spring">
-                  <span>{error}</span>
+          {/* Dismissible Super Admin Broadcast Announcement Banner */}
+          {(() => {
+            const unreadAnnouncement = (state.notifications || []).find(
+              (n) =>
+                n.category === "ANNOUNCEMENT" && !n.isRead && !n.isDismissed,
+            );
+            if (!unreadAnnouncement) return null;
+            return (
+              <div className="bg-indigo-600 text-white px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider shrink-0">
+                    📢 Announcement
+                  </span>
+                  <span className="font-bold truncate">
+                    {unreadAnnouncement.title}:
+                  </span>
+                  <span className="text-indigo-100 truncate">
+                    {unreadAnnouncement.message}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => setError(null)}
-                    className="text-rose-500 hover:text-rose-700"
+                    type="button"
+                    onClick={() => setCurrentView("notifications")}
+                    className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-[11px] cursor-pointer"
+                  >
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleSyncNotifications({
+                        readKeys: [unreadAnnouncement.notificationKey],
+                      });
+                    }}
+                    className="px-2 py-1 rounded-lg hover:bg-white/15 text-indigo-100 hover:text-white font-bold text-xs cursor-pointer"
+                    title="Dismiss announcement"
                   >
                     ✕
                   </button>
                 </div>
-              )}
-
-              <div
-                key={`${currentView}-${settingsTab}-${profileTab}-${activeWorkspace}`}
-                className="animate-view-transition"
-              >
-                {currentView === "overview" && (
-                  <OverviewView
-                    analytics={state.analytics}
-                    vendor={state.vendor}
-                    workspaceRole={activeWorkspace}
-                    orders={state.orders}
-                    products={state.products}
-                    onSelectOrder={(ord) => {
-                      handleSelectOrder(ord);
-                      setCurrentView("orders");
-                    }}
-                    onViewAllOrders={() => {
-                      setOrdersFilter("ALL");
-                      handleSelectOrder(null);
-                      setCurrentView("orders");
-                    }}
-                    onNavigateToPayments={() => setCurrentView("payments")}
-                    onNavigateToNetwork={() => setCurrentView("network")}
-                    onFilterOrdersByStatus={(status) => {
-                      const target =
-                        status === "PENDING"
-                          ? "PENDING_PAYMENT"
-                          : status === "PROCESSING"
-                            ? "OUT_FOR_DELIVERY"
-                            : status;
-                      setOrdersFilter(target);
-                      handleSelectOrder(null);
-                      setCurrentView("orders");
-                    }}
-                    onNavigateToProducts={() => setCurrentView("products")}
-                    onNavigateToSettings={(tab) => {
-                      if (tab) setSettingsTab(tab);
-                      setCurrentView("settings");
-                    }}
-                    onOpenSimulator={() => setSimulatorOpen(true)}
-                    onOpenTour={() => handleOpenTour("overview")}
-                  />
-                )}
-
-                {currentView === "orders" && (
-                  <OrdersView
-                    orders={state.orders}
-                    products={state.products}
-                    shippingZones={state.shippingZones}
-                    discounts={state.discounts}
-                    selectedOrder={selectedOrder}
-                    vendor={state.vendor}
-                    workspaceRole={activeWorkspace}
-                    onStateChange={setState}
-                    initialStatusFilter={ordersFilter}
-                    onSelectOrder={handleSelectOrder}
-                    onSimulateTransfer={handleSimulateTransfer}
-                    onMarkDispatched={handleMarkDispatched}
-                    onRefundOrder={handleRefundOrder}
-                    onNavigateToPayments={() => setCurrentView("payments")}
-                    onNavigateToSettings={() => setCurrentView("settings")}
-                    onOpenTour={() => handleOpenTour("orders")}
-                  />
-                )}
-
-                {currentView === "products" && (
-                  <ProductsView
-                    products={state.products}
-                    discounts={state.discounts}
-                    vendor={state.vendor}
-                    bookingCatalogRules={state.bookingCatalogRules}
-                    suppliers={state.suppliers}
-                    resellerMirrors={state.resellerMirrors}
-                    workspaceRole={activeWorkspace}
-                    onStateChange={setState}
-                    initialTab={productsTab}
-                    initialEditResellSku={editResellSku}
-                    onConsumeEditResellSku={() => setEditResellSku(null)}
-                    onAddProduct={handleAddProduct}
-                    onUpdateProduct={handleUpdateProduct}
-                    onUpdateStock={handleUpdateStock}
-                    onDeleteProduct={handleDeleteProduct}
-                    onNavigateToNetwork={() => setCurrentView("network")}
-                    onNavigateToSettings={() => setCurrentView("settings")}
-                    onSyncWhatsAppCatalog={handleSyncWhatsAppCatalog}
-                    onOpenTour={() => handleOpenTour("products")}
-                    onNavigateToBookings={() => setCurrentView("bookings")}
-                  />
-                )}
-
-                {currentView === "storefront" && (
-                  <StorefrontView
-                    state={state}
-                    activeWorkspace={activeWorkspace}
-                    onStateChange={setState}
-                    onNavigateToPlans={() => setCurrentView("subscriptions")}
-                  />
-                )}
-
-                {currentView === "bookings" && (
-                  <BookingsView
-                    products={state.products}
-                    orders={state.orders}
-                    dbBookings={state.wholesaleBookings}
-                    bookingCatalogRules={state.bookingCatalogRules}
-                    onStateChange={setState}
-                    onNavigateToProducts={() => setCurrentView("products")}
-                    onNavigateToPayments={() => setCurrentView("payments")}
-                    onNavigateToLegalSettings={() => {
-                      setSettingsTab("legal");
-                      setCurrentView("settings");
-                    }}
-                    onOpenTour={() => handleOpenTour("bookings")}
-                  />
-                )}
-
-                {currentView === "network" && (
-                  <NetworkView
-                    initialTab={networkInitialTab}
-                    workspaceRole={activeWorkspace}
-                    suppliers={state.suppliers}
-                    resellerMirrors={state.resellerMirrors}
-                    availableBalanceNaira={Math.max(
-                      0,
-                      (state.analytics?.paidGrossNaira ?? 0) -
-                        (state.payoutWithdrawals || []).reduce(
-                          (sum, w) => sum + Number(w.amountNaira || 0),
-                          0,
-                        ),
-                    )}
-                    onStateChange={setState}
-                    onMirrorSupplier={handleMirrorSupplier}
-                    onMirrorProducts={(skus) => {
-                      setProductsTab("reselling");
-                      setEditResellSku(skus?.[0] ?? null);
-                      setCurrentView("products");
-                    }}
-                    onOpenTour={() => handleOpenTour("network")}
-                  />
-                )}
-
-                {currentView === "customers" && (
-                  <CustomersView
-                    orders={state.orders}
-                    dbCustomers={state.customers}
-                    discounts={state.discounts}
-                    onStateChange={setState}
-                    onSelectOrder={(ord) => {
-                      handleSelectOrder(ord);
-                      setCurrentView("orders");
-                    }}
-                    onNavigateToPaymentLinks={(customerName) => {
-                      setPaymentLinkCustomer(customerName);
-                      setCurrentView("payment-links");
-                    }}
-                  />
-                )}
-
-                {currentView === "marketing" && (
-                  <MarketingView
-                    vendor={state.vendor}
-                    products={state.products}
-                    discounts={state.discounts}
-                    activeWorkspace={activeWorkspace}
-                  />
-                )}
-
-                {currentView === "payments" && (
-                  <PaymentsView
-                    orders={state.orders}
-                    vendor={state.vendor}
-                    payoutWithdrawals={state.payoutWithdrawals}
-                    settlementSplitRules={state.settlementSplitRules}
-                    onSaveSplitRule={handleSaveSplitRule}
-                    initialOrderCode={selectedOrder?.shortCode}
-                    onSimulateTransfer={handleSimulateTransfer}
-                    onOpenTour={() => handleOpenTour("payments")}
-                    onNavigateToOrder={(code: string) => {
-                      const target =
-                        state.orders.find((o) => o.shortCode === code) ||
-                        state.orders[0];
-                      if (target) {
-                        handleSelectOrder(target);
-                        setCurrentView("orders");
-                      }
-                    }}
-                  />
-                )}
-
-                {currentView === "market-boost" && (
-                  <MarketBoostView
-                    initialTab={marketBoostInitialTab}
-                    vendorName={state.vendor.businessName}
-                    listing={state.marketBoostListing}
-                    products={state.products}
-                    suppliers={state.suppliers}
-                    resellerMirrors={state.resellerMirrors}
-                    onSaveListing={handleSaveMarketBoost}
-                  />
-                )}
-
-                {currentView === "analytics" && (
-                  <AnalyticsView
-                    analytics={state.analytics}
-                    orders={state.orders}
-                    products={state.products}
-                    workspaceRole={activeWorkspace}
-                    trustTier={state.trustTier}
-                    resellerMirrors={state.resellerMirrors}
-                    chatMessages={state.chatMessages}
-                    onNavigateToOrders={() => setCurrentView("orders")}
-                    onNavigateToPayments={() => setCurrentView("payments")}
-                    onNavigateToProducts={() => setCurrentView("products")}
-                    onOpenTour={() => handleOpenTour("analytics")}
-                  />
-                )}
-
-                {currentView === "payment-links" && (
-                  <PaymentLinksView
-                    products={state.products}
-                    orders={state.orders}
-                    shippingZones={state.shippingZones}
-                    discounts={state.discounts}
-                    paymentLinks={state.paymentLinks}
-                    onStateChange={setState}
-                    onCreatePaymentLink={handleCreatePaymentLink}
-                    onDeletePaymentLink={handleDeletePaymentLink}
-                    vendorName={state.vendor.businessName}
-                    initialCustomerName={paymentLinkCustomer}
-                  />
-                )}
-
-                {currentView === "team" && (
-                  <TeamView
-                    vendorName={state.vendor.businessName}
-                    workspaceRole={activeWorkspace}
-                    teamMembers={state.teamMembers}
-                    commerceEvents={state.commerceEvents}
-                    activeImpersonatedRole={impersonatedStaffRole}
-                    onImpersonateRole={setImpersonatedStaffRole}
-                    onSaveTeamMember={handleSaveTeamMember}
-                    onDeleteTeamMember={handleDeleteTeamMember}
-                    onOpenTour={() => handleOpenTour("team")}
-                  />
-                )}
-
-                {currentView === "verification" && (
-                  <VerificationView
-                    vendor={state.vendor}
-                    vendorName={state.vendor.businessName}
-                    whatsappPhone={state.vendor.whatsappPhone}
-                    kycSubmissions={state.kycSubmissions}
-                    onSubmitKyc={handleSubmitKyc}
-                    onBack={() => setCurrentView("overview")}
-                    onComplete={() => setCurrentView("overview")}
-                  />
-                )}
-
-                {currentView === "notifications" && (
-                  <NotificationsView
-                    orders={state.orders}
-                    products={state.products}
-                    chatMessages={state.chatMessages}
-                    dbNotifications={state.notifications}
-                    onSyncNotifications={handleSyncNotifications}
-                    onNavigateToOrder={(code: string) => {
-                      const target =
-                        state.orders.find((o) => o.shortCode === code) ||
-                        state.orders[0];
-                      if (target) {
-                        handleSelectOrder(target);
-                        setCurrentView("orders");
-                      }
-                    }}
-                    onNavigateToPayments={() => setCurrentView("payments")}
-                    onNavigateToProducts={() => setCurrentView("products")}
-                  />
-                )}
-
-                {currentView === "subscriptions" && (
-                  <SubscriptionsView
-                    vendor={state.vendor}
-                    subscription={state.subscription}
-                    trustTier={state.trustTier}
-                    onUpgradePlan={handleUpgradePlan}
-                    onNavigateToKyc={() => {
-                      setProfileTab("verification");
-                      setCurrentView("profile");
-                    }}
-                    onNavigateToBilling={() => {
-                      setProfileTab("billing");
-                      setCurrentView("profile");
-                    }}
-                  />
-                )}
-
-                {currentView === "profile" && (
-                  <ProfileView
-                    key={profileTab}
-                    initialTab={profileTab}
-                    vendor={state.vendor}
-                    kycSubmissions={state.kycSubmissions}
-                    subscription={state.subscription}
-                    trustTier={state.trustTier}
-                    invoices={state.platformInvoices}
-                    onUpdateProfile={handleUpdateProfile}
-                    onSubmitKyc={handleSubmitKyc}
-                    onUpgradePlan={handleUpgradePlan}
-                    onFastTrackTrustTier={handleFastTrackTrustTier}
-                  />
-                )}
-
-                {currentView === "settings" && (
-                  <SettingsView
-                    key={settingsTab}
-                    initialTab={settingsTab}
-                    vendor={state.vendor}
-                    workspaceRole={activeWorkspace}
-                    bookingCatalogRules={state.bookingCatalogRules}
-                    storefrontConfig={
-                      state.storefrontConfig ?? state.vendor.storefrontConfig
-                    }
-                    onStateChange={setState}
-                    shippingZones={state.shippingZones}
-                    discounts={state.discounts}
-                    chatMessages={state.chatMessages}
-                    orders={state.orders}
-                    activeBuyerSession={state.activeBuyerSession}
-                    subscription={state.subscription}
-                    trustTier={state.trustTier}
-                    invoices={state.platformInvoices}
-                    onNavigateToPlans={() => setCurrentView("subscriptions")}
-                    onUpgradePlan={handleUpgradePlan}
-                    onFastTrackTrustTier={handleFastTrackTrustTier}
-                    onSendVendorManualEcho={handleSendVendorManualEcho}
-                    onUpdateSettings={handleUpdateSettings}
-                    onAddShippingZone={handleAddShippingZone}
-                    onDeleteShippingZone={handleDeleteShippingZone}
-                    onAddDiscount={handleAddDiscount}
-                    onDeleteDiscount={handleDeleteDiscount}
-                    onNavigateToOrder={(code: string) => {
-                      const target =
-                        state.orders.find((o) => o.shortCode === code) ||
-                        state.orders[0];
-                      if (target) {
-                        handleSelectOrder(target);
-                        setCurrentView("orders");
-                      }
-                    }}
-                  />
-                )}
               </div>
-            </>
-          )}
-        </main>
+            );
+          })()}
+
+          {/* Adaptive Grace Period Banner — shown ONLY during the 1-week grace period */}
+          {state.subscription?.inGracePeriod &&
+            !state.subscription?.gracePeriodExhausted && (
+              <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 font-black text-[11px]">
+                    ⏳ {graceCountdownLabel}
+                  </span>
+                  <span className="font-semibold">
+                    Your 1-week subscription grace period is active. Renew
+                    before it ends to keep all premium features active.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentView("subscriptions")}
+                  className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer"
+                >
+                  Renew Plan →
+                </button>
+              </div>
+            )}
+
+          {/* View Surface */}
+          <main className="flex-1 p-3 sm:p-6 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0">
+            {state.subscription?.gracePeriodExhausted &&
+            [
+              "storefront",
+              "market-boost",
+              "analytics",
+              "bookings",
+              "team",
+            ].includes(currentView) ? (
+              <div className="max-w-lg mx-auto my-12 bg-white rounded-3xl border border-rose-200/80 shadow-[0_24px_70px_-15px_rgba(15,23,42,0.12)] p-8 text-center space-y-5">
+                <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-3xl mx-auto">
+                  🔒
+                </div>
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                    1-Week Grace Period Exhausted
+                  </span>
+                  <h2 className="text-xl font-black text-slate-900">
+                    Reactivate Your Subscription to Access This Premium Feature
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    You have exhausted your 1-week grace period. To continue
+                    using premium features (Storefront Studio, Market Boost,
+                    Bookings, Team, and Advanced Analytics), please reactivate
+                    your subscription. All your products, customers, and orders
+                    remain safely preserved.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentView("subscriptions")}
+                    className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition-colors cursor-pointer"
+                  >
+                    Reactivate Subscription →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentView("overview")}
+                    className="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Back to Overview
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {error && (
+                  <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex justify-between items-center animate-popup-spring">
+                    <span>{error}</span>
+                    <button
+                      onClick={() => setError(null)}
+                      className="text-rose-500 hover:text-rose-700"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  key={`${currentView}-${settingsTab}-${profileTab}-${activeWorkspace}`}
+                  className="animate-view-transition"
+                >
+                  {currentView === "overview" && (
+                    <OverviewView
+                      analytics={state.analytics}
+                      vendor={state.vendor}
+                      workspaceRole={activeWorkspace}
+                      orders={state.orders}
+                      products={state.products}
+                      onSelectOrder={(ord) => {
+                        handleSelectOrder(ord);
+                        setCurrentView("orders");
+                      }}
+                      onViewAllOrders={() => {
+                        setOrdersFilter("ALL");
+                        handleSelectOrder(null);
+                        setCurrentView("orders");
+                      }}
+                      onNavigateToPayments={() => setCurrentView("payments")}
+                      onNavigateToNetwork={() => setCurrentView("network")}
+                      onFilterOrdersByStatus={(status) => {
+                        const target =
+                          status === "PENDING"
+                            ? "PENDING_PAYMENT"
+                            : status === "PROCESSING"
+                              ? "OUT_FOR_DELIVERY"
+                              : status;
+                        setOrdersFilter(target);
+                        handleSelectOrder(null);
+                        setCurrentView("orders");
+                      }}
+                      onNavigateToProducts={() => setCurrentView("products")}
+                      onNavigateToSettings={(tab) => {
+                        if (tab) setSettingsTab(tab);
+                        setCurrentView("settings");
+                      }}
+                      onOpenSimulator={() => setSimulatorOpen(true)}
+                      onOpenTour={() => handleOpenTour("overview")}
+                    />
+                  )}
+
+                  {currentView === "orders" && (
+                    <OrdersView
+                      orders={state.orders}
+                      products={state.products}
+                      shippingZones={state.shippingZones}
+                      discounts={state.discounts}
+                      selectedOrder={selectedOrder}
+                      vendor={state.vendor}
+                      workspaceRole={activeWorkspace}
+                      onStateChange={setState}
+                      initialStatusFilter={ordersFilter}
+                      onSelectOrder={handleSelectOrder}
+                      onSimulateTransfer={handleSimulateTransfer}
+                      onMarkDispatched={handleMarkDispatched}
+                      onRefundOrder={handleRefundOrder}
+                      onNavigateToPayments={() => setCurrentView("payments")}
+                      onNavigateToSettings={() => setCurrentView("settings")}
+                      onOpenTour={() => handleOpenTour("orders")}
+                    />
+                  )}
+
+                  {currentView === "products" && (
+                    <ProductsView
+                      products={state.products}
+                      discounts={state.discounts}
+                      vendor={state.vendor}
+                      bookingCatalogRules={state.bookingCatalogRules}
+                      suppliers={state.suppliers}
+                      resellerMirrors={state.resellerMirrors}
+                      workspaceRole={activeWorkspace}
+                      onStateChange={setState}
+                      initialTab={productsTab}
+                      initialEditResellSku={editResellSku}
+                      onConsumeEditResellSku={() => setEditResellSku(null)}
+                      onAddProduct={handleAddProduct}
+                      onUpdateProduct={handleUpdateProduct}
+                      onUpdateStock={handleUpdateStock}
+                      onDeleteProduct={handleDeleteProduct}
+                      onNavigateToNetwork={() => setCurrentView("network")}
+                      onNavigateToSettings={() => setCurrentView("settings")}
+                      onSyncWhatsAppCatalog={handleSyncWhatsAppCatalog}
+                      onOpenTour={() => handleOpenTour("products")}
+                      onNavigateToBookings={() => setCurrentView("bookings")}
+                    />
+                  )}
+
+                  {currentView === "storefront" && (
+                    <StorefrontView
+                      state={state}
+                      activeWorkspace={activeWorkspace}
+                      onStateChange={setState}
+                      onNavigateToPlans={() => setCurrentView("subscriptions")}
+                    />
+                  )}
+
+                  {currentView === "bookings" && (
+                    <BookingsView
+                      vendorSlug={state.vendor.slug}
+                      products={state.products}
+                      orders={state.orders}
+                      dbBookings={state.wholesaleBookings}
+                      bookingCatalogRules={state.bookingCatalogRules}
+                      onStateChange={setState}
+                      onNavigateToProducts={() => setCurrentView("products")}
+                      onNavigateToPayments={() => setCurrentView("payments")}
+                      onNavigateToLegalSettings={() => {
+                        setSettingsTab("legal");
+                        setCurrentView("settings");
+                      }}
+                      onOpenTour={() => handleOpenTour("bookings")}
+                    />
+                  )}
+
+                  {currentView === "network" && (
+                    <NetworkView
+                      initialTab={networkInitialTab}
+                      workspaceRole={activeWorkspace}
+                      suppliers={state.suppliers}
+                      resellerMirrors={state.resellerMirrors}
+                      availableBalanceNaira={Math.max(
+                        0,
+                        (state.analytics?.paidGrossNaira ?? 0) -
+                          (state.payoutWithdrawals || []).reduce(
+                            (sum, w) => sum + Number(w.amountNaira || 0),
+                            0,
+                          ),
+                      )}
+                      onStateChange={setState}
+                      onMirrorSupplier={handleMirrorSupplier}
+                      onMirrorProducts={(skus) => {
+                        setProductsTab("reselling");
+                        setEditResellSku(skus?.[0] ?? null);
+                        setCurrentView("products");
+                      }}
+                      onOpenTour={() => handleOpenTour("network")}
+                    />
+                  )}
+
+                  {currentView === "customers" && (
+                    <CustomersView
+                      orders={state.orders}
+                      dbCustomers={state.customers}
+                      discounts={state.discounts}
+                      onStateChange={setState}
+                      onSelectOrder={(ord) => {
+                        handleSelectOrder(ord);
+                        setCurrentView("orders");
+                      }}
+                      onNavigateToPaymentLinks={(customerName) => {
+                        setPaymentLinkCustomer(customerName);
+                        setCurrentView("payment-links");
+                      }}
+                    />
+                  )}
+
+                  {currentView === "marketing" && (
+                    <MarketingView
+                      vendor={state.vendor}
+                      products={state.products}
+                      discounts={state.discounts}
+                      activeWorkspace={activeWorkspace}
+                    />
+                  )}
+
+                  {currentView === "payments" && (
+                    <PaymentsView
+                      orders={state.orders}
+                      vendor={state.vendor}
+                      payoutWithdrawals={state.payoutWithdrawals}
+                      settlementSplitRules={state.settlementSplitRules}
+                      onSaveSplitRule={handleSaveSplitRule}
+                      initialOrderCode={selectedOrder?.shortCode}
+                      onSimulateTransfer={handleSimulateTransfer}
+                      onOpenTour={() => handleOpenTour("payments")}
+                      onNavigateToOrder={(code: string) => {
+                        const target =
+                          state.orders.find((o) => o.shortCode === code) ||
+                          state.orders[0];
+                        if (target) {
+                          handleSelectOrder(target);
+                          setCurrentView("orders");
+                        }
+                      }}
+                    />
+                  )}
+
+                  {currentView === "market-boost" && (
+                    <MarketBoostView
+                      initialTab={marketBoostInitialTab}
+                      vendorName={state.vendor.businessName}
+                      listing={state.marketBoostListing}
+                      products={state.products}
+                      suppliers={state.suppliers}
+                      resellerMirrors={state.resellerMirrors}
+                      onSaveListing={handleSaveMarketBoost}
+                    />
+                  )}
+
+                  {currentView === "analytics" && (
+                    <AnalyticsView
+                      analytics={state.analytics}
+                      orders={state.orders}
+                      products={state.products}
+                      workspaceRole={activeWorkspace}
+                      trustTier={state.trustTier}
+                      resellerMirrors={state.resellerMirrors}
+                      chatMessages={state.chatMessages}
+                      onNavigateToOrders={() => setCurrentView("orders")}
+                      onNavigateToPayments={() => setCurrentView("payments")}
+                      onNavigateToProducts={() => setCurrentView("products")}
+                      onOpenTour={() => handleOpenTour("analytics")}
+                    />
+                  )}
+
+                  {currentView === "payment-links" && (
+                    <PaymentLinksView
+                      products={state.products}
+                      orders={state.orders}
+                      shippingZones={state.shippingZones}
+                      discounts={state.discounts}
+                      paymentLinks={state.paymentLinks}
+                      onStateChange={setState}
+                      onCreatePaymentLink={handleCreatePaymentLink}
+                      onDeletePaymentLink={handleDeletePaymentLink}
+                      vendorName={state.vendor.businessName}
+                      initialCustomerName={paymentLinkCustomer}
+                    />
+                  )}
+
+                  {currentView === "team" && (
+                    <TeamView
+                      vendorName={state.vendor.businessName}
+                      workspaceRole={activeWorkspace}
+                      teamMembers={state.teamMembers}
+                      commerceEvents={state.commerceEvents}
+                      activeImpersonatedRole={impersonatedStaffRole}
+                      onImpersonateRole={setImpersonatedStaffRole}
+                      onSaveTeamMember={handleSaveTeamMember}
+                      onDeleteTeamMember={handleDeleteTeamMember}
+                      onOpenTour={() => handleOpenTour("team")}
+                    />
+                  )}
+
+                  {currentView === "verification" && (
+                    <VerificationView
+                      vendor={state.vendor}
+                      vendorName={state.vendor.businessName}
+                      whatsappPhone={state.vendor.whatsappPhone}
+                      kycSubmissions={state.kycSubmissions}
+                      onSubmitKyc={handleSubmitKyc}
+                      onBack={() => setCurrentView("overview")}
+                      onComplete={() => setCurrentView("overview")}
+                    />
+                  )}
+
+                  {currentView === "notifications" && (
+                    <NotificationsView
+                      orders={state.orders}
+                      products={state.products}
+                      chatMessages={state.chatMessages}
+                      dbNotifications={state.notifications}
+                      onSyncNotifications={handleSyncNotifications}
+                      onNavigateToOrder={(code: string) => {
+                        const target =
+                          state.orders.find((o) => o.shortCode === code) ||
+                          state.orders[0];
+                        if (target) {
+                          handleSelectOrder(target);
+                          setCurrentView("orders");
+                        }
+                      }}
+                      onNavigateToPayments={() => setCurrentView("payments")}
+                      onNavigateToProducts={() => setCurrentView("products")}
+                    />
+                  )}
+
+                  {currentView === "subscriptions" && (
+                    <SubscriptionsView
+                      vendor={state.vendor}
+                      subscription={state.subscription}
+                      trustTier={state.trustTier}
+                      onUpgradePlan={handleUpgradePlan}
+                      onNavigateToKyc={() => {
+                        setProfileTab("verification");
+                        setCurrentView("profile");
+                      }}
+                      onNavigateToBilling={() => {
+                        setProfileTab("billing");
+                        setCurrentView("profile");
+                      }}
+                    />
+                  )}
+
+                  {currentView === "profile" && (
+                    <ProfileView
+                      key={profileTab}
+                      initialTab={profileTab}
+                      vendor={state.vendor}
+                      kycSubmissions={state.kycSubmissions}
+                      subscription={state.subscription}
+                      trustTier={state.trustTier}
+                      invoices={state.platformInvoices}
+                      onUpdateProfile={handleUpdateProfile}
+                      onSubmitKyc={handleSubmitKyc}
+                      onUpgradePlan={handleUpgradePlan}
+                      onFastTrackTrustTier={handleFastTrackTrustTier}
+                    />
+                  )}
+
+                  {currentView === "settings" && (
+                    <SettingsView
+                      key={settingsTab}
+                      initialTab={settingsTab}
+                      vendor={state.vendor}
+                      workspaceRole={activeWorkspace}
+                      bookingCatalogRules={state.bookingCatalogRules}
+                      storefrontConfig={
+                        state.storefrontConfig ?? state.vendor.storefrontConfig
+                      }
+                      onStateChange={setState}
+                      shippingZones={state.shippingZones}
+                      discounts={state.discounts}
+                      chatMessages={state.chatMessages}
+                      orders={state.orders}
+                      activeBuyerSession={state.activeBuyerSession}
+                      subscription={state.subscription}
+                      trustTier={state.trustTier}
+                      invoices={state.platformInvoices}
+                      onNavigateToPlans={() => setCurrentView("subscriptions")}
+                      onUpgradePlan={handleUpgradePlan}
+                      onFastTrackTrustTier={handleFastTrackTrustTier}
+                      onSendVendorManualEcho={handleSendVendorManualEcho}
+                      onUpdateSettings={handleUpdateSettings}
+                      onAddShippingZone={handleAddShippingZone}
+                      onDeleteShippingZone={handleDeleteShippingZone}
+                      onAddDiscount={handleAddDiscount}
+                      onDeleteDiscount={handleDeleteDiscount}
+                      onNavigateToOrder={(code: string) => {
+                        const target =
+                          state.orders.find((o) => o.shortCode === code) ||
+                          state.orders[0];
+                        if (target) {
+                          handleSelectOrder(target);
+                          setCurrentView("orders");
+                        }
+                      }}
+                    />
+                  )}
+                </div>
+              </>
+            )}
+          </main>
+        </div>
+
+        {/* Omnichannel Live Interactive Simulator Drawer & Phone Mockup */}
+        <ChatDrawer
+          isOpen={simulatorOpen}
+          onClose={() => setSimulatorOpen(false)}
+          chatMessages={state.chatMessages}
+          orders={state.orders}
+          products={state.products}
+          vendor={state.vendor}
+          activeBuyerSession={state.activeBuyerSession}
+          onSendVendorKeyword={handleSendVendorKeyword}
+          onSendBuyerInquiry={handleSendBuyerInquiry}
+          onSendVendorManualEcho={handleSendVendorManualEcho}
+          onSimulateTransfer={handleSimulateTransfer}
+          onNavigateToAnalytics={() => setCurrentView("analytics")}
+          onNavigateToOrders={() => setCurrentView("orders")}
+        />
+
+        {/* Role-Aware Platform Tour Guide (Owners & Sub-Account Managers) */}
+        <PlatformTourGuide
+          isOpen={tourOpen}
+          onClose={() => setTourOpen(false)}
+          activeWorkspace={activeWorkspace}
+          impersonatedStaffRole={impersonatedStaffRole}
+          vendorName={state.vendor.businessName}
+          onNavigate={(view) => setCurrentView(view)}
+          onOpenSimulator={() => setSimulatorOpen(true)}
+          initialChapter={tourInitialChapter}
+        />
+
+        {/* Post-First-Product / Post-First-Mirror 2-Step Verification Prompt */}
+        <TwoFactorSetupModal
+          isOpen={Boolean(twoFactorPrompt)}
+          triggerReason={twoFactorPrompt || "FIRST_PRODUCT"}
+          vendor={state.vendor}
+          onClose={() => {
+            setTwoFactorPrompt(null);
+            setTwoFactorPromptDismissed(true);
+          }}
+          onStateChange={setState}
+        />
+
+        {/* Sidebar "New Order" Manual Sale & Invoice Creator Modal */}
+        <ManualOrderCreatorModal
+          isOpen={manualOrderOpen}
+          onClose={() => setManualOrderOpen(false)}
+          products={state.products}
+          shippingZones={state.shippingZones}
+          discounts={state.discounts}
+          vendorName={state.vendor.businessName}
+          onOrderCreated={(_order, nextState) => {
+            setState(nextState);
+            setManualOrderOpen(false);
+            notify.success(
+              "Order recorded and inventory updated.",
+              "Order Created",
+            );
+          }}
+        />
       </div>
-
-      {/* Omnichannel Live Interactive Simulator Drawer & Phone Mockup */}
-      <ChatDrawer
-        isOpen={simulatorOpen}
-        onClose={() => setSimulatorOpen(false)}
-        chatMessages={state.chatMessages}
-        orders={state.orders}
-        products={state.products}
-        vendor={state.vendor}
-        activeBuyerSession={state.activeBuyerSession}
-        onSendVendorKeyword={handleSendVendorKeyword}
-        onSendBuyerInquiry={handleSendBuyerInquiry}
-        onSendVendorManualEcho={handleSendVendorManualEcho}
-        onSimulateTransfer={handleSimulateTransfer}
-        onNavigateToAnalytics={() => setCurrentView("analytics")}
-        onNavigateToOrders={() => setCurrentView("orders")}
-      />
-
-      {/* Role-Aware Platform Tour Guide (Owners & Sub-Account Managers) */}
-      <PlatformTourGuide
-        isOpen={tourOpen}
-        onClose={() => setTourOpen(false)}
-        activeWorkspace={activeWorkspace}
-        impersonatedStaffRole={impersonatedStaffRole}
-        vendorName={state.vendor.businessName}
-        onNavigate={(view) => setCurrentView(view)}
-        onOpenSimulator={() => setSimulatorOpen(true)}
-        initialChapter={tourInitialChapter}
-      />
-
-      {/* Post-First-Product / Post-First-Mirror 2-Step Verification Prompt */}
-      <TwoFactorSetupModal
-        isOpen={Boolean(twoFactorPrompt)}
-        triggerReason={twoFactorPrompt || "FIRST_PRODUCT"}
-        vendor={state.vendor}
-        onClose={() => {
-          setTwoFactorPrompt(null);
-          setTwoFactorPromptDismissed(true);
-        }}
-        onStateChange={setState}
-      />
-
-      {/* Sidebar "New Order" Manual Sale & Invoice Creator Modal */}
-      <ManualOrderCreatorModal
-        isOpen={manualOrderOpen}
-        onClose={() => setManualOrderOpen(false)}
-        products={state.products}
-        shippingZones={state.shippingZones}
-        discounts={state.discounts}
-        vendorName={state.vendor.businessName}
-        onOrderCreated={(_order, nextState) => {
-          setState(nextState);
-          setManualOrderOpen(false);
-          notify.success(
-            "Order recorded and inventory updated.",
-            "Order Created",
-          );
-        }}
-      />
-    </div>
+    </SecurityModalsProvider>
   );
 }

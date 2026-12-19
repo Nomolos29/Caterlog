@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { api } from "@/lib/api";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 
 /**
  * Real scannable ISO/IEC 18004 QR Code for otpauth:// URI
@@ -54,24 +54,28 @@ export function GoogleAuthenticatorLinkingModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(30 - (Math.floor(Date.now() / 1000) % 30));
 
+  const { setupGoogleAuthenticator, verifyGoogleAuthenticator } =
+    useTeamAndSecurity({
+      notifyOnError: false,
+      onError: (err) => setErrorMsg(err.message),
+    });
+
   const fetchProvisioning = async (forceNew = false) => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await api.setupGoogleAuthenticator({
+      const res = await setupGoogleAuthenticator({
         email,
         businessName,
         forceNew,
       });
-      setSecret(res.secret);
-      setFormattedSecret(res.formattedSecret);
-      setOtpauthUrl(res.otpauthUrl);
-      setAccountLabel(res.accountLabel);
-      setLiveHelperCode(res.currentCode);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Could not initialize Google Authenticator setup."
-      );
+      if (res) {
+        setSecret(res.secret);
+        setFormattedSecret(res.formattedSecret);
+        setOtpauthUrl(res.otpauthUrl);
+        setAccountLabel(res.accountLabel);
+        setLiveHelperCode(res.currentCode);
+      }
     } finally {
       setLoading(false);
     }
@@ -88,14 +92,17 @@ export function GoogleAuthenticatorLinkingModal({
       const rem = 30 - (Math.floor(Date.now() / 1000) % 30);
       setSecondsLeft(rem);
       if (rem === 30 && secret) {
-        void api
-          .setupGoogleAuthenticator({ email, businessName, forceNew: false })
-          .then((res) => setLiveHelperCode(res.currentCode))
-          .catch(() => {});
+        void setupGoogleAuthenticator({
+          email,
+          businessName,
+          forceNew: false,
+        }).then((res) => {
+          if (res) setLiveHelperCode(res.currentCode);
+        });
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [secret, email, businessName]);
+  }, [secret, email, businessName, setupGoogleAuthenticator]);
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,13 +115,13 @@ export function GoogleAuthenticatorLinkingModal({
     setVerifying(true);
     setErrorMsg(null);
     try {
-      const res = await api.verifyGoogleAuthenticator({
+      const res = await verifyGoogleAuthenticator({
         code: clean,
         secret,
         email,
         purpose,
       });
-      if (res.verified) {
+      if (res?.verified) {
         onVerified({
           code: clean,
           secret,
@@ -122,12 +129,6 @@ export function GoogleAuthenticatorLinkingModal({
           vendor: res.vendor,
         });
       }
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : "Invalid 6-digit Google Authenticator code. Please try again."
-      );
     } finally {
       setVerifying(false);
     }

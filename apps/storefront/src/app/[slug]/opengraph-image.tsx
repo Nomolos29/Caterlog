@@ -9,7 +9,9 @@ export const contentType = "image/png";
 const API_BASE = (
   process.env.NEXT_PUBLIC_API_BASE_URL ||
   process.env.API_BASE_URL ||
-  "https://caterlog-backend.vercel.app"
+  (process.env.NODE_ENV === "production"
+    ? "https://caterlog-backend.vercel.app"
+    : "http://127.0.0.1:4000")
 ).replace(/\/+$/, "");
 
 interface OgStorefrontData {

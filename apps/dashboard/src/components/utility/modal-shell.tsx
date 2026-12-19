@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Button from "./button";
 
 export type ModalSize = "sm" | "md" | "lg" | "xl" | "2xl";
@@ -16,6 +17,7 @@ const SIZE_CLASSES: Record<ModalSize, string> = {
 export interface ModalShellProps {
   open: boolean;
   onClose: () => void;
+  badge?: ReactNode;
   title?: ReactNode;
   subtitle?: ReactNode;
   icon?: ReactNode;
@@ -27,11 +29,18 @@ export interface ModalShellProps {
   showCloseButton?: boolean;
   maxHeightClassName?: string;
   className?: string;
+  portal?: boolean;
+  overlayClassName?: string;
+  panelClassName?: string;
+  headerClassName?: string;
+  bodyClassName?: string;
+  header?: ReactNode;
 }
 
 export function ModalShell({
   open,
   onClose,
+  badge,
   title,
   subtitle,
   icon,
@@ -41,8 +50,14 @@ export function ModalShell({
   closeOnBackdrop = true,
   closeOnEscape = true,
   showCloseButton = true,
-  maxHeightClassName = "max-h-[90vh]",
+  maxHeightClassName = "sm:max-h-[90dvh]",
   className = "",
+  portal = true,
+  overlayClassName,
+  panelClassName,
+  headerClassName,
+  bodyClassName,
+  header,
 }: ModalShellProps) {
   useEffect(() => {
     if (!open || !closeOnEscape) return;
@@ -53,11 +68,23 @@ export function ModalShell({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, closeOnEscape, onClose]);
 
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
   if (!open) return null;
 
-  return (
+  const node = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+      className={
+        overlayClassName ??
+        "fixed inset-0 z-50 bg-slate-900/30 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden animate-backdrop-fade"
+      }
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
@@ -67,19 +94,34 @@ export function ModalShell({
       }}
     >
       <div
-        className={`bg-white rounded-3xl w-full ${SIZE_CLASSES[size]} ${maxHeightClassName} flex flex-col shadow-2xl border border-gray-100 overflow-hidden ${className}`}
+        className={
+          panelClassName ??
+          `bg-white rounded-none sm:rounded-[28px] w-full ${SIZE_CLASSES[size]} h-[100dvh] sm:h-auto ${maxHeightClassName} flex flex-col shadow-2xl border-0 sm:border border-gray-200 overflow-hidden animate-popup-spring ${className}`
+        }
       >
-        {(title || subtitle || showCloseButton) && (
-          <div className="flex items-start justify-between gap-3 px-6 py-4 border-b border-gray-100 shrink-0">
+        {header ? (
+          header
+        ) : badge || title || subtitle || showCloseButton ? (
+          <div
+            className={
+              headerClassName ??
+              "px-5 sm:px-7 py-4 border-b border-gray-200 bg-gray-50 flex items-center justify-between gap-3 shrink-0"
+            }
+          >
             <div className="flex items-start gap-3 min-w-0">
               {icon && (
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
                   {icon}
                 </div>
               )}
               <div className="min-w-0">
+                {badge && (
+                  <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#0d5c3a] border border-emerald-200 mb-1">
+                    {badge}
+                  </span>
+                )}
                 {title && (
-                  <h3 className="text-sm sm:text-base font-bold text-gray-900 truncate">
+                  <h3 className="text-base sm:text-lg font-extrabold text-gray-900 leading-snug">
                     {title}
                   </h3>
                 )}
@@ -89,35 +131,46 @@ export function ModalShell({
               </div>
             </div>
             {showCloseButton && (
-              <Button
-                variant="ghost"
-                size="icon"
+              <button
+                type="button"
                 aria-label="Close modal"
                 onClick={onClose}
-                className="shrink-0 -mr-1.5 -mt-1 text-gray-400 hover:text-gray-700"
+                className="w-8 h-8 rounded-full bg-white border border-gray-200 hover:bg-gray-100 text-gray-600 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0 transition-colors"
               >
                 ✕
-              </Button>
+              </button>
             )}
           </div>
-        )}
+        ) : null}
 
-        <div className="p-6 overflow-y-auto flex-1">{children}</div>
+        <div
+          className={
+            bodyClassName ?? "flex-1 overflow-y-auto p-5 sm:p-7 space-y-5 text-xs"
+          }
+        >
+          {children}
+        </div>
 
         {footer && (
-          <div className="px-6 py-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2.5 shrink-0">
+          <div className="px-5 sm:px-7 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-2.5 shrink-0">
             {footer}
           </div>
         )}
       </div>
     </div>
   );
+
+  if (portal && typeof document !== "undefined") {
+    return createPortal(node, document.body);
+  }
+  return node;
 }
 
 export interface ConfirmDialogProps {
   open: boolean;
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
+  badge?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   confirmLabel?: string;
@@ -131,6 +184,7 @@ export function ConfirmDialog({
   open,
   onClose,
   onConfirm,
+  badge,
   title,
   description,
   confirmLabel = "Confirm",
@@ -143,6 +197,7 @@ export function ConfirmDialog({
     <ModalShell
       open={open}
       onClose={loading ? () => {} : onClose}
+      badge={badge}
       title={title}
       size="sm"
       closeOnBackdrop={!loading}

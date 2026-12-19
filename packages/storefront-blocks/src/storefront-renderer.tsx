@@ -14,6 +14,7 @@ import type {
   StudioSectionId,
 } from "./types";
 import {
+  resolveHeadingFontStyle,
   resolveRadiusClass,
   resolveSurfacePalette,
   type StorefrontConfig,
@@ -32,13 +33,17 @@ import {
   type StorefrontCartItem,
 } from "./checkout-section";
 import { StorefrontCatalogSection } from "./catalog-section";
+import {
+  PublicAppointmentStatusCard,
+  StorefrontSchedulerSection,
+} from "./scheduler-section";
 import { StorefrontCategoryBentoSection } from "./category-bento-section";
 import { StorefrontHeaderSection } from "./header-section";
 import {
   StorefrontHeroSection,
   StorefrontShopBannerSection,
 } from "./hero-section";
-import { StorefrontButton, StorefrontSectionHeading } from "./primitives";
+import { StorefrontButton, StorefrontSectionHeading, resolveStorefrontImageUrl } from "./primitives";
 import { StorefrontProductCard } from "./product-card";
 
 export interface StorefrontRendererProps {
@@ -77,6 +82,7 @@ export function StorefrontRenderer({
   marketing,
 }: StorefrontRendererProps) {
   const palette = resolveSurfacePalette(config.theme.surfaceMode);
+  const headingFont = resolveHeadingFontStyle(config.theme.fontPairing);
   const cardRadius = resolveRadiusClass(config.theme.borderRadius, "card");
   const isVerified = vendor.verificationStatus === "VERIFIED";
 
@@ -139,7 +145,7 @@ export function StorefrontRenderer({
     const reqPage = params.get("page") as StorefrontActivePage | null;
     if (
       reqPage &&
-      ["home", "shop", "collections", "about", "checkout", "track"].includes(reqPage)
+      ["home", "shop", "collections", "about", "checkout", "track", "book"].includes(reqPage)
     ) {
       setActivePage(reqPage);
     }
@@ -243,33 +249,39 @@ export function StorefrontRenderer({
       const raw = window.localStorage.getItem(cartStorageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as Array<{
-          productId: string;
-          productSku: string;
+          productId?: string;
+          productSku?: string;
           variantId?: string;
           selectedColor?: string;
           quantity: number;
+          // Legacy shape (older product page saved full objects)
+          product?: { id?: string; skuCode?: string; name?: string };
+          variant?: { id?: string };
         }>;
         if (Array.isArray(parsed) && parsed.length > 0) {
           const restored: StorefrontCartItem[] = [];
           const droppedNames: string[] = [];
           for (const saved of parsed) {
+            const savedProductId = saved.productId || saved.product?.id || "";
+            const savedSku = (saved.productSku || saved.product?.skuCode || "").toUpperCase();
+            const savedVariantId = saved.variantId || saved.variant?.id;
             const matchedProd = products.find(
               (p) =>
-                p.id === saved.productId ||
-                p.skuCode.toUpperCase() === (saved.productSku || "").toUpperCase()
+                (savedProductId && p.id === savedProductId) ||
+                (savedSku && p.skuCode.toUpperCase() === savedSku)
             );
             if (!matchedProd || matchedProd.availableStock <= 0) {
-              if (saved.productSku) droppedNames.push(saved.productSku);
+              if (savedSku || saved.product?.name) droppedNames.push(saved.product?.name || savedSku);
               continue;
             }
-            const matchedVar = saved.variantId
-              ? matchedProd.variants?.find((v) => v.id === saved.variantId)
+            const matchedVar = savedVariantId
+              ? matchedProd.variants?.find((v) => v.id === savedVariantId)
               : undefined;
             restored.push({
               product: matchedProd,
               variant: matchedVar,
               selectedColor: saved.selectedColor,
-              quantity: Math.min(Math.max(1, saved.quantity), matchedProd.availableStock),
+              quantity: Math.min(Math.max(1, Number(saved.quantity) || 1), Math.max(1, matchedProd.availableStock)),
             });
           }
           setCart(restored);
@@ -366,6 +378,7 @@ export function StorefrontRenderer({
 
   const [trackCodeInput, setTrackCodeInput] = useState("");
   const [trackedReceipt, setTrackedReceipt] = useState<StorefrontOrderReceipt | null>(null);
+  const [trackedAppointmentCode, setTrackedAppointmentCode] = useState<string | null>(null);
   const [trackError, setTrackError] = useState<string | null>(null);
   const [trackLoading, setTrackLoading] = useState(false);
 
@@ -374,7 +387,8 @@ export function StorefrontRenderer({
       config.mode === "STOREFRONT_ONLY" &&
       activePage !== "shop" &&
       activePage !== "checkout" &&
-      activePage !== "track"
+      activePage !== "track" &&
+      activePage !== "book"
     ) {
       setActivePage("shop");
     } else if (
@@ -477,8 +491,14 @@ export function StorefrontRenderer({
     e.preventDefault();
     const clean = trackCodeInput.trim().toUpperCase();
     if (!clean) return;
-    setTrackLoading(true);
     setTrackError(null);
+    if (clean.startsWith("APT-")) {
+      setTrackedReceipt(null);
+      setTrackedAppointmentCode(clean);
+      return;
+    }
+    setTrackedAppointmentCode(null);
+    setTrackLoading(true);
     try {
       const res = await fetch(
         `${apiBaseUrl}/api/v1/public/orders/${encodeURIComponent(clean)}`
@@ -577,6 +597,7 @@ export function StorefrontRenderer({
           businessName={vendor.businessName}
           isVerified={isVerified}
           mode={config.mode}
+          canSchedule={vendor.role !== "reseller"}
           variant={config.headerVariant}
           theme={config.theme}
           showAnnouncementBar={config.visibility.showAnnouncementBar}
@@ -626,8 +647,8 @@ export function StorefrontRenderer({
         {activePage === "track" && (
           <section className="max-w-2xl mx-auto px-4 sm:px-8 py-14">
             <StorefrontSectionHeading
-              title="Track Your Order & Live Delivery Status"
-              subtitle="Enter your Order Reference (e.g. ORD-101) to view your itemized receipt, payment confirmation, and courier dispatch status."
+              title="Track Your Order or Appointment"
+              subtitle="Enter your Order Reference (e.g. ORD-101) or Appointment Code (e.g. APT-7K4M92) to view live status, reschedule, or print your receipt."
               styleVariant="clean-centered"
               theme={config.theme}
             />
@@ -644,7 +665,7 @@ export function StorefrontRenderer({
                   type="text"
                   value={trackCodeInput}
                   onChange={(e) => setTrackCodeInput(e.target.value.toUpperCase())}
-                  placeholder="Enter Order Reference (e.g. ORD-101)"
+                  placeholder="Enter ORD-... or APT-... code"
                   className="flex-1 px-4 py-3 text-sm font-mono font-bold rounded-xl border bg-transparent focus:outline-none"
                   style={{
                     borderColor: palette.borderSubtle,
@@ -658,13 +679,23 @@ export function StorefrontRenderer({
                   size="lg"
                   disabled={trackLoading}
                 >
-                  {trackLoading ? "Searching..." : "Track Order →"}
+                  {trackLoading ? "Searching..." : "Track Status →"}
                 </StorefrontButton>
               </div>
               {trackError && (
                 <p className="text-xs font-semibold text-red-500">{trackError}</p>
               )}
             </form>
+
+            {trackedAppointmentCode && (
+              <div className="mt-6">
+                <PublicAppointmentStatusCard
+                  bookingCode={trackedAppointmentCode}
+                  apiBaseUrl={apiBaseUrl}
+                  theme={config.theme}
+                />
+              </div>
+            )}
 
             {trackedReceipt && (
               <div
@@ -808,6 +839,21 @@ export function StorefrontRenderer({
               </div>
             )}
           </section>
+        )}
+
+        {/* ===================================================================
+            PAGE B2: BOOKING / SCHEDULING (`book`)
+           =================================================================== */}
+        {activePage === "book" && (
+          <StorefrontSchedulerSection
+            vendor={vendor}
+            config={config}
+            products={products}
+            apiBaseUrl={apiBaseUrl}
+            isStudioMode={isStudioMode}
+            onOpenProduct={handleOpenProduct}
+            onBrowseCatalog={() => setActivePage("shop")}
+          />
         )}
 
         {/* ===================================================================

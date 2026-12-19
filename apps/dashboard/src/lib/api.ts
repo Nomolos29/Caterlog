@@ -1,3 +1,4 @@
+import { sanitizeVendorState, setActiveTenantId } from "./api-guards";
 import type {
   CourierShipmentReceipt,
   Discount,
@@ -148,7 +149,12 @@ export function setStoredSessionToken(token: string | null): void {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+
+async function request<T>(
+  path: string,
+  init?: RequestInit & { timeoutMs?: number },
+): Promise<T> {
   const token = getStoredSessionToken();
   const baseUrl = getApiBaseUrl();
   const primaryUrl = path.startsWith("http") ? path : `${baseUrl}${path}`;
@@ -158,9 +164,28 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...(init?.headers ?? {}),
   };
 
+  const timeoutMs = init?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const controller = new AbortController();
+  const externalSignal = init?.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+  const timer =
+    typeof window !== "undefined" && timeoutMs > 0
+      ? window.setTimeout(() => controller.abort(), timeoutMs)
+      : undefined;
+
+  const { timeoutMs: _omitTimeout, ...fetchInit } = init ?? {};
+
   try {
     const response = await fetch(primaryUrl, {
-      ...init,
+      ...fetchInit,
+      signal: controller.signal,
       headers,
       credentials: "include",
       cache: "no-store",
@@ -177,13 +202,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (!response.ok) {
       if (response.status === 401 && typeof window !== "undefined") {
         setStoredSessionToken(null);
+        setActiveTenantId(null);
+        window.dispatchEvent(new CustomEvent("caterlog:session-expired"));
+      }
+      if (response.status === 403 && typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("caterlog:permission-denied", {
+            detail: { path },
+          }),
+        );
       }
       if (response.status === 423 && typeof window !== "undefined") {
         const detail =
           data && typeof data === "object"
             ? (data as { standbyExpiresAt?: string; hasSecurityPin?: boolean })
             : {};
-        window.dispatchEvent(new CustomEvent("caterlog:standby-locked", { detail }));
+        window.dispatchEvent(
+          new CustomEvent("caterlog:standby-locked", { detail }),
+        );
       }
       const message =
         data && typeof data === "object" && "error" in data
@@ -194,16 +230,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
     return data as T;
   } catch (err) {
-    // Local-dev only: if same-origin relative fetch failed, retry the API directly on :4000.
-    // On deployed hosts this URL does not exist (and would only add misleading mixed-content errors).
+    // Only retry localhost:4000 on genuine network errors (never on ApiError HTTP responses or aborts).
+    const isHttpError = err instanceof ApiError;
+    const isAbortError = err instanceof DOMException && err.name === "AbortError";
     const isLocalHost =
       typeof window !== "undefined" &&
-      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-    if (isLocalHost && !path.startsWith("http")) {
+      (window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1");
+
+    if (!isHttpError && !isAbortError && isLocalHost && !path.startsWith("http")) {
       try {
         const fallbackUrl = `http://${window.location.hostname}:4000${path}`;
         const fallbackResponse = await fetch(fallbackUrl, {
-          ...init,
+          ...fetchInit,
           headers,
           credentials: "include",
           cache: "no-store",
@@ -221,6 +260,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       }
     }
     throw err;
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }
 
@@ -251,8 +295,16 @@ export const api = {
     return `${API_BASE_URL}/og/product/${encodeURIComponent(sku)}${query}`;
   },
 
-  getState(): Promise<VendorState> {
-    return request<VendorState>("/api/v1/vendor/state");
+  async getState(signal?: AbortSignal): Promise<VendorState> {
+    const raw = await request<VendorState>("/api/v1/vendor/state", { signal });
+    return sanitizeVendorState(raw);
+  },
+
+  uploadMedia(dataUrl: string, mediaId?: string): Promise<{ url: string; mediaId?: string }> {
+    return request<{ url: string; mediaId?: string }>("/api/v1/media/upload", {
+      method: "POST",
+      ...jsonBody({ dataUrl, ...(mediaId ? { mediaId } : {}) }),
+    });
   },
 
   updateSettings(input: {
@@ -542,6 +594,10 @@ export const api = {
     });
   },
 
+  getVendorBookings(): Promise<{ bookings: import("./types").WholesaleBookingItem[]; rules: any }> {
+    return request("/api/v1/vendor/bookings");
+  },
+
   saveWholesaleBooking(
     input: Partial<import("./types").WholesaleBookingItem> & {
       productSku: string;
@@ -608,9 +664,13 @@ export const api = {
     );
   },
 
-  getOrderWaybill(shortCode: string): Promise<{ waybill: OrderWaybill }> {
+  getOrderWaybill(
+    shortCode: string,
+    signal?: AbortSignal
+  ): Promise<{ waybill: OrderWaybill }> {
     return request<{ waybill: OrderWaybill }>(
-      `/api/v1/vendor/orders/${encodeURIComponent(shortCode)}/waybill`
+      `/api/v1/vendor/orders/${encodeURIComponent(shortCode)}/waybill`,
+      { signal }
     );
   },
 
@@ -1459,7 +1519,9 @@ export const api = {
   },
 
   updateFeatureFlags(
-    input: Partial<import("./types").VendorFeatureFlags>
+    input: Partial<import("./types").VendorFeatureFlags> & {
+      securityPin?: string;
+    }
   ): Promise<{
     status: string;
     featureFlags: import("./types").VendorFeatureFlags;
@@ -1726,7 +1788,7 @@ export const api = {
     });
   },
 
-  getMarketingOverview(): Promise<{
+  getMarketingOverview(signal?: AbortSignal): Promise<{
     marketing: {
       subscribers: Array<{
         id: string;
@@ -1913,7 +1975,7 @@ export const api = {
       }>;
     };
   }> {
-    return request("/api/v1/vendor/marketing/overview", { method: "GET" });
+    return request("/api/v1/vendor/marketing/overview", { method: "GET", signal });
   },
 
   addMarketingSubscriber(input: {
@@ -2176,6 +2238,316 @@ export const api = {
       method: "DELETE",
     });
   },
+
+  getVendorScheduler(
+    signalOrQuery?:
+      | AbortSignal
+      | { limit?: number; offset?: number; signal?: AbortSignal }
+  ): Promise<VendorSchedulerBundleResponse> {
+    const isSignal =
+      signalOrQuery &&
+      typeof (signalOrQuery as AbortSignal).aborted === "boolean";
+    const signal = isSignal
+      ? (signalOrQuery as AbortSignal)
+      : (signalOrQuery as { signal?: AbortSignal } | undefined)?.signal;
+    const limit = !isSignal
+      ? (signalOrQuery as { limit?: number } | undefined)?.limit
+      : undefined;
+    const offset = !isSignal
+      ? (signalOrQuery as { offset?: number } | undefined)?.offset
+      : undefined;
+    const qs = new URLSearchParams();
+    if (typeof limit === "number" && limit > 0) qs.set("limit", String(limit));
+    if (typeof offset === "number" && offset >= 0)
+      qs.set("offset", String(offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request(`/api/v1/vendor/scheduler${suffix}`, {
+      method: "GET",
+      signal,
+    });
+  },
+
+  getAppointmentCalendarIcsUrl(bookingCode: string): string {
+    return `${getApiBaseUrl().replace(/\/+$/, "")}/api/v1/public/appointments/${encodeURIComponent(bookingCode.trim())}/calendar.ics`;
+  },
+
+  saveSchedulerService(input: {
+    id?: string;
+    name: string;
+    category?: string;
+    description?: string;
+    imageUrl?: string;
+    imageGallery?: string[];
+    durationMinutes?: number;
+    bufferMinutes?: number;
+    slotCapacity?: number;
+    priceNaira?: number;
+    depositNaira?: number;
+    depositHoldMinutes?: number;
+    minNoticeHours?: number;
+    maxAdvanceDays?: number;
+    cancelCutoffHours?: number;
+    customHours?: VendorSchedulerBundleResponse["availability"] | null;
+    locationType?: "IN_STORE" | "ONLINE" | "HOME_VISIT";
+    locationDetails?: string;
+    autoConfirm?: boolean;
+    isActive?: boolean;
+    sortOrder?: number;
+  }): Promise<
+    VendorSchedulerBundleResponse & {
+      status: string;
+      service: VendorSchedulerBundleResponse["services"][number];
+    }
+  > {
+    return request("/api/v1/vendor/scheduler/services", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteSchedulerService(
+    serviceId: string
+  ): Promise<VendorSchedulerBundleResponse & { status: string }> {
+    return request(
+      `/api/v1/vendor/scheduler/services/${encodeURIComponent(serviceId)}`,
+      { method: "DELETE" }
+    );
+  },
+
+  saveSchedulerAvailability(
+    rules: Array<{
+      dayOfWeek: number;
+      startTime: string;
+      endTime: string;
+      breakStartTime?: string;
+      breakEndTime?: string;
+      isOpen: boolean;
+    }>
+  ): Promise<{
+    status: string;
+    availability: VendorSchedulerBundleResponse["availability"];
+  }> {
+    return request("/api/v1/vendor/scheduler/availability", {
+      method: "PUT",
+      ...jsonBody({ rules }),
+    });
+  },
+
+  saveSchedulerDateOverride(input: {
+    date: string;
+    isClosed: boolean;
+    startTime?: string;
+    endTime?: string;
+    reason?: string;
+  }): Promise<
+    VendorSchedulerBundleResponse & {
+      status: string;
+      override: VendorSchedulerBundleResponse["dateOverrides"][number];
+    }
+  > {
+    return request("/api/v1/vendor/scheduler/date-overrides", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  deleteSchedulerDateOverride(
+    idOrDate: string
+  ): Promise<VendorSchedulerBundleResponse & { status: string }> {
+    return request(
+      `/api/v1/vendor/scheduler/date-overrides/${encodeURIComponent(idOrDate)}`,
+      { method: "DELETE" }
+    );
+  },
+
+  createSchedulerAppointment(input: {
+    serviceId: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail?: string;
+    appointmentDate: string;
+    startTime: string;
+    partySize?: number;
+    notes?: string;
+    forceOverride?: boolean;
+  }): Promise<
+    VendorSchedulerBundleResponse & {
+      status: string;
+      manageToken?: string;
+      appointment: VendorSchedulerBundleResponse["appointments"][number];
+    }
+  > {
+    return request("/api/v1/vendor/scheduler/appointments", {
+      method: "POST",
+      ...jsonBody(input),
+    });
+  },
+
+  updateSchedulerAppointment(
+    appointmentIdOrCode: string,
+    updates: {
+      status?:
+        | "DEPOSIT_PENDING"
+        | "PENDING"
+        | "CONFIRMED"
+        | "RESCHEDULED"
+        | "COMPLETED"
+        | "CANCELLED"
+        | "NO_SHOW"
+        | "EXPIRED";
+      appointmentDate?: string;
+      startTime?: string;
+      notes?: string;
+      cancelReason?: string;
+      depositAction?: "MARK_PAID" | "REFUND" | "FORFEIT";
+      checkIn?: boolean;
+      forceOverride?: boolean;
+    }
+  ): Promise<
+    VendorSchedulerBundleResponse & {
+      status: string;
+      appointment: VendorSchedulerBundleResponse["appointments"][number];
+    }
+  > {
+    return request(
+      `/api/v1/vendor/scheduler/appointments/${encodeURIComponent(appointmentIdOrCode)}`,
+      {
+        method: "PATCH",
+        ...jsonBody(updates),
+      }
+    );
+  },
 };
+
+export interface VendorSchedulerBundleResponse {
+  services: Array<{
+    id: string;
+    vendorId: string;
+    name: string;
+    category: string;
+    description: string;
+    imageUrl: string;
+    imageGallery: string[];
+    durationMinutes: number;
+    bufferMinutes: number;
+    slotCapacity: number;
+    priceKobo: string;
+    priceNaira: number;
+    priceFormatted: string;
+    depositKobo: string;
+    depositNaira: number;
+    depositFormatted: string;
+    requiresDeposit: boolean;
+    depositHoldMinutes: number;
+    minNoticeHours: number;
+    maxAdvanceDays: number;
+    cancelCutoffHours: number;
+    customHours: Array<{
+      id?: string;
+      dayOfWeek: number;
+      dayLabel: string;
+      startTime: string;
+      endTime: string;
+      breakStartTime: string;
+      breakEndTime: string;
+      isOpen: boolean;
+    }> | null;
+    locationType: "IN_STORE" | "ONLINE" | "HOME_VISIT";
+    locationDetails: string;
+    autoConfirm: boolean;
+    isActive: boolean;
+    sortOrder: number;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  availability: Array<{
+    id?: string;
+    dayOfWeek: number;
+    dayLabel: string;
+    startTime: string;
+    endTime: string;
+    breakStartTime: string;
+    breakEndTime: string;
+    isOpen: boolean;
+  }>;
+  dateOverrides: Array<{
+    id: string;
+    date: string;
+    isClosed: boolean;
+    startTime: string;
+    endTime: string;
+    reason: string;
+  }>;
+  appointments: Array<{
+    id: string;
+    vendorId: string;
+    serviceId: string;
+    customerId: string | null;
+    serviceName: string;
+    serviceImageUrl: string;
+    serviceCategory: string;
+    durationMinutes: number;
+    locationType: "IN_STORE" | "ONLINE" | "HOME_VISIT";
+    locationDetails: string;
+    bookingCode: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail: string;
+    appointmentDate: string;
+    startTime: string;
+    endTime: string;
+    timezone?: string;
+    partySize: number;
+    status:
+      | "DEPOSIT_PENDING"
+      | "PENDING"
+      | "CONFIRMED"
+      | "RESCHEDULED"
+      | "COMPLETED"
+      | "CANCELLED"
+      | "NO_SHOW"
+      | "EXPIRED";
+    checkedInAt?: string;
+    auditLog?: Array<{
+      at: string;
+      actor: "CUSTOMER" | "VENDOR" | "SYSTEM";
+      action: string;
+      detail: string;
+    }>;
+    priceKobo: string;
+    priceNaira: number;
+    priceFormatted: string;
+    depositKobo: string;
+    depositNaira: number;
+    depositFormatted: string;
+    depositStatus: "NONE" | "PENDING" | "PAID" | "REFUNDED" | "FORFEITED";
+    depositPaidKobo: string;
+    depositPaidNaira: number;
+    depositPaidFormatted: string;
+    remainingBalanceNaira: number;
+    remainingBalanceFormatted: string;
+    depositPaidAt?: string;
+    depositExpiresAt?: string;
+    paymentMethod: string;
+    paymentReference: string;
+    invoiceReference: string;
+    notes: string;
+    cancelReason: string;
+    rescheduleCount: number;
+    confirmedAt?: string;
+    cancelledAt?: string;
+    createdAt: string;
+    updatedAt: string;
+    customerSummary?: {
+      id: string;
+      totalOrdersCount: number;
+      lifetimeSpendNaira: number;
+      lifetimeSpendFormatted: string;
+      isVerifiedCustomer: boolean;
+    } | null;
+  }>;
+  totalAppointments?: number;
+  hasMore?: boolean;
+}
 
 export type { Order };

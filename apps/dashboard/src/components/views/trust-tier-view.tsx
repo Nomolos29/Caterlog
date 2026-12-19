@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { useAsyncMutation } from "@/hooks/use-async";
+import { Button, StatusBadge } from "@/components/utility";
+import { notify } from "@/components/utility/feedback-provider";
 import type { VendorProfile, TrustTierInfo } from "@/lib/types";
-import { ShieldCheckIcon, SparklesIcon, CheckIcon } from "../icons";
+import { ShieldCheckIcon, SparklesIcon } from "../icons";
 
 interface TrustTierViewProps {
   vendor: VendorProfile;
@@ -31,9 +34,28 @@ export function TrustTierView({
       canFastTrackLevel2: true,
     };
 
-  const [cacNumberInput, setCacNumberInput] = useState(vendor.cacNumber || "RC-1849202");
-  const [fastTracking, setFastTracking] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [cacNumberInput, setCacNumberInput] = useState(
+    vendor.cacNumber || "RC-1849202",
+  );
+  const onFastTrackRef = useRef(onFastTrack);
+  onFastTrackRef.current = onFastTrack;
+
+  const fastTrackMutation = useAsyncMutation(
+    async (cacNum: string) => {
+      if (!onFastTrackRef.current) return false;
+      const ok = await onFastTrackRef.current(cacNum);
+      if (ok) {
+        notify.success(
+          "Fast-Track approved! Account upgraded to Level 2: Instant 0-Second Settlement.",
+        );
+      }
+      return ok;
+    },
+    {
+      fallbackErrorMessage:
+        "Could not verify CAC fast-track request. Please try again.",
+    },
+  );
 
   const handleFastTrackSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,32 +63,19 @@ export function TrustTierView({
       if (onNavigateToKyc) onNavigateToKyc();
       return;
     }
-    setFastTracking(true);
-    try {
-      const ok = await onFastTrack(cacNumberInput.trim());
-      if (ok) {
-        setToastMessage("Fast-Track approved! Account upgraded to Level 2: Instant 0-Second Settlement.");
-        setTimeout(() => setToastMessage(null), 4000);
-      }
-    } finally {
-      setFastTracking(false);
-    }
+    await fastTrackMutation.run(cacNumberInput.trim());
   };
 
   const progressPercent = Math.min(
     100,
-    Math.round((currentTier.completedCleanOrders / currentTier.requiredOrdersForNextTier) * 100)
+    Math.round(
+      (currentTier.completedCleanOrders / currentTier.requiredOrdersForNextTier) *
+        100,
+    ),
   );
 
   return (
     <div className="space-y-6 text-gray-900 max-w-5xl">
-      {/* Toast */}
-      {toastMessage && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-2xl flex items-center gap-2 shadow-xs animate-in fade-in duration-200">
-          <span>✓</span>
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header Banner */}
       <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5">
@@ -77,9 +86,7 @@ export function TrustTierView({
           <div>
             <div className="flex items-center gap-2.5">
               <h2 className="text-lg font-bold text-gray-900">Dynamic Trust-Tiered Settlement</h2>
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                {currentTier.tierName}
-              </span>
+              <StatusBadge label={currentTier.tierName} tone="success" />
             </div>
             <p className="text-xs text-gray-500 mt-1 max-w-2xl leading-relaxed">
               We never freeze merchant restock capital indefinitely. Payout release speed automatically accelerates
@@ -315,27 +322,24 @@ export function TrustTierView({
               placeholder="e.g. RC-1849202 or BN-3948102"
               className="flex-1 px-4 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-mono uppercase focus:outline-none focus:border-indigo-600 shadow-2xs"
             />
-            <button
+            <Button
               type="submit"
-              disabled={fastTracking}
-              className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2 shrink-0"
+              variant="solid"
+              size="md"
+              loading={fastTrackMutation.loading}
+              loadingText="Verifying with CAC..."
+              className="!bg-indigo-600 hover:!bg-indigo-700 shrink-0"
             >
-              {fastTracking ? (
-                <span>Verifying with CAC...</span>
-              ) : (
-                <>
-                  <span>Fast-Track to Level 2</span>
-                  <span>→</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
+              Fast-Track to Level 2 →
+            </Button>
+            <Button
+              variant="default"
+              size="md"
               onClick={onNavigateToKyc}
-              className="px-4 py-2.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer shrink-0"
+              className="shrink-0"
             >
               Upload CAC in KYC Tab
-            </button>
+            </Button>
           </form>
         </div>
       )}

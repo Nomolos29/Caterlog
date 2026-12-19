@@ -14,6 +14,7 @@ export interface StorefrontHeaderProps {
   businessName: string;
   isVerified: boolean;
   mode: StorefrontMode;
+  canSchedule?: boolean;
   variant: HeaderVariantId;
   theme: StorefrontThemeTokens;
   showAnnouncementBar: boolean;
@@ -30,6 +31,7 @@ export function StorefrontHeaderSection({
   businessName,
   isVerified,
   mode,
+  canSchedule = true,
   variant,
   theme,
   showAnnouncementBar,
@@ -53,10 +55,16 @@ export function StorefrontHeaderSection({
           { id: "shop", label: "Shop" },
           { id: "collections", label: "Lookbook" },
           { id: "about", label: "Our Story" },
+          ...(canSchedule
+            ? [{ id: "book" as const, label: "Book / Schedule" }]
+            : []),
           { id: "track", label: "Track Order" },
         ]
       : [
           { id: "shop", label: "Catalog" },
+          ...(canSchedule
+            ? [{ id: "book" as const, label: "Book / Schedule" }]
+            : []),
           { id: "track", label: "Track Order" },
         ];
 

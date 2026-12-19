@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { getApiBaseUrl, getStoredSessionToken } from "../../lib/api";
+import { useMediaUpload } from "@/hooks/use-media-upload";
 import Button from "./button";
 
 export interface MediaDropzoneResult {
@@ -27,21 +27,6 @@ export interface MediaDropzoneProps {
   className?: string;
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-      } else {
-        reject(new Error("Could not read file as data URL."));
-      }
-    };
-    reader.onerror = () => reject(new Error("Failed to read file."));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function MediaDropzone({
   value,
   onSelect,
@@ -57,56 +42,23 @@ export function MediaDropzone({
 }: MediaDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [uploading, setUploading] = useState(false);
+
+  const { processFile: runProcessFile, uploading } = useMediaUpload({
+    maxSizeBytes,
+    onError: (err) => onError?.(err.message),
+  });
 
   const processFile = async (file: File) => {
     if (disabled || uploading) return;
-    if (file.size > maxSizeBytes) {
-      const maxMb = (maxSizeBytes / (1024 * 1024)).toFixed(1);
-      onError?.(`File exceeds ${maxMb}MB limit.`);
-      return;
-    }
-
-    setUploading(true);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      let uploadedUrl: string | undefined;
-
-      if (uploadToServer) {
-        const token = getStoredSessionToken();
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-        };
-        if (token) headers.Authorization = `Bearer ${token}`;
-
-        const res = await fetch(`${getApiBaseUrl()}/api/v1/media/upload`, {
-          method: "POST",
-          credentials: "include",
-          headers,
-          body: JSON.stringify({ dataUrl }),
-        });
-
-        const payload = (await res.json().catch(() => ({}))) as {
-          url?: string;
-          error?: string;
-        };
-        if (!res.ok) {
-          throw new Error(payload.error || `Upload failed (${res.status})`);
-        }
-        uploadedUrl = payload.url;
-      }
-
-      onSelect({
-        dataUrl,
-        uploadedUrl,
-        fileName: file.name,
-        mimeType: file.type,
-        sizeBytes: file.size,
+      const result = await runProcessFile(file, {
+        uploadToServer,
+        maxSizeBytes,
       });
-    } catch (err) {
-      onError?.(err instanceof Error ? err.message : "Failed to process media.");
+      if (result) {
+        onSelect(result);
+      }
     } finally {
-      setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
     }
   };

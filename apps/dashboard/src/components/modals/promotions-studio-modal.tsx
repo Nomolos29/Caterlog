@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
-import { api } from "@/lib/api";
+import { useProducts } from "@/hooks/use-products";
 import type { DiscountItem, ProductItem, VendorState } from "@/lib/types";
 
 interface PromotionsStudioModalProps {
@@ -54,11 +54,18 @@ export function PromotionsStudioModal({
       Number(p.customFields.compareAtPriceNaira) > p.basePriceNaira
   );
 
+  const { applyFlashSaleMutation, addDiscountMutation, deleteDiscountMutation } =
+    useProducts({
+      onStateChange,
+      notifyOnError: false,
+      onError: (err) => setError(err.message),
+    });
+
   const handleApplyFlashSale = async (action: "APPLY" | "CLEAR") => {
     setError(null);
     setApplyingFlash(true);
     try {
-      const res = await api.applyFlashSale({
+      const res = await applyFlashSaleMutation.run({
         action,
         discountPercent: Number(discountPercent) || 15,
         scope: flashScope,
@@ -67,15 +74,14 @@ export function PromotionsStudioModal({
         targetSkus: flashScope === "PRODUCTS" ? selectedSkus : undefined,
         label: flashLabel.trim() || `${discountPercent}% OFF FLASH SALE`,
       });
-      onStateChange?.(res.state);
-      setToastMessage(
-        action === "APPLY"
-          ? `✨ Strike-through flash sale applied to ${res.affectedCount} product(s) and synced to PostgreSQL!`
-          : `✓ Original retail prices restored on ${res.affectedCount} product(s).`
-      );
-      setTimeout(() => setToastMessage(null), 4000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update flash sale.");
+      if (res) {
+        setToastMessage(
+          action === "APPLY"
+            ? `✨ Strike-through flash sale applied to ${res.affectedCount} product(s) and synced to PostgreSQL!`
+            : `✓ Original retail prices restored on ${res.affectedCount} product(s).`
+        );
+        setTimeout(() => setToastMessage(null), 4000);
+      }
     } finally {
       setApplyingFlash(false);
     }
@@ -90,7 +96,7 @@ export function PromotionsStudioModal({
     }
     setSavingCoupon(true);
     try {
-      const nextState = await api.addDiscount({
+      const nextState = await addDiscountMutation.run({
         code: couponCode.trim().toUpperCase(),
         type: couponType,
         value: Number(couponValue) || 10,
@@ -98,24 +104,18 @@ export function PromotionsStudioModal({
         maxUses: Number(maxUses) > 0 ? Number(maxUses) : null,
         expiresAt: expiresAt || undefined,
       });
-      onStateChange?.(nextState);
-      setCouponCode("");
-      setToastMessage("🎉 Promo voucher created and synced to PostgreSQL!");
-      setTimeout(() => setToastMessage(null), 3500);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save promo code.");
+      if (nextState) {
+        setCouponCode("");
+        setToastMessage("🎉 Promo voucher created and synced to PostgreSQL!");
+        setTimeout(() => setToastMessage(null), 3500);
+      }
     } finally {
       setSavingCoupon(false);
     }
   };
 
   const handleDeleteCoupon = async (code: string) => {
-    try {
-      const nextState = await api.deleteDiscount(code);
-      onStateChange?.(nextState);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not deactivate coupon.");
-    }
+    await deleteDiscountMutation.run(code);
   };
 
   const toggleSku = (sku: string) => {

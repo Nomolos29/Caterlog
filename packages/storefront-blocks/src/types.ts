@@ -6,7 +6,8 @@ export type StorefrontActivePage =
   | "collections"
   | "about"
   | "checkout"
-  | "track";
+  | "track"
+  | "book";
 
 export type StudioSectionId =
   | "header"

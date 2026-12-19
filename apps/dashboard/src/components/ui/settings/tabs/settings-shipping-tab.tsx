@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import dynamic from "next/dynamic";
-import { api } from "@/lib/api";
+import { useTeamAndSecurity } from "@/hooks/use-team-and-security";
 import type {
   ShippingZoneItem,
   VendorProfile,
@@ -12,7 +12,7 @@ import { Button, DataTable, StatusBadge, type DataTableColumn } from "../../../u
 import { notify } from "../../../utility/feedback-provider";
 
 const AddShippingZoneModal = dynamic(
-  () => import("../../../modals/add-shipping-zone-modal"),
+  () => import("../../../modals/settings/add-shipping-zone-modal"),
   { ssr: false },
 );
 
@@ -124,24 +124,25 @@ export function SettingsShippingTab({
     setTimeout(() => setShippingSavedToast(null), 4000);
   };
 
+  const { validateShipbubblePickupAddress, updateShipbubbleConfig } =
+    useTeamAndSecurity({
+      onStateChange,
+    });
+
   const handleValidatePickupAddress = async () => {
     setSbValidatingAddr(true);
     try {
-      const res = await api.validateShipbubblePickupAddress(sbPickupAddress);
-      setSbAddressCode(res.validated.address_code);
-      setSbFormattedAddress(res.validated.formatted_address);
-      if (onStateChange && res.state) {
-        onStateChange(res.state);
+      const res = await validateShipbubblePickupAddress(sbPickupAddress);
+      if (res) {
+        setSbAddressCode(res.validated.address_code);
+        setSbFormattedAddress(res.validated.formatted_address);
+        if (onStateChange && res.state) {
+          onStateChange(res.state);
+        }
+        showToast(
+          `✓ Shipbubble Pickup Address Validated (Code: #${res.validated.address_code})`,
+        );
       }
-      showToast(
-        `✓ Shipbubble Pickup Address Validated (Code: #${res.validated.address_code})`,
-      );
-    } catch (err) {
-      notify.error(
-        err instanceof Error
-          ? err.message
-          : "Failed to validate pickup address with Shipbubble.",
-      );
     } finally {
       setSbValidatingAddr(false);
     }
@@ -163,7 +164,7 @@ export function SettingsShippingTab({
   const handleSaveShipbubbleConfig = async () => {
     setSbSavingConfig(true);
     try {
-      const res = await api.updateShipbubbleConfig({
+      const res = await updateShipbubbleConfig({
         pickupAddress: sbPickupAddress,
         pickupAddressCode: sbAddressCode,
         pickupFormattedAddress: sbFormattedAddress,
@@ -178,16 +179,9 @@ export function SettingsShippingTab({
         autoBookOnPaid: isHighestTier ? sbAutoBookOnPaid : false,
         liveCheckoutRatesEnabled: sbLiveCheckoutRates,
       });
-      if (onStateChange && res.state) {
-        onStateChange(res.state);
+      if (res) {
+        showToast("✓ Shipbubble Courier & Receipt Settings Saved.");
       }
-      showToast("✓ Shipbubble Courier & Receipt Settings Saved.");
-    } catch (err) {
-      notify.error(
-        err instanceof Error
-          ? err.message
-          : "Failed to save Shipbubble configuration.",
-      );
     } finally {
       setSbSavingConfig(false);
     }

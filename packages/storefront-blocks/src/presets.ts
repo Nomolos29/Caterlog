@@ -194,12 +194,37 @@ export interface StorefrontPresetDefinition {
 export function canUseFullWebsiteMode(roleOrPlan?: string): boolean {
   if (!roleOrPlan) return false;
   const normalized = roleOrPlan.trim().toUpperCase();
+  // Drop-shippers/resellers are storefront-only.
+  if (
+    normalized === "RESELLER" ||
+    normalized === "DROPSHIPPER" ||
+    normalized === "DROP_SHIPPER" ||
+    normalized === "FREE"
+  ) {
+    return false;
+  }
+  // Every other vendor can configure a full website.
   return (
+    normalized === "STARTER" ||
+    normalized === "SOLO" ||
+    normalized === "BRAND" ||
+    normalized === "VENDOR" ||
     normalized === "GROWTH" ||
     normalized === "PRO" ||
     normalized === "SCALE" ||
     normalized === "ENTERPRISE" ||
-    normalized === "SUPPLIER"
+    normalized === "SUPPLIER" ||
+    normalized === "CONCIERGE"
+  );
+}
+
+export function isResellerStorefrontOnly(roleOrPlan?: string): boolean {
+  const normalized = (roleOrPlan || "").trim().toUpperCase();
+  return (
+    normalized === "RESELLER" ||
+    normalized === "DROPSHIPPER" ||
+    normalized === "DROP_SHIPPER" ||
+    normalized === "FREE"
   );
 }
 
