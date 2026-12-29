@@ -351,6 +351,55 @@ export function StorefrontHeaderSection({
         </div>
       )}
 
+      {/* VARIANT 4b: service-cta-bar (Anti Telehealth & MediCare+) */}
+      {variant === "service-cta-bar" && (
+        <div className="max-w-7xl mx-auto px-3.5 @sm:px-6 @lg:px-8 h-14 @sm:h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label="Toggle Menu"
+              className="@md:hidden p-2 rounded-lg border transition-colors cursor-pointer"
+              style={{
+                borderColor: palette.borderSubtle,
+                color: palette.textPrimary,
+              }}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <BrandWordmark />
+          </div>
+          <div className="hidden @md:flex items-center justify-center flex-1 min-w-0">
+            <NavItemsList />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen((v) => !v)}
+              aria-label="Search"
+              className="p-2 rounded-full hover:bg-black/5 cursor-pointer"
+              style={{ color: palette.textPrimary }}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />
+              </svg>
+            </button>
+            {canSchedule && (
+              <button
+                type="button"
+                onClick={() => handleNavClick("book")}
+                className="px-3.5 @sm:px-4 py-2 rounded-full text-[11px] @sm:text-xs font-extrabold text-white cursor-pointer hover:opacity-90 transition-opacity whitespace-nowrap"
+                style={{ backgroundColor: theme.accentColor }}
+              >
+                Book Appointment
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Mobile Collapsible Drawer (< @md) */}
       {mobileMenuOpen && (
         <div

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { PlatformStateScreen } from "./platform-states";
 import type {
   PublicStorefrontMarketingConfig,
@@ -27,6 +27,15 @@ import {
   StorefrontTrustStripSection,
 } from "./brand-sections";
 import {
+  StorefrontBlogUpdatesSection,
+  StorefrontHowItWorksSection,
+  StorefrontPartnerLogosSection,
+  StorefrontPricingPackagesSection,
+  StorefrontServicesShowcaseSection,
+  StorefrontTeamSpecialistsSection,
+  StorefrontWhyChooseUsSection,
+} from "./service-showcase-sections";
+import {
   StorefrontProductQuickViewModal,
   StorefrontShoppingBagDrawer,
   StorefrontStandardCheckoutPage,
@@ -36,6 +45,7 @@ import { StorefrontCatalogSection } from "./catalog-section";
 import {
   PublicAppointmentStatusCard,
   StorefrontSchedulerSection,
+  type PublicSchedulerService,
 } from "./scheduler-section";
 import { StorefrontCategoryBentoSection } from "./category-bento-section";
 import { StorefrontHeaderSection } from "./header-section";
@@ -43,7 +53,12 @@ import {
   StorefrontHeroSection,
   StorefrontShopBannerSection,
 } from "./hero-section";
-import { StorefrontButton, StorefrontSectionHeading, resolveStorefrontImageUrl } from "./primitives";
+import {
+  StorefrontButton,
+  StorefrontSectionHeading,
+  resolveStorefrontApiBase,
+  resolveStorefrontImageUrl,
+} from "./primitives";
 import { StorefrontProductCard } from "./product-card";
 
 export interface StorefrontRendererProps {
@@ -101,7 +116,8 @@ export function StorefrontRenderer({
   const defaultPage: StorefrontActivePage =
     initialPage ?? (config.mode === "FULL_WEBSITE" ? "home" : "shop");
 
-  const [internalPage, setInternalPage] = useState<StorefrontActivePage>(defaultPage);
+  const [internalPage, setInternalPage] =
+    useState<StorefrontActivePage>(defaultPage);
   const activePage = activePageOverride ?? internalPage;
 
   const setActivePage = (nextPage: StorefrontActivePage) => {
@@ -118,20 +134,23 @@ export function StorefrontRenderer({
   const [cartHydrated, setCartHydrated] = useState(false);
   const [cartSyncNotice, setCartSyncNotice] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
-  const [quickViewProduct, setQuickViewProduct] = useState<StorefrontProduct | null>(null);
+  const [quickViewProduct, setQuickViewProduct] =
+    useState<StorefrontProduct | null>(null);
 
   // Non-reseller vendors (Solo Brand / Starter, Growth, Concierge / Pro) use the dedicated
   // Single Product Page (/slug/product/sku) instead of the Quick-View popup modal.
   const planOrRoleUpper = String(
-    vendor.subscriptionPlanId || vendor.role || "GROWTH"
+    vendor.subscriptionPlanId || vendor.role || "GROWTH",
   ).toUpperCase();
   const useSingleProductPage =
-    !isStudioMode && planOrRoleUpper !== "RESELLER" && planOrRoleUpper !== "FREE";
+    !isStudioMode &&
+    planOrRoleUpper !== "RESELLER" &&
+    planOrRoleUpper !== "FREE";
 
   const handleOpenProduct = (product: StorefrontProduct) => {
     if (useSingleProductPage && typeof window !== "undefined" && vendor.slug) {
       window.location.assign(
-        `/${encodeURIComponent(vendor.slug)}/product/${encodeURIComponent(product.skuCode)}`
+        `/${encodeURIComponent(vendor.slug)}/product/${encodeURIComponent(product.skuCode)}`,
       );
       return;
     }
@@ -145,7 +164,15 @@ export function StorefrontRenderer({
     const reqPage = params.get("page") as StorefrontActivePage | null;
     if (
       reqPage &&
-      ["home", "shop", "collections", "about", "checkout", "track", "book"].includes(reqPage)
+      [
+        "home",
+        "shop",
+        "collections",
+        "about",
+        "checkout",
+        "track",
+        "book",
+      ].includes(reqPage)
     ) {
       setActivePage(reqPage);
     }
@@ -163,7 +190,10 @@ export function StorefrontRenderer({
     const params = new URLSearchParams(window.location.search);
     const utmCamp = params.get("utm_campaign");
     if (utmCamp) {
-      window.sessionStorage.setItem(`caterlog_utm_active_${vendor.slug}`, utmCamp);
+      window.sessionStorage.setItem(
+        `caterlog_utm_active_${vendor.slug}`,
+        utmCamp,
+      );
       const hitKey = `caterlog_utm_${vendor.slug}_${utmCamp}`;
       if (!window.sessionStorage.getItem(hitKey)) {
         window.sessionStorage.setItem(hitKey, "1");
@@ -178,7 +208,7 @@ export function StorefrontRenderer({
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ utmCampaign: utmCamp }),
-            })
+            }),
           )
           .catch(() => {});
       }
@@ -186,11 +216,18 @@ export function StorefrontRenderer({
   }, [apiBaseUrl, isStudioMode, vendor.slug]);
 
   useEffect(() => {
-    if (isStudioMode || typeof window === "undefined" || !marketing?.welcomePopup?.enabled) return;
-    const popupKey = marketing.welcomePopup.id || marketing.welcomePopup.headline || "default";
+    if (
+      isStudioMode ||
+      typeof window === "undefined" ||
+      !marketing?.welcomePopup?.enabled
+    )
+      return;
+    const popupKey =
+      marketing.welcomePopup.id || marketing.welcomePopup.headline || "default";
     const seenKey = `caterlog_popup_seen_${vendor.slug}_${popupKey}`;
     if (window.sessionStorage.getItem(seenKey)) return;
-    const delayMs = Math.max(0.5, marketing.welcomePopup.delaySeconds ?? 3) * 1000;
+    const delayMs =
+      Math.max(0.5, marketing.welcomePopup.delaySeconds ?? 3) * 1000;
     const timer = window.setTimeout(() => {
       window.sessionStorage.setItem(seenKey, "1");
       setShowWelcomePopup(true);
@@ -208,7 +245,7 @@ export function StorefrontRenderer({
   const handleNewsletterSubscribe = async (
     email: string,
     source: "STOREFRONT" | "POPUP" = "STOREFRONT",
-    phone?: string
+    phone?: string,
   ) => {
     if (isStudioMode || !vendor.slug) return;
     const relPath = `/api/v1/public/storefront/${encodeURIComponent(vendor.slug)}/newsletter`;
@@ -227,7 +264,9 @@ export function StorefrontRenderer({
       res = await fetch(relPath, fetchOpts);
     }
     if (!res.ok) {
-      const errData = (await res.json().catch(() => ({}))) as { error?: string };
+      const errData = (await res.json().catch(() => ({}))) as {
+        error?: string;
+      };
       throw new Error(errData.error || "Could not subscribe.");
     }
   };
@@ -263,15 +302,20 @@ export function StorefrontRenderer({
           const droppedNames: string[] = [];
           for (const saved of parsed) {
             const savedProductId = saved.productId || saved.product?.id || "";
-            const savedSku = (saved.productSku || saved.product?.skuCode || "").toUpperCase();
+            const savedSku = (
+              saved.productSku ||
+              saved.product?.skuCode ||
+              ""
+            ).toUpperCase();
             const savedVariantId = saved.variantId || saved.variant?.id;
             const matchedProd = products.find(
               (p) =>
                 (savedProductId && p.id === savedProductId) ||
-                (savedSku && p.skuCode.toUpperCase() === savedSku)
+                (savedSku && p.skuCode.toUpperCase() === savedSku),
             );
             if (!matchedProd || matchedProd.availableStock <= 0) {
-              if (savedSku || saved.product?.name) droppedNames.push(saved.product?.name || savedSku);
+              if (savedSku || saved.product?.name)
+                droppedNames.push(saved.product?.name || savedSku);
               continue;
             }
             const matchedVar = savedVariantId
@@ -281,13 +325,16 @@ export function StorefrontRenderer({
               product: matchedProd,
               variant: matchedVar,
               selectedColor: saved.selectedColor,
-              quantity: Math.min(Math.max(1, Number(saved.quantity) || 1), Math.max(1, matchedProd.availableStock)),
+              quantity: Math.min(
+                Math.max(1, Number(saved.quantity) || 1),
+                Math.max(1, matchedProd.availableStock),
+              ),
             });
           }
           setCart(restored);
           if (droppedNames.length > 0) {
             setCartSyncNotice(
-              `Some items (${droppedNames.join(", ")}) were removed because they are no longer available.`
+              `Some items (${droppedNames.join(", ")}) were removed because they are no longer available.`,
             );
           }
         }
@@ -333,16 +380,25 @@ export function StorefrontRenderer({
                 quantity: it.quantity,
               })),
             }),
-          }
+          },
         );
         if (!res.ok) return;
         const data = (await res.json()) as {
           removedSkus?: string[];
-          adjustedItems?: Array<{ productSku: string; allowedQuantity: number; reason?: string }>;
+          adjustedItems?: Array<{
+            productSku: string;
+            allowedQuantity: number;
+            reason?: string;
+          }>;
         };
-        const removedSet = new Set((data.removedSkus || []).map((s) => s.toUpperCase()));
+        const removedSet = new Set(
+          (data.removedSkus || []).map((s) => s.toUpperCase()),
+        );
         const adjustMap = new Map(
-          (data.adjustedItems || []).map((a) => [a.productSku.toUpperCase(), a])
+          (data.adjustedItems || []).map((a) => [
+            a.productSku.toUpperCase(),
+            a,
+          ]),
         );
         if (removedSet.size > 0 || adjustMap.size > 0) {
           const notices: string[] = [];
@@ -351,19 +407,25 @@ export function StorefrontRenderer({
               .filter((it) => {
                 const sku = it.product.skuCode.toUpperCase();
                 if (removedSet.has(sku)) {
-                  notices.push(`"${it.product.name}" is no longer available and was removed from your bag.`);
+                  notices.push(
+                    `"${it.product.name}" is no longer available and was removed from your bag.`,
+                  );
                   return false;
                 }
                 return true;
               })
               .map((it) => {
                 const adj = adjustMap.get(it.product.skuCode.toUpperCase());
-                if (adj && adj.allowedQuantity > 0 && adj.allowedQuantity < it.quantity) {
+                if (
+                  adj &&
+                  adj.allowedQuantity > 0 &&
+                  adj.allowedQuantity < it.quantity
+                ) {
                   if (adj.reason) notices.push(adj.reason);
                   return { ...it, quantity: adj.allowedQuantity };
                 }
                 return it;
-              })
+              }),
           );
           if (notices.length > 0) {
             setCartSyncNotice(notices[0]!);
@@ -373,12 +435,58 @@ export function StorefrontRenderer({
         // Non-fatal
       }
     },
-    [apiBaseUrl, isStudioMode, vendor.slug]
+    [apiBaseUrl, isStudioMode, vendor.slug],
   );
 
+  const [activeBookingServiceId, setActiveBookingServiceId] = useState<string | null>(null);
+  const [liveServices, setLiveServices] = useState<PublicSchedulerService[]>([]);
+
+  const handleOpenBooking = useCallback((serviceId?: string) => {
+    setActiveBookingServiceId(serviceId || null);
+    setActivePage("book");
+  }, []);
+
+  React.useEffect(() => {
+    if (!vendor.slug) return;
+    const needsServicesOnHome =
+      config.visibility.showServicesGrid ||
+      config.visibility.showPricingPackages ||
+      config.visibility.showTeamSpecialists ||
+      config.visibility.showWhyChooseUs;
+    if (!needsServicesOnHome) return;
+
+    let cancelled = false;
+    const base = (apiBaseUrl ?? resolveStorefrontApiBase()).replace(/\/+$/, "");
+    fetch(`${base}/api/v1/public/storefront/${encodeURIComponent(vendor.slug)}/scheduler`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && Array.isArray(data.services)) {
+          setLiveServices(data.services);
+        }
+      })
+      .catch(() => {
+        // Ignore silent fetch failures in offline/studio previews
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    apiBaseUrl,
+    config.visibility.showPricingPackages,
+    config.visibility.showServicesGrid,
+    config.visibility.showTeamSpecialists,
+    config.visibility.showWhyChooseUs,
+    vendor.slug,
+  ]);
+
   const [trackCodeInput, setTrackCodeInput] = useState("");
-  const [trackedReceipt, setTrackedReceipt] = useState<StorefrontOrderReceipt | null>(null);
-  const [trackedAppointmentCode, setTrackedAppointmentCode] = useState<string | null>(null);
+  const [trackedReceipt, setTrackedReceipt] =
+    useState<StorefrontOrderReceipt | null>(null);
+  const [trackedAppointmentCode, setTrackedAppointmentCode] = useState<
+    string | null
+  >(null);
   const [trackError, setTrackError] = useState<string | null>(null);
   const [trackLoading, setTrackLoading] = useState(false);
 
@@ -411,13 +519,16 @@ export function StorefrontRenderer({
         (it) =>
           it.product.id === incoming.product.id &&
           (it.variant?.id ?? "") === (incoming.variant?.id ?? "") &&
-          (it.selectedColor ?? "") === (incoming.selectedColor ?? "")
+          (it.selectedColor ?? "") === (incoming.selectedColor ?? ""),
       );
       let next: StorefrontCartItem[];
       if (existingIdx >= 0) {
         const copy = [...prev];
         const curr = copy[existingIdx]!;
-        copy[existingIdx] = { ...curr, quantity: curr.quantity + incoming.quantity };
+        copy[existingIdx] = {
+          ...curr,
+          quantity: curr.quantity + incoming.quantity,
+        };
         next = copy;
       } else {
         next = [...prev, incoming];
@@ -433,7 +544,8 @@ export function StorefrontRenderer({
       return;
     }
     const firstInStock =
-      product.variants?.find((v) => (v.availableStock ?? v.stock) > 0) ?? product.variants?.[0];
+      product.variants?.find((v) => (v.availableStock ?? v.stock) > 0) ??
+      product.variants?.[0];
     handleAddItemToCart({
       product,
       variant: firstInStock,
@@ -448,7 +560,8 @@ export function StorefrontRenderer({
       return;
     }
     const firstInStock =
-      product.variants?.find((v) => (v.availableStock ?? v.stock) > 0) ?? product.variants?.[0];
+      product.variants?.find((v) => (v.availableStock ?? v.stock) > 0) ??
+      product.variants?.[0];
     handleAddItemToCart({
       product,
       variant: firstInStock,
@@ -501,7 +614,7 @@ export function StorefrontRenderer({
     setTrackLoading(true);
     try {
       const res = await fetch(
-        `${apiBaseUrl}/api/v1/public/orders/${encodeURIComponent(clean)}`
+        `${apiBaseUrl}/api/v1/public/orders/${encodeURIComponent(clean)}`,
       );
       const data = await res.json();
       if (!res.ok || !data?.receipt) {
@@ -570,26 +683,27 @@ export function StorefrontRenderer({
       }}
     >
       {/* 0. LIVE MARKETING ANNOUNCEMENT BAR */}
-      {marketing?.announcementBar?.enabled && marketing.announcementBar.text && (
-        <div
-          className="w-full px-4 py-2 text-center text-xs font-bold flex items-center justify-center gap-2"
-          style={{
-            backgroundColor: marketing.announcementBar.bgColor || "#0d5c3a",
-            color: marketing.announcementBar.textColor || "#ffffff",
-          }}
-        >
-          <span>{marketing.announcementBar.text}</span>
-          {marketing.announcementBar.ctaLabel && (
-            <button
-              type="button"
-              onClick={() => setActivePage("shop")}
-              className="underline font-extrabold cursor-pointer"
-            >
-              {marketing.announcementBar.ctaLabel} →
-            </button>
-          )}
-        </div>
-      )}
+      {marketing?.announcementBar?.enabled &&
+        marketing.announcementBar.text && (
+          <div
+            className="w-full px-4 py-2 text-center text-xs font-bold flex items-center justify-center gap-2"
+            style={{
+              backgroundColor: marketing.announcementBar.bgColor || "#0d5c3a",
+              color: marketing.announcementBar.textColor || "#ffffff",
+            }}
+          >
+            <span>{marketing.announcementBar.text}</span>
+            {marketing.announcementBar.ctaLabel && (
+              <button
+                type="button"
+                onClick={() => setActivePage("shop")}
+                className="underline font-extrabold cursor-pointer"
+              >
+                {marketing.announcementBar.ctaLabel} →
+              </button>
+            )}
+          </div>
+        )}
 
       {/* 1. HEADER SECTION */}
       <StudioWrapper id="header" label="Edit Header">
@@ -664,7 +778,9 @@ export function StorefrontRenderer({
                 <input
                   type="text"
                   value={trackCodeInput}
-                  onChange={(e) => setTrackCodeInput(e.target.value.toUpperCase())}
+                  onChange={(e) =>
+                    setTrackCodeInput(e.target.value.toUpperCase())
+                  }
                   placeholder="Enter ORD-... or APT-... code"
                   className="flex-1 px-4 py-3 text-sm font-mono font-bold rounded-xl border bg-transparent focus:outline-none"
                   style={{
@@ -683,7 +799,9 @@ export function StorefrontRenderer({
                 </StorefrontButton>
               </div>
               {trackError && (
-                <p className="text-xs font-semibold text-red-500">{trackError}</p>
+                <p className="text-xs font-semibold text-red-500">
+                  {trackError}
+                </p>
               )}
             </form>
 
@@ -719,8 +837,12 @@ export function StorefrontRenderer({
                     <h3 className="text-2xl font-black mt-0.5">
                       #{trackedReceipt.shortCode}
                     </h3>
-                    <p className="text-xs mt-0.5" style={{ color: palette.textMuted }}>
-                      Placed {new Date(trackedReceipt.createdAt).toLocaleString()} ·{" "}
+                    <p
+                      className="text-xs mt-0.5"
+                      style={{ color: palette.textMuted }}
+                    >
+                      Placed{" "}
+                      {new Date(trackedReceipt.createdAt).toLocaleString()} ·{" "}
                       {vendor.businessName}
                     </p>
                   </div>
@@ -759,14 +881,18 @@ export function StorefrontRenderer({
                     {
                       step: "2. Payment",
                       done: trackedReceipt.isPaid,
-                      sub: trackedReceipt.isPaid ? "Verified" : "Awaiting Transfer",
+                      sub: trackedReceipt.isPaid
+                        ? "Verified"
+                        : "Awaiting Transfer",
                     },
                     {
                       step: "3. Dispatched",
                       done:
                         trackedReceipt.status === "OUT_FOR_DELIVERY" ||
                         trackedReceipt.status === "FULFILLED",
-                      sub: trackedReceipt.dispatchedAt ? "With Courier" : "Preparing",
+                      sub: trackedReceipt.dispatchedAt
+                        ? "With Courier"
+                        : "Preparing",
                     },
                     {
                       step: "4. Delivered",
@@ -781,7 +907,9 @@ export function StorefrontRenderer({
                       key={i}
                       className="p-3 rounded-xl border"
                       style={{
-                        borderColor: m.done ? config.theme.accentColor : palette.borderSubtle,
+                        borderColor: m.done
+                          ? config.theme.accentColor
+                          : palette.borderSubtle,
                         backgroundColor: m.done
                           ? `${config.theme.accentColor}12`
                           : palette.sectionAltBg,
@@ -791,46 +919,77 @@ export function StorefrontRenderer({
                         <span>{m.step}</span>
                         <span>{m.done ? "✓" : "○"}</span>
                       </div>
-                      <div className="text-[11px] mt-0.5" style={{ color: palette.textMuted }}>
+                      <div
+                        className="text-[11px] mt-0.5"
+                        style={{ color: palette.textMuted }}
+                      >
                         {m.sub}
                       </div>
                     </div>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs p-4 rounded-xl border" style={{ borderColor: palette.borderSubtle, backgroundColor: palette.sectionAltBg }}>
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs p-4 rounded-xl border"
+                  style={{
+                    borderColor: palette.borderSubtle,
+                    backgroundColor: palette.sectionAltBg,
+                  }}
+                >
                   <div>
                     <p style={{ color: palette.textMuted }}>Customer</p>
-                    <p className="font-bold text-sm">{trackedReceipt.customerName}</p>
-                    <p className="font-mono text-[11px]" style={{ color: palette.textSecondary }}>
+                    <p className="font-bold text-sm">
+                      {trackedReceipt.customerName}
+                    </p>
+                    <p
+                      className="font-mono text-[11px]"
+                      style={{ color: palette.textSecondary }}
+                    >
                       {trackedReceipt.customerPhone}
                     </p>
                   </div>
                   <div>
-                    <p style={{ color: palette.textMuted }}>Delivery Destination</p>
-                    <p className="font-bold">
-                      {trackedReceipt.deliveryAddress || trackedReceipt.shippingZoneName}
+                    <p style={{ color: palette.textMuted }}>
+                      Delivery Destination
                     </p>
-                    <p className="text-[11px]" style={{ color: palette.textSecondary }}>
+                    <p className="font-bold">
+                      {trackedReceipt.deliveryAddress ||
+                        trackedReceipt.shippingZoneName}
+                    </p>
+                    <p
+                      className="text-[11px]"
+                      style={{ color: palette.textSecondary }}
+                    >
                       Zone: {trackedReceipt.shippingZoneName}
                     </p>
                   </div>
                   <div>
                     <p style={{ color: palette.textMuted }}>Total Amount</p>
-                    <p className="font-black text-base" style={{ color: config.theme.accentColor }}>
+                    <p
+                      className="font-black text-base"
+                      style={{ color: config.theme.accentColor }}
+                    >
                       {trackedReceipt.totalAmountFormatted}
                     </p>
-                    <p className="text-[11px]" style={{ color: palette.textSecondary }}>
+                    <p
+                      className="text-[11px]"
+                      style={{ color: palette.textSecondary }}
+                    >
                       Subtotal: {trackedReceipt.subtotalFormatted} · Shipping:{" "}
                       {trackedReceipt.shippingFeeFormatted}
                     </p>
                   </div>
                   <div>
-                    <p style={{ color: palette.textMuted }}>Payment Verification Stamp</p>
-                    <p className="font-bold text-emerald-600">{trackedReceipt.paymentStamp}</p>
+                    <p style={{ color: palette.textMuted }}>
+                      Payment Verification Stamp
+                    </p>
+                    <p className="font-bold text-emerald-600">
+                      {trackedReceipt.paymentStamp}
+                    </p>
                     {!trackedReceipt.isPaid && trackedReceipt.accountNumber && (
                       <p className="font-mono text-[11px] mt-0.5">
-                        Transfer to: <strong>{trackedReceipt.accountNumber}</strong> (
+                        Transfer to:{" "}
+                        <strong>{trackedReceipt.accountNumber}</strong> (
                         {trackedReceipt.bankName})
                       </p>
                     )}
@@ -849,6 +1008,7 @@ export function StorefrontRenderer({
             vendor={vendor}
             config={config}
             products={products}
+            initialServiceId={activeBookingServiceId}
             apiBaseUrl={apiBaseUrl}
             isStudioMode={isStudioMode}
             onOpenProduct={handleOpenProduct}
@@ -907,7 +1067,10 @@ export function StorefrontRenderer({
                     style={{ borderColor: palette.borderSubtle }}
                   >
                     <div className="font-semibold">{zone.name}</div>
-                    <div className="font-bold" style={{ color: config.theme.accentColor }}>
+                    <div
+                      className="font-bold"
+                      style={{ color: config.theme.accentColor }}
+                    >
                       {zone.feeFormatted}
                     </div>
                   </div>
@@ -987,7 +1150,9 @@ export function StorefrontRenderer({
                 onSearchChange={setSearchQuery}
                 onSelectProduct={handleOpenProduct}
                 onExploreCatalog={() => {
-                  const el = document.getElementById("storefront-catalog-anchor");
+                  const el = document.getElementById(
+                    "storefront-catalog-anchor",
+                  );
                   el?.scrollIntoView({ behavior: "smooth" });
                 }}
               />
@@ -1021,13 +1186,25 @@ export function StorefrontRenderer({
                   onSelectCategory={setSelectedCategory}
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
-                  showRecommendationsRow={config.visibility.showFeaturedCarousel}
+                  showRecommendationsRow={
+                    config.visibility.showFeaturedCarousel
+                  }
                   onAddToCart={handleQuickAddProduct}
                   onBuyNow={handleBuyNowProduct}
                   onQuickView={handleOpenProduct}
                 />
               </div>
             </StudioWrapper>
+
+            {config.visibility.showBlogUpdates && (
+              <StudioWrapper id="blog-updates" label="Edit Tips & Updates">
+                <StorefrontBlogUpdatesSection
+                  theme={config.theme}
+                  vendor={vendor}
+                  onActionCta={() => handleOpenBooking()}
+                />
+              </StudioWrapper>
+            )}
 
             {config.visibility.showSocialNewsletter && (
               <StudioWrapper id="newsletter" label="Edit Social & Newsletter">
@@ -1039,7 +1216,13 @@ export function StorefrontRenderer({
                   instagramHandle={vendor.instagramHandle}
                   products={products}
                   onSelectProduct={handleOpenProduct}
-                  onSubscribe={(email) => handleNewsletterSubscribe(email, "STOREFRONT")}
+                  onSubscribe={(email) => {
+                    if (email === "booking-cta") {
+                      setActivePage("book");
+                      return;
+                    }
+                    return handleNewsletterSubscribe(email, "STOREFRONT");
+                  }}
                 />
               </StudioWrapper>
             )}
@@ -1060,11 +1243,35 @@ export function StorefrontRenderer({
                 featuredProduct={products[0]}
                 secondaryProduct={products[1]}
                 totalProductsCount={products.length}
-                onPrimaryCta={() => setActivePage("shop")}
-                onSecondaryCta={() => setActivePage("collections")}
+                onPrimaryCta={() =>
+                  setActivePage(
+                    config.heroVariant === "clinical-care-split" ||
+                      config.heroVariant === "medicare-portrait-stats"
+                      ? "book"
+                      : "shop",
+                  )
+                }
+                onSecondaryCta={() =>
+                  setActivePage(
+                    config.heroVariant === "clinical-care-split" ||
+                      config.heroVariant === "medicare-portrait-stats"
+                      ? "about"
+                      : "collections",
+                  )
+                }
                 onSelectProduct={handleOpenProduct}
               />
             </StudioWrapper>
+
+            {config.visibility.showPartnerLogos && (
+              <StudioWrapper id="partner-logos" label="Edit Partner Logos">
+                <StorefrontPartnerLogosSection
+                  theme={config.theme}
+                  vendor={vendor}
+                  shippingZones={shippingZones}
+                />
+              </StudioWrapper>
+            )}
 
             {config.visibility.showTrustStrip && (
               <StudioWrapper id="trust-strip" label="Edit Trust Strip">
@@ -1076,6 +1283,78 @@ export function StorefrontRenderer({
                   cacNumber={vendor.cacNumber}
                   shippingZones={shippingZones}
                   reservationTtlMinutes={vendor.reservationTtlMinutes}
+                />
+              </StudioWrapper>
+            )}
+
+            {config.visibility.showServicesGrid && (
+              <StudioWrapper id="services-grid" label="Edit Services Grid">
+                <StorefrontServicesShowcaseSection
+                  variant={config.servicesShowcaseVariant ?? "grid-8-cards"}
+                  theme={config.theme}
+                  vendor={vendor}
+                  liveServices={liveServices}
+                  products={products}
+                  onBookService={handleOpenBooking}
+                  onOpenProduct={handleOpenProduct}
+                />
+              </StudioWrapper>
+            )}
+
+            {config.visibility.showHowItWorks && (
+              <StudioWrapper id="how-it-works" label="Edit How It Works">
+                <StorefrontHowItWorksSection
+                  theme={config.theme}
+                  businessName={vendor.businessName}
+                  onGetStarted={() => handleOpenBooking()}
+                />
+              </StudioWrapper>
+            )}
+
+            {config.visibility.showWhyChooseUs && (
+              <StudioWrapper id="why-choose-us" label="Edit Why Choose Us">
+                <StorefrontWhyChooseUsSection
+                  variant={config.whyChooseUsVariant ?? "teal-4-cards"}
+                  theme={config.theme}
+                  copy={config.copy}
+                  vendor={vendor}
+                  shippingZones={shippingZones}
+                  liveServicesCount={liveServices.length}
+                  onCtaClick={() => handleOpenBooking()}
+                />
+              </StudioWrapper>
+            )}
+
+            {config.visibility.showTeamSpecialists && (
+              <StudioWrapper
+                id="team-specialists"
+                label="Edit Specialists & Team"
+              >
+                <StorefrontTeamSpecialistsSection
+                  variant={
+                    config.teamSpecialistsVariant ?? "4-col-bookable-cards"
+                  }
+                  theme={config.theme}
+                  vendor={vendor}
+                  liveServices={liveServices}
+                  products={products}
+                  onBookNow={handleOpenBooking}
+                />
+              </StudioWrapper>
+            )}
+
+            {config.visibility.showPricingPackages && (
+              <StudioWrapper
+                id="pricing-packages"
+                label="Edit Service Packages"
+              >
+                <StorefrontPricingPackagesSection
+                  theme={config.theme}
+                  vendor={vendor}
+                  liveServices={liveServices}
+                  products={products}
+                  onSelectPlan={handleOpenBooking}
+                  onOpenProduct={handleOpenProduct}
                 />
               </StudioWrapper>
             )}
@@ -1093,7 +1372,10 @@ export function StorefrontRenderer({
             )}
 
             {config.visibility.showFeaturedCarousel && products.length > 0 && (
-              <StudioWrapper id="featured-products" label="Edit Featured Products">
+              <StudioWrapper
+                id="featured-products"
+                label="Edit Featured Products"
+              >
                 <section className="max-w-7xl mx-auto px-3.5 @sm:px-6 @lg:px-8 py-8 @sm:py-12">
                   <StorefrontSectionHeading
                     title="Our Featured Products"
@@ -1185,6 +1467,16 @@ export function StorefrontRenderer({
               </StudioWrapper>
             )}
 
+            {config.visibility.showBlogUpdates && (
+              <StudioWrapper id="blog-updates" label="Edit Tips & Updates">
+                <StorefrontBlogUpdatesSection
+                  theme={config.theme}
+                  vendor={vendor}
+                  onActionCta={() => handleOpenBooking()}
+                />
+              </StudioWrapper>
+            )}
+
             {config.visibility.showSocialNewsletter && (
               <StudioWrapper id="newsletter" label="Edit Social & Newsletter">
                 <StorefrontSocialNewsletterSection
@@ -1195,7 +1487,13 @@ export function StorefrontRenderer({
                   instagramHandle={vendor.instagramHandle}
                   products={products}
                   onSelectProduct={handleOpenProduct}
-                  onSubscribe={(email) => handleNewsletterSubscribe(email, "STOREFRONT")}
+                  onSubscribe={(email) => {
+                    if (email === "booking-cta") {
+                      setActivePage("book");
+                      return;
+                    }
+                    return handleNewsletterSubscribe(email, "STOREFRONT");
+                  }}
                 />
               </StudioWrapper>
             )}
@@ -1262,7 +1560,8 @@ export function StorefrontRenderer({
           <div
             onClick={(e) => e.stopPropagation()}
             className={`relative w-full ${
-              marketing.welcomePopup.layout === "IMAGE_LEFT" && marketing.welcomePopup.imageUrl
+              marketing.welcomePopup.layout === "IMAGE_LEFT" &&
+              marketing.welcomePopup.imageUrl
                 ? "max-w-2xl grid grid-cols-1 sm:grid-cols-12"
                 : "max-w-md"
             } ${cardRadius} overflow-hidden shadow-2xl border`}
@@ -1297,7 +1596,8 @@ export function StorefrontRenderer({
               )}
             <div
               className={`p-6 sm:p-7 space-y-4 ${
-                marketing.welcomePopup.layout === "IMAGE_LEFT" && marketing.welcomePopup.imageUrl
+                marketing.welcomePopup.layout === "IMAGE_LEFT" &&
+                marketing.welcomePopup.imageUrl
                   ? "sm:col-span-7"
                   : ""
               }`}
@@ -1305,16 +1605,22 @@ export function StorefrontRenderer({
               {popupSubmitted ? (
                 <div className="text-center space-y-3 py-3">
                   <div className="text-3xl">🎉</div>
-                  <h3 className="text-lg font-black">Welcome to {vendor.businessName}!</h3>
+                  <h3 className="text-lg font-black">
+                    Welcome to {vendor.businessName}!
+                  </h3>
                   {marketing.welcomePopup.discountCode ? (
                     <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
-                      <div className="text-[10px] font-bold uppercase">Use this code at checkout</div>
+                      <div className="text-[10px] font-bold uppercase">
+                        Use this code at checkout
+                      </div>
                       <div className="text-xl font-mono font-black tracking-widest mt-0.5">
                         {marketing.welcomePopup.discountCode}
                       </div>
                     </div>
                   ) : (
-                    <p className="text-xs opacity-75">You are now subscribed to our exclusive offers!</p>
+                    <p className="text-xs opacity-75">
+                      You are now subscribed to our exclusive offers!
+                    </p>
                   )}
                   <button
                     type="button"
@@ -1322,7 +1628,8 @@ export function StorefrontRenderer({
                     className="w-full py-2.5 rounded-xl font-bold text-xs text-white cursor-pointer"
                     style={{
                       backgroundColor:
-                        marketing.welcomePopup.buttonColor || config.theme.accentColor,
+                        marketing.welcomePopup.buttonColor ||
+                        config.theme.accentColor,
                     }}
                   >
                     Start Shopping →
@@ -1334,26 +1641,38 @@ export function StorefrontRenderer({
                     e.preventDefault();
                     setPopupError("");
                     try {
-                      await handleNewsletterSubscribe(popupEmail, "POPUP", popupPhone || undefined);
+                      await handleNewsletterSubscribe(
+                        popupEmail,
+                        "POPUP",
+                        popupPhone || undefined,
+                      );
                       setPopupSubmitted(true);
                     } catch (err) {
-                      setPopupError(err instanceof Error ? err.message : "Enter a valid email or WhatsApp number.");
+                      setPopupError(
+                        err instanceof Error
+                          ? err.message
+                          : "Enter a valid email or WhatsApp number.",
+                      );
                     }
                   }}
                   noValidate
                   className="space-y-3"
                 >
                   <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
-                    {marketing.welcomePopup.badgeText || "Exclusive Store Offer"}
+                    {marketing.welcomePopup.badgeText ||
+                      "Exclusive Store Offer"}
                   </div>
                   <h3 className="text-xl font-black leading-tight">
-                    {marketing.welcomePopup.headline || "Unlock Your Welcome Offer"}
+                    {marketing.welcomePopup.headline ||
+                      "Unlock Your Welcome Offer"}
                   </h3>
                   <p className="text-xs leading-relaxed opacity-75">
                     {marketing.welcomePopup.subtitle}
                   </p>
                   {popupError && (
-                    <div className="text-xs font-bold text-rose-600">{popupError}</div>
+                    <div className="text-xs font-bold text-rose-600">
+                      {popupError}
+                    </div>
                   )}
                   <input
                     type="text"
@@ -1379,7 +1698,8 @@ export function StorefrontRenderer({
                     className="w-full py-3 rounded-xl font-extrabold text-xs text-white cursor-pointer"
                     style={{
                       backgroundColor:
-                        marketing.welcomePopup.buttonColor || config.theme.accentColor,
+                        marketing.welcomePopup.buttonColor ||
+                        config.theme.accentColor,
                     }}
                   >
                     {marketing.welcomePopup.ctaLabel || "Unlock Offer →"}

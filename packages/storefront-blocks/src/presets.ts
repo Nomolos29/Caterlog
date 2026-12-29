@@ -39,7 +39,8 @@ export type HeaderVariantId =
   | "minimal-inline"      // Guza, Minim, Ugmonk: Logo left, nav center, icons right
   | "centered-editorial"  // Drexel, Glowing, Funio: Nav left, centered logo, icons right + top bar
   | "stacked-boutique"    // SA (Storefront-01): Search left, framed logo center, cart right; nav row below
-  | "bordered-editorial"; // Jenahara (Storefront-05): Full-width hairlines dividing Menu | Search | Nav | Cart
+  | "bordered-editorial"  // Jenahara (Storefront-05): Full-width hairlines dividing Menu | Search | Nav | Cart
+  | "service-cta-bar";    // Anti & MediCare+: Logo left, nav center, hotline + Book Appointment CTA right
 
 export type ShopBannerVariantId =
   | "overlap-typographic" // Stuffsus (Shoppage-01): Giant "Shop" over photo + docked floating search bar
@@ -54,7 +55,10 @@ export type HeroVariantId =
   | "product-spotlight"        // Homepage-01 (Palo Santo) & Minim: Watermark 01/02, dual CTAs, specs & stat bubbles
   | "editorial-center-overlay" // Bagkin & Kylie: Full-bleed dark/street-style image with centered headline & CTA
   | "dark-luxury"              // Illuminate & Funio: Charcoal/taupe dark hero transitioning to light body
-  | "script-overlap";          // Orgamic (Storefront-13): Script accent word overlapping uppercase display headline
+  | "script-overlap"           // Orgamic (Storefront-13): Script accent word overlapping uppercase display headline
+  | "botanical-full-bleed"     // Glowing Skincare A: Sage-olive full-bleed hero with focal product, subtle link & carousel dots
+  | "clinical-care-split"      // Dental & Anti Telehealth: Headline, dual CTAs, 3 inline KPI stats & floating-badge portrait
+  | "medicare-portrait-stats"; // MediCare+: Trust avatar stack, two-tone headline, circular backdrop portrait & 4-col stats strip
 
 export type ProductCardVariantId =
   | "dual-action-rounded"       // Stuffsus (Shoppage-01): Category pill, stars, price, [Add to Bag] + [Buy Now] buttons
@@ -68,7 +72,8 @@ export type CategoryBentoVariantId =
   | "4-tile-right-tall"       // Nyture (Storefront-08) & Illuminate: Left stack + 1 tall right lookbook hero tile
   | "6-tile-editorial-mosaic" // Kylie (Storefront-04): 2 stacked pastel left + 1 big square right + 3 bottom tiles
   | "2-col-split-banners"     // Funio, Glowing, Orgamic: 2 side-by-side landscape collection cards
-  | "thumbnail-strip";        // Funio Top Categories & Storefront-10: 3-to-5 clean category thumbnail cards
+  | "thumbnail-strip"         // Funio Top Categories & Storefront-10: 3-to-5 clean category thumbnail cards
+  | "lifestyle-4col-strip";   // Glowing Skincare A: Centered editorial heading + 4 tall lifestyle category cards
 
 export type FilterLayoutVariantId =
   | "sidebar-full"           // Stuffsus, Drexel, Constructor: Left sidebar with Categories, Price, Colors & Sizes
@@ -85,11 +90,14 @@ export type TrustStripVariantId =
   | "4-col-horizontal-icons" // Luxora & Glowing: 4 horizontal icon + title + subtitle items
   | "3-col-feature-cards"    // Homepage-01 ("Why Choose Us?") & Orgamic: 3 centered icon feature columns
   | "authentic-stamp-strip"  // Kylie & Homepage-01: Authentic / Verified stamp & partner badges row
+  | "3-col-clinic-cards"     // Dental Clinic: 3 rounded light cards with dark icon badge & soft pill CTA
   | "none";
 
 export type PromoDealVariantId =
-  | "countdown-banner"  // Bagkin (Storefront-02): Deal of the day with Days : Hours : Mins : Sec glass boxes
-  | "split-story-stats" // Homepage-01 ("About Us"): Split brand story with floating stat badge (5000+ Customers)
+  | "countdown-banner"         // Bagkin (Storefront-02): Deal of the day with Days : Hours : Mins : Sec glass boxes
+  | "split-story-stats"        // Homepage-01 ("About Us"): Split brand story with floating stat badge (5000+ Customers)
+  | "collection-split-banner"  // Glowing Skincare A: Full-width light split "Discover Our Autumn Skincare" + flat-lay visual
+  | "clinical-highlight-strip" // Dental Clinic: Tinted clinical highlight banner with text left, visual center, dark CTA right
   | "none";
 
 export type TestimonialsVariantId =
@@ -101,7 +109,21 @@ export type TestimonialsVariantId =
 export type SocialNewsletterVariantId =
   | "dark-rounded-card"            // Stuffsus (Shoppage-01): Dark rounded banner "Ready to Get Our New Stuff?"
   | "instagram-strip-plus-minimal" // Bagkin (Storefront-02): 6-tile edge-to-edge Instagram strip + minimal input
-  | "inline-fomo-bar";             // Kylie (Storefront-04): Horizontal "Fear of missing out" bar
+  | "inline-fomo-bar"              // Kylie (Storefront-04): Horizontal "Fear of missing out" bar
+  | "service-cta-banner"           // Anti Telehealth: Full-width accent closing CTA banner + portrait cutout
+  | "inline-consultation-form";    // MediCare+: Split "Book a Free Consultation" inline quick form + specialist portrait
+
+export type ServicesShowcaseVariantId =
+  | "grid-8-cards"    // Anti Telehealth: 4x2 icon service cards + Explore All Services CTA
+  | "bento-4-plus-2"; // MediCare+: 4 cards top row + 2 wide cards bottom row
+
+export type WhyChooseUsVariantId =
+  | "teal-4-cards"     // Anti Telehealth: Dark accent banner with 4 white highlight cards
+  | "dark-video-split";// MediCare+: Dark emerald split with video/photo left & checklist right
+
+export type TeamSpecialistsVariantId =
+  | "4-col-bookable-cards"  // Anti & MediCare+: 4 specialist portrait cards with rating & Book Now CTA
+  | "split-clinic-spotlight";// Dental Clinic: Left portrait, center bio & CTA, right large specialist photo
 
 export type FooterVariantId =
   | "clean-4col"          // Guza, Drexel, Bagkin: 4-column links + payment icons
@@ -145,6 +167,13 @@ export interface StorefrontSectionVisibility {
   showBrandStory: boolean;
   showTestimonials: boolean;
   showSocialNewsletter: boolean;
+  showPartnerLogos?: boolean;
+  showServicesGrid?: boolean;
+  showHowItWorks?: boolean;
+  showWhyChooseUs?: boolean;
+  showTeamSpecialists?: boolean;
+  showPricingPackages?: boolean;
+  showBlogUpdates?: boolean;
 }
 
 export interface StorefrontPoliciesAndPixels {
@@ -173,6 +202,9 @@ export interface StorefrontConfig {
   testimonialsVariant: TestimonialsVariantId;
   socialNewsletterVariant: SocialNewsletterVariantId;
   footerVariant: FooterVariantId;
+  servicesShowcaseVariant?: ServicesShowcaseVariantId;
+  whyChooseUsVariant?: WhyChooseUsVariantId;
+  teamSpecialistsVariant?: TeamSpecialistsVariantId;
   gridColumns: 2 | 3 | 4;
   visibility: StorefrontSectionVisibility;
   copy: StorefrontCopyConfig;
@@ -180,15 +212,81 @@ export interface StorefrontConfig {
   policiesAndPixels?: StorefrontPoliciesAndPixels;
 }
 
+export type StorefrontThemeCategoryId =
+  | "beauty-skincare"
+  | "clinics-services"
+  | "fashion-lookbook"
+  | "home-luxury"
+  | "retail-catalog";
+
+export const STOREFRONT_THEME_CATEGORIES: ReadonlyArray<{
+  id: StorefrontThemeCategoryId | "ALL";
+  label: string;
+}> = [
+  { id: "ALL", label: "All Themes" },
+  { id: "clinics-services", label: "Clinics & Services" },
+  { id: "beauty-skincare", label: "Beauty & Skincare" },
+  { id: "fashion-lookbook", label: "Fashion & Lookbook" },
+  { id: "home-luxury", label: "Home & Luxury" },
+  { id: "retail-catalog", label: "Retail & Catalogs" },
+];
+
 export interface StorefrontPresetDefinition {
   id: string;
   name: string;
   tagline: string;
   mockupReference: string;
   recommendedTier: "STARTER_RESELLER" | "GROWTH_PRO";
+  themeCategory?: StorefrontThemeCategoryId;
   categoryFocus: string;
   previewBadgeColor: string;
   config: StorefrontConfig;
+}
+
+export function resolvePresetThemeCategory(
+  preset: StorefrontPresetDefinition
+): StorefrontThemeCategoryId {
+  if (preset.themeCategory) return preset.themeCategory;
+  const hay = `${preset.id} ${preset.categoryFocus} ${preset.name}`.toLowerCase();
+  if (
+    hay.includes("clinic") ||
+    hay.includes("dental") ||
+    hay.includes("telehealth") ||
+    hay.includes("health") ||
+    hay.includes("medicare")
+  ) {
+    return "clinics-services";
+  }
+  if (
+    hay.includes("skincare") ||
+    hay.includes("beauty") ||
+    hay.includes("cosmetic") ||
+    hay.includes("botanical") ||
+    hay.includes("organic")
+  ) {
+    return "beauty-skincare";
+  }
+  if (
+    hay.includes("fashion") ||
+    hay.includes("lookbook") ||
+    hay.includes("street") ||
+    hay.includes("couture") ||
+    hay.includes("leather") ||
+    hay.includes("boutique")
+  ) {
+    return "fashion-lookbook";
+  }
+  if (
+    hay.includes("furniture") ||
+    hay.includes("home") ||
+    hay.includes("luxury") ||
+    hay.includes("decor") ||
+    hay.includes("scandi") ||
+    hay.includes("desk")
+  ) {
+    return "home-luxury";
+  }
+  return "retail-catalog";
 }
 
 export function canUseFullWebsiteMode(roleOrPlan?: string): boolean {
@@ -981,6 +1079,530 @@ export const STOREFRONT_PRESETS: StorefrontPresetDefinition[] = [
         storyStatLabel: "On-Time Fulfillment",
         newsletterHeadline: "Join Our Private Collector List",
         newsletterSubcopy: "Get a 10% voucher on your first order and priority access to limited editions.",
+      },
+    },
+  },
+  // ── 11. GLOWING AUTUMN OIL & SKINCARE (Pasted Mockup 1) ──────────────────
+  {
+    id: "glowing-autumn-oil",
+    name: "Glowing Botanical Oil & Rituals",
+    tagline: "Full-bleed sage-olive botanical hero, bestsellers carousel, split collection banner & 4-col lifestyle categories",
+    mockupReference: "Glowing Skincare Oil Mockup",
+    recommendedTier: "GROWTH_PRO",
+    categoryFocus: "Skincare / Body Oil / Clean Beauty / Wellness",
+    previewBadgeColor: "#6B7C67",
+    config: {
+      presetId: "glowing-autumn-oil",
+      mode: "FULL_WEBSITE",
+      theme: {
+        fontPairing: "luxury-warm",
+        surfaceMode: "light",
+        accentColor: "#5E715A",
+        secondaryAccentColor: "#EBF0EA",
+        borderRadius: "soft",
+        cardTone: "studio-gray",
+      },
+      headerVariant: "centered-editorial",
+      shopBannerVariant: "split-breadcrumb",
+      heroVariant: "botanical-full-bleed",
+      productCardVariant: "boutique-badged",
+      categoryBentoVariant: "lifestyle-4col-strip",
+      filterLayoutVariant: "centered-category-tabs",
+      sectionHeadingStyle: "left-with-link",
+      trustStripVariant: "4-col-horizontal-icons",
+      promoDealVariant: "collection-split-banner",
+      testimonialsVariant: "press-quote-grid",
+      socialNewsletterVariant: "instagram-strip-plus-minimal",
+      footerVariant: "clean-4col",
+      gridColumns: 4,
+      visibility: {
+        showAnnouncementBar: true,
+        showTrustStrip: true,
+        showCategoryBento: true,
+        showFeaturedCarousel: true,
+        showPromoDeal: true,
+        showBrandStory: false,
+        showTestimonials: true,
+        showSocialNewsletter: true,
+      },
+      copy: {
+        announcementText: "FREE SHIPPING ON ORDERS OVER ₦50,000 · CLEAN BOTANICAL FORMULAS",
+        heroSubtitle: "Find Inspiration",
+        heroTitle: "Body Daily Oil Wash",
+        heroDescription: "Cold-pressed botanical oils crafted for luminous, deeply hydrated everyday skin.",
+        heroPrimaryCta: "Discover Now →",
+        heroSecondaryCta: "Browse Collection",
+        heroImageUrl: "https://images.unsplash.com/photo-1608248597279-f99d160bfcbc?w=1400&q=80",
+        dealHeadline: "Discover Our Autumn Skincare",
+        dealSubcopy: "Made using clean, non-toxic ingredients, our products are designed for everyone.",
+        dealDiscountLabel: "NEW COLLECTION",
+        storyHeadline: "Because You Need Time for Yourself",
+        storyDescription: "Blend beauty in you with gentle, dermatologically tested formulas.",
+        storyStatNumber: "100%",
+        storyStatLabel: "Clean Botanicals",
+        newsletterHeadline: "Stay Glowing Every Season",
+        newsletterSubcopy: "Subscribe for early access to limited botanical drops and ritual guides.",
+      },
+    },
+  },
+  // ── 12. DENTAL & CLINICAL MINIMALIST (Pasted Mockup 3) ───────────────────
+  {
+    id: "dental-clinic-minimal",
+    name: "Mint Clinical & Dental Practice",
+    tagline: "Calming mint-teal clinic hero, tinted clinical highlight strip, 3-card clinic overview & split specialist spotlight",
+    mockupReference: "Dental Clinic Mockup",
+    recommendedTier: "GROWTH_PRO",
+    categoryFocus: "Dental Clinic / Aesthetics / Dermatology / MedSpa",
+    previewBadgeColor: "#0D7A6F",
+    config: {
+      presetId: "dental-clinic-minimal",
+      mode: "FULL_WEBSITE",
+      theme: {
+        fontPairing: "modern-sans",
+        surfaceMode: "light",
+        accentColor: "#0D7A6F",
+        secondaryAccentColor: "#DDF4F1",
+        borderRadius: "rounded",
+        cardTone: "pure-white",
+      },
+      headerVariant: "service-cta-bar",
+      shopBannerVariant: "split-breadcrumb",
+      heroVariant: "clinical-care-split",
+      productCardVariant: "minimal-swatch-studio",
+      categoryBentoVariant: "thumbnail-strip",
+      filterLayoutVariant: "centered-category-tabs",
+      sectionHeadingStyle: "clean-centered",
+      trustStripVariant: "3-col-clinic-cards",
+      promoDealVariant: "clinical-highlight-strip",
+      testimonialsVariant: "single-pull-quote",
+      socialNewsletterVariant: "service-cta-banner",
+      footerVariant: "clean-4col",
+      servicesShowcaseVariant: "grid-8-cards",
+      teamSpecialistsVariant: "split-clinic-spotlight",
+      gridColumns: 3,
+      visibility: {
+        showAnnouncementBar: false,
+        showTrustStrip: true,
+        showCategoryBento: false,
+        showFeaturedCarousel: false,
+        showPromoDeal: true,
+        showBrandStory: false,
+        showTestimonials: true,
+        showSocialNewsletter: true,
+        showServicesGrid: true,
+        showTeamSpecialists: true,
+      },
+      copy: {
+        announcementText: "Book Your Visit Online · Same-Day Clinical Consultations Available",
+        heroSubtitle: "Compassionate Modern Dentistry",
+        heroTitle: "Your Smile, Our Priority",
+        heroDescription: "Gentle, modern treatments and preventive care tailored for every member of your family.",
+        heroPrimaryCta: "Book Appointment",
+        heroSecondaryCta: "Our Services",
+        heroImageUrl: "https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=1200&q=80",
+        dealHeadline: "Gentle Preventive & Cosmetic Care",
+        dealSubcopy: "Digital diagnostics, painless cleanings, and personalized treatment plans in a calm studio.",
+        dealDiscountLabel: "NEW PATIENTS WELCOME",
+        storyHeadline: "About the Clinic",
+        storyDescription: "Combining evidence-based clinical expertise with a warm, stress-free patient experience.",
+        storyStatNumber: "98%",
+        storyStatLabel: "Patient Satisfaction",
+        newsletterHeadline: "Ready for Your Next Visit?",
+        newsletterSubcopy: "Schedule an in-clinic or online consultation in under 60 seconds.",
+      },
+    },
+  },
+  // ── 13. ANTI TELEHEALTH & SPECIALIST PRACTICE (Pasted Mockup 4) ──────────
+  {
+    id: "anti-telehealth-care",
+    name: "Anti Telehealth & Care Studio",
+    tagline: "Teal telehealth hero with floating badges, 8-card services grid, 4-step How It Works, specialists, pricing plans & blog",
+    mockupReference: "Anti Telehealth Mockup",
+    recommendedTier: "GROWTH_PRO",
+    categoryFocus: "Telehealth / Clinics / Consulting / Wellness Services",
+    previewBadgeColor: "#0E7C7B",
+    config: {
+      presetId: "anti-telehealth-care",
+      mode: "FULL_WEBSITE",
+      theme: {
+        fontPairing: "modern-sans",
+        surfaceMode: "light",
+        accentColor: "#0E7C7B",
+        secondaryAccentColor: "#E6F4F4",
+        borderRadius: "rounded",
+        cardTone: "pure-white",
+      },
+      headerVariant: "service-cta-bar",
+      shopBannerVariant: "split-breadcrumb",
+      heroVariant: "clinical-care-split",
+      productCardVariant: "dual-action-rounded",
+      categoryBentoVariant: "thumbnail-strip",
+      filterLayoutVariant: "centered-category-tabs",
+      sectionHeadingStyle: "clean-centered",
+      trustStripVariant: "none",
+      promoDealVariant: "none",
+      testimonialsVariant: "numbered-3col",
+      socialNewsletterVariant: "service-cta-banner",
+      footerVariant: "clean-4col",
+      servicesShowcaseVariant: "grid-8-cards",
+      whyChooseUsVariant: "teal-4-cards",
+      teamSpecialistsVariant: "4-col-bookable-cards",
+      gridColumns: 4,
+      visibility: {
+        showAnnouncementBar: false,
+        showTrustStrip: false,
+        showCategoryBento: false,
+        showFeaturedCarousel: false,
+        showPromoDeal: false,
+        showBrandStory: false,
+        showTestimonials: true,
+        showSocialNewsletter: true,
+        showServicesGrid: true,
+        showHowItWorks: true,
+        showWhyChooseUs: true,
+        showTeamSpecialists: true,
+        showPartnerLogos: true,
+        showPricingPackages: true,
+        showBlogUpdates: true,
+      },
+      copy: {
+        announcementText: "24/7 Video & In-Clinic Consultations · Verified Specialists",
+        heroSubtitle: "Verified Care Platform",
+        heroTitle: "Quality Care, Anytime Anywhere.",
+        heroDescription: "Connect with certified specialists, get expert advice, and book instant appointments from the comfort of your home.",
+        heroPrimaryCta: "Book an Appointment",
+        heroSecondaryCta: "How It Works",
+        heroImageUrl: "https://images.unsplash.com/photo-1594824476967-48c8b964273f?w=1200&q=80",
+        dealHeadline: "Comprehensive Care Solutions",
+        dealSubcopy: "Book video consultations, lab tests, and specialist follow-ups with transparent pricing.",
+        dealDiscountLabel: "24/7 AVAILABLE",
+        storyHeadline: "Your Health, Our Priority",
+        storyDescription: "Every session is private, verified, and backed by instant calendar reminders.",
+        storyStatNumber: "15K+",
+        storyStatLabel: "Happy Clients",
+        newsletterHeadline: "Take the First Step Towards Better Health",
+        newsletterSubcopy: "Book an appointment now and connect directly with our expert team.",
+      },
+    },
+  },
+  // ── 14. MEDICARE+ MODERN CLINIC & WELLNESS (Pasted Mockup 5) ─────────────
+  {
+    id: "medicare-plus-clinic",
+    name: "MediCare+ Modern Clinic",
+    tagline: "Emerald clinic hero with 4-stat bar, partner logos, bento 4+2 services, dark video split, experts & inline consultation form",
+    mockupReference: "MediCare+ Healthcare Mockup",
+    recommendedTier: "GROWTH_PRO",
+    categoryFocus: "Hospitals / Clinics / Therapy / Executive Wellness",
+    previewBadgeColor: "#0F5D4E",
+    config: {
+      presetId: "medicare-plus-clinic",
+      mode: "FULL_WEBSITE",
+      theme: {
+        fontPairing: "modern-sans",
+        surfaceMode: "soft-sage",
+        accentColor: "#0F5D4E",
+        secondaryAccentColor: "#E4F2EE",
+        borderRadius: "rounded",
+        cardTone: "pure-white",
+      },
+      headerVariant: "service-cta-bar",
+      shopBannerVariant: "split-breadcrumb",
+      heroVariant: "medicare-portrait-stats",
+      productCardVariant: "minimal-swatch-studio",
+      categoryBentoVariant: "thumbnail-strip",
+      filterLayoutVariant: "centered-category-tabs",
+      sectionHeadingStyle: "clean-centered",
+      trustStripVariant: "none",
+      promoDealVariant: "none",
+      testimonialsVariant: "single-pull-quote",
+      socialNewsletterVariant: "inline-consultation-form",
+      footerVariant: "clean-4col",
+      servicesShowcaseVariant: "bento-4-plus-2",
+      whyChooseUsVariant: "dark-video-split",
+      teamSpecialistsVariant: "4-col-bookable-cards",
+      gridColumns: 4,
+      visibility: {
+        showAnnouncementBar: false,
+        showTrustStrip: false,
+        showCategoryBento: false,
+        showFeaturedCarousel: false,
+        showPromoDeal: false,
+        showBrandStory: false,
+        showTestimonials: true,
+        showSocialNewsletter: true,
+        showPartnerLogos: true,
+        showServicesGrid: true,
+        showWhyChooseUs: true,
+        showTeamSpecialists: true,
+      },
+      copy: {
+        announcementText: "Trusted by 100K+ Clients · 24/7 Support & Instant Scheduling",
+        heroSubtitle: "Trusted by 100K+ Patients",
+        heroTitle: "Advanced Healthcare for Every Stage of Life",
+        heroDescription: "Experience world-class care with expert specialists, modern diagnostics, and compassionate service all in one place.",
+        heroPrimaryCta: "Book an Appointment",
+        heroSecondaryCta: "Explore Services",
+        heroImageUrl: "https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=1200&q=80",
+        dealHeadline: "Schedule Your Visit Today",
+        dealSubcopy: "Choose your preferred specialist and lock in your slot in seconds.",
+        dealDiscountLabel: "INSTANT BOOKING",
+        storyHeadline: "Why Trust Us for Your Care?",
+        storyDescription: "We provide comprehensive care with modern facilities and a patient-first approach.",
+        storyStatNumber: "99%",
+        storyStatLabel: "Patient Satisfaction",
+        newsletterHeadline: "Book a Free Consultation",
+        newsletterSubcopy: "Leave your details and our care coordinator will confirm your preferred slot.",
+      },
+    },
+  },
+  // ── 15. SA BOUTIQUE CLASSIC (design/Storefront/Storefront-01.jpg) ────────
+  {
+    id: "sa-boutique-classic",
+    name: "SA Classic Boutique",
+    tagline: "Stacked framed-logo header, dark editorial banner, centered category tabs & dark 6-tile Instagram footer",
+    mockupReference: "Storefront-01.jpg",
+    recommendedTier: "GROWTH_PRO",
+    categoryFocus: "Fashion Accessories / Hats / Bags / Lifestyle",
+    previewBadgeColor: "#1F2937",
+    config: {
+      presetId: "sa-boutique-classic",
+      mode: "FULL_WEBSITE",
+      theme: {
+        fontPairing: "modern-sans",
+        surfaceMode: "light",
+        accentColor: "#111827",
+        secondaryAccentColor: "#F3F4F6",
+        borderRadius: "sharp",
+        cardTone: "studio-gray",
+      },
+      headerVariant: "stacked-boutique",
+      shopBannerVariant: "minimal-rack",
+      heroVariant: "editorial-center-overlay",
+      productCardVariant: "boutique-badged",
+      categoryBentoVariant: "4-tile-left-tall",
+      filterLayoutVariant: "centered-category-tabs",
+      sectionHeadingStyle: "clean-centered",
+      trustStripVariant: "none",
+      promoDealVariant: "none",
+      testimonialsVariant: "none",
+      socialNewsletterVariant: "instagram-strip-plus-minimal",
+      footerVariant: "dark-instagram-grid",
+      gridColumns: 3,
+      visibility: {
+        showAnnouncementBar: false,
+        showTrustStrip: false,
+        showCategoryBento: true,
+        showFeaturedCarousel: true,
+        showPromoDeal: false,
+        showBrandStory: false,
+        showTestimonials: false,
+        showSocialNewsletter: true,
+      },
+      copy: {
+        announcementText: "NEW SEASON ACCESSORIES · NATIONWIDE EXPRESS SHIPPING",
+        heroSubtitle: "BEST CHOICE THIS SEASON",
+        heroTitle: "SIMPLE PRODUCTS",
+        heroDescription: "Curated accessories, bags, and everyday studio pieces.",
+        heroPrimaryCta: "Shop Now",
+        heroSecondaryCta: "View Lookbook",
+        dealHeadline: "Season Highlights",
+        dealSubcopy: "Save up to 40% on selected boutique collections.",
+        dealDiscountLabel: "UP TO 40% OFF",
+        storyHeadline: "Timeless Simplicity",
+        storyDescription: "Designed for versatility and everyday polish.",
+        storyStatNumber: "3,500+",
+        storyStatLabel: "Orders Delivered",
+        newsletterHeadline: "Join the Newsletter",
+        newsletterSubcopy: "Be the first to know about new arrivals and private sales.",
+      },
+    },
+  },
+  // ── 16. MINIM SCANDI STUDIO (design/Storefront/Storefront-03.jpg) ────────
+  {
+    id: "minim-scandi-studio",
+    name: "Minim Scandi Object Studio",
+    tagline: "Ultra-clean Scandinavian product spotlight hero, 4-col studio grid, numbered 3-col reviews & single-row footer",
+    mockupReference: "Storefront-03.jpg",
+    recommendedTier: "GROWTH_PRO",
+    categoryFocus: "Home Objects / Furniture / Minimalist Electronics",
+    previewBadgeColor: "#3F5145",
+    config: {
+      presetId: "minim-scandi-studio",
+      mode: "FULL_WEBSITE",
+      theme: {
+        fontPairing: "modern-sans",
+        surfaceMode: "light",
+        accentColor: "#3F5145",
+        secondaryAccentColor: "#F4F5F4",
+        borderRadius: "sharp",
+        cardTone: "studio-gray",
+      },
+      headerVariant: "minimal-inline",
+      shopBannerVariant: "minimal-rack",
+      heroVariant: "product-spotlight",
+      productCardVariant: "minimal-swatch-studio",
+      categoryBentoVariant: "thumbnail-strip",
+      filterLayoutVariant: "centered-category-tabs",
+      sectionHeadingStyle: "clean-centered",
+      trustStripVariant: "none",
+      promoDealVariant: "none",
+      testimonialsVariant: "numbered-3col",
+      socialNewsletterVariant: "inline-fomo-bar",
+      footerVariant: "minimal-single-row",
+      gridColumns: 4,
+      visibility: {
+        showAnnouncementBar: false,
+        showTrustStrip: false,
+        showCategoryBento: false,
+        showFeaturedCarousel: true,
+        showPromoDeal: false,
+        showBrandStory: false,
+        showTestimonials: true,
+        showSocialNewsletter: false,
+      },
+      copy: {
+        announcementText: "MINIMAL OBJECTS FOR MODERN LIVING",
+        heroSubtitle: "DESIGN OBJECT 01",
+        heroTitle: "Crafted Studio Essentials",
+        heroDescription: "Quiet, functional objects made with honest timber and matte steel.",
+        heroPrimaryCta: "Shop This Product →",
+        heroSecondaryCta: "All Objects",
+        dealHeadline: "Studio Edition",
+        dealSubcopy: "Small-batch production runs made to order.",
+        dealDiscountLabel: "LIMITED RUN",
+        storyHeadline: "Form Follows Calm",
+        storyDescription: "Every object is designed to age gracefully in your space.",
+        storyStatNumber: "4.9★",
+        storyStatLabel: "Verified Rating",
+        newsletterHeadline: "Stay in the Loop",
+        newsletterSubcopy: "Quarterly dispatches on new object releases.",
+      },
+    },
+  },
+  // ── 17. FUNIO HOME & LIVING (design/Storefront/Storefront-09 & 10.jpg) ───
+  {
+    id: "funio-home-living",
+    name: "Funio Scandinavian Living",
+    tagline: "Warm taupe editorial hero, 5-col top categories strip, 2-col split collection banners & badged countdown cards",
+    mockupReference: "Storefront-09.jpg & Storefront-10.jpg",
+    recommendedTier: "GROWTH_PRO",
+    categoryFocus: "Furniture / Lighting / Home & Living",
+    previewBadgeColor: "#7A7068",
+    config: {
+      presetId: "funio-home-living",
+      mode: "FULL_WEBSITE",
+      theme: {
+        fontPairing: "luxury-warm",
+        surfaceMode: "warm-cream",
+        accentColor: "#5C534B",
+        secondaryAccentColor: "#EFEAE4",
+        borderRadius: "soft",
+        cardTone: "studio-gray",
+      },
+      headerVariant: "centered-editorial",
+      shopBannerVariant: "split-breadcrumb",
+      heroVariant: "dark-luxury",
+      productCardVariant: "boutique-badged",
+      categoryBentoVariant: "thumbnail-strip",
+      filterLayoutVariant: "centered-category-tabs",
+      sectionHeadingStyle: "clean-centered",
+      trustStripVariant: "3-col-feature-cards",
+      promoDealVariant: "collection-split-banner",
+      testimonialsVariant: "single-pull-quote",
+      socialNewsletterVariant: "inline-fomo-bar",
+      footerVariant: "clean-4col",
+      gridColumns: 4,
+      visibility: {
+        showAnnouncementBar: true,
+        showTrustStrip: true,
+        showCategoryBento: true,
+        showFeaturedCarousel: true,
+        showPromoDeal: true,
+        showBrandStory: false,
+        showTestimonials: false,
+        showSocialNewsletter: true,
+      },
+      copy: {
+        announcementText: "10% OFF ALL HOME & LIGHTING COLLECTIONS · NATIONWIDE DELIVERY",
+        heroSubtitle: "10% OFF ALL ITEMS",
+        heroTitle: "Scandinavian Style Living",
+        heroDescription: "Warm architectural furniture, pendant lighting, and tactile home accents.",
+        heroPrimaryCta: "Shop Collection →",
+        heroSecondaryCta: "Explore Categories",
+        heroImageUrl: "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=1400&q=80",
+        dealHeadline: "Comfy Lounging Essentials",
+        dealSubcopy: "From loveseats to sculptural dining chairs crafted for everyday comfort.",
+        dealDiscountLabel: "SAVE UP TO 20%",
+        storyHeadline: "Designed for Warm Spaces",
+        storyDescription: "Honest craftsmanship built for modern African homes.",
+        storyStatNumber: "2,400+",
+        storyStatLabel: "Homes Furnished",
+        newsletterHeadline: "Design Notes & Private Sales",
+        newsletterSubcopy: "Get interior inspiration and early access to seasonal markdowns.",
+      },
+    },
+  },
+  // ── 18. ORGAMIC CLEAN COSMETICS (design/Storefront/Storefront-13.jpg) ────
+  {
+    id: "orgamic-clean-cosmetics",
+    name: "Orgamic Botanical Cosmetics",
+    tagline: "Script-overlap botanical hero, 3-col category highlights, 2-col split banners & framed [ BEST SELLERS ] grid",
+    mockupReference: "Storefront-13.jpg",
+    recommendedTier: "GROWTH_PRO",
+    categoryFocus: "Cosmetics / Skincare / Organic Beauty",
+    previewBadgeColor: "#65A30D",
+    config: {
+      presetId: "orgamic-clean-cosmetics",
+      mode: "FULL_WEBSITE",
+      theme: {
+        fontPairing: "editorial-serif",
+        surfaceMode: "light",
+        accentColor: "#65A30D",
+        secondaryAccentColor: "#F2F8E8",
+        borderRadius: "sharp",
+        cardTone: "studio-gray",
+      },
+      headerVariant: "minimal-inline",
+      shopBannerVariant: "promo-box",
+      heroVariant: "script-overlap",
+      productCardVariant: "boutique-badged",
+      categoryBentoVariant: "2-col-split-banners",
+      filterLayoutVariant: "centered-category-tabs",
+      sectionHeadingStyle: "framed-box",
+      trustStripVariant: "3-col-feature-cards",
+      promoDealVariant: "none",
+      testimonialsVariant: "press-quote-grid",
+      socialNewsletterVariant: "inline-fomo-bar",
+      footerVariant: "clean-4col",
+      gridColumns: 4,
+      visibility: {
+        showAnnouncementBar: true,
+        showTrustStrip: true,
+        showCategoryBento: true,
+        showFeaturedCarousel: true,
+        showPromoDeal: false,
+        showBrandStory: false,
+        showTestimonials: true,
+        showSocialNewsletter: true,
+      },
+      copy: {
+        announcementText: "ORGANIC SKINCARE & CLEAN COSMETICS · CRUELTY-FREE FORMULAS",
+        heroSubtitle: "CLEAN BEAUTY",
+        heroTitle: "SUMMER LOOK",
+        heroScriptAccent: "Cosmetics",
+        heroDescription: "To make you more luminous and give a little love to our planet with plant-derived essentials.",
+        heroPrimaryCta: "SHOP NOW",
+        heroSecondaryCta: "Explore Rituals",
+        heroImageUrl: "https://images.unsplash.com/photo-1556228720-195a672e8a03?w=1400&q=80",
+        dealHeadline: "Cream & Skincare Collections",
+        dealSubcopy: "Small-batch botanical serums, cleansers, and daily creams.",
+        dealDiscountLabel: "BOTANICAL EDIT",
+        storyHeadline: "Pure Botanicals, Zero Compromise",
+        storyDescription: "Every bottle is cold-blended and batch-tested for sensitive skin.",
+        storyStatNumber: "100%",
+        storyStatLabel: "Plant-Derived",
+        newsletterHeadline: "Join the Clean Beauty Club",
+        newsletterSubcopy: "Receive skincare routines and 10% off your first order.",
       },
     },
   },
