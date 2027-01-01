@@ -132,6 +132,83 @@ export function StorefrontTrustStripSection({
     );
   }
 
+  if (variant === "3-col-clinic-cards") {
+    const clinicCards = [
+      {
+        icon: "🩺",
+        title: "Bookable Services",
+        desc: "Browse transparent pricing, durations, and real-time slot availability.",
+        cta: "Explore Services",
+      },
+      {
+        icon: "🏥",
+        title: "About Our Practice",
+        desc: "Dedicated specialists delivering modern, compassionate care every visit.",
+        cta: "Our Story",
+      },
+      {
+        icon: "⭐",
+        title: "Verified Reviews",
+        desc: "Rated 4.9/5 by returning clients with escrow-protected bookings.",
+        cta: "Read Stories",
+      },
+    ];
+    return (
+      <section
+        className="py-12 @sm:py-16"
+        style={{ backgroundColor: palette.pageBg }}
+      >
+        <div className="max-w-6xl mx-auto px-4 @sm:px-6 @lg:px-8 space-y-8">
+          <div className="text-center max-w-xl mx-auto space-y-2">
+            <h2
+              className="text-2xl @sm:text-3xl font-black tracking-tight"
+              style={{ color: palette.textPrimary }}
+            >
+              About the Studio
+            </h2>
+            <p className="text-xs @sm:text-sm" style={{ color: palette.textSecondary }}>
+              Everything you need for a calm, transparent, and seamless appointment experience.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 @md:grid-cols-3 gap-5">
+            {clinicCards.map((c) => (
+              <div
+                key={c.title}
+                className="rounded-2xl border p-6 text-center space-y-3"
+                style={{
+                  backgroundColor: palette.sectionAltBg,
+                  borderColor: palette.borderSubtle,
+                }}
+              >
+                <div
+                  className="w-11 h-11 rounded-full mx-auto flex items-center justify-center text-white text-base"
+                  style={{ backgroundColor: theme.accentColor }}
+                >
+                  {c.icon}
+                </div>
+                <h3 className="text-sm font-extrabold" style={{ color: palette.textPrimary }}>
+                  {c.title}
+                </h3>
+                <p className="text-xs leading-relaxed" style={{ color: palette.textSecondary }}>
+                  {c.desc}
+                </p>
+                <span
+                  className="inline-block px-3 py-1 rounded-full text-[11px] font-bold"
+                  style={{
+                    backgroundColor: `${theme.accentColor}18`,
+                    color: theme.accentColor,
+                  }}
+                >
+                  {c.cta}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   if (variant === "authentic-stamp-strip") {
     const stamps = [
       "CAC VERIFIED",
@@ -246,6 +323,113 @@ export function StorefrontPromoDealSection({
     resolveStorefrontImageUrl(products[1]?.primaryImageUrl || products[0]?.primaryImageUrl) ||
     copy.heroImageUrl ||
     "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=1400&q=80";
+
+  if (variant === "collection-split-banner") {
+    return (
+      <section className="max-w-7xl mx-auto px-4 @sm:px-6 @lg:px-8 py-8 @sm:py-12">
+        <div
+          className={`${cardRadius} overflow-hidden border grid grid-cols-1 @md:grid-cols-12 items-center`}
+          style={{
+            backgroundColor: palette.sectionAltBg,
+            borderColor: palette.borderSubtle,
+          }}
+        >
+          <div className="@md:col-span-5 p-8 @sm:p-10 @lg:p-12 space-y-4">
+            <p
+              className="text-[10px] font-extrabold uppercase tracking-[0.2em]"
+              style={{ color: palette.textMuted }}
+            >
+              {copy.dealDiscountLabel || "NEW COLLECTION"}
+            </p>
+            <h2
+              className="text-2xl @sm:text-3xl @lg:text-4xl font-black leading-tight"
+              style={{ ...headingFont, color: palette.textPrimary }}
+            >
+              {copy.dealHeadline || "Discover Our Autumn Skincare"}
+            </h2>
+            <p
+              className="text-xs @sm:text-sm leading-relaxed"
+              style={{ color: palette.textSecondary }}
+            >
+              {copy.dealSubcopy}
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onShopDeal}
+                className="px-5 py-2.5 rounded-lg border text-xs font-extrabold cursor-pointer transition-opacity hover:opacity-85 shadow-2xs"
+                style={{
+                  backgroundColor: palette.cardSurfaceBg,
+                  borderColor: palette.borderSubtle,
+                  color: palette.textPrimary,
+                }}
+              >
+                Explore More
+              </button>
+            </div>
+          </div>
+          <div className="@md:col-span-7 h-64 @sm:h-80 @md:h-96 overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={promoImg}
+              alt={copy.dealHeadline}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover"
+            />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (variant === "clinical-highlight-strip") {
+    return (
+      <section
+        className="py-8 @sm:py-10 border-y"
+        style={{
+          backgroundColor: `${theme.accentColor}24`,
+          borderColor: `${theme.accentColor}30`,
+        }}
+      >
+        <div className="max-w-7xl mx-auto px-4 @sm:px-6 @lg:px-8 grid grid-cols-1 @md:grid-cols-12 gap-6 items-center">
+          <div className="@md:col-span-5 space-y-2">
+            <h3
+              className="text-xl @sm:text-2xl font-black"
+              style={{ ...headingFont, color: palette.textPrimary }}
+            >
+              {copy.dealHeadline || "Gentle Modern Care"}
+            </h3>
+            <p className="text-xs @sm:text-sm leading-relaxed" style={{ color: palette.textSecondary }}>
+              {copy.dealSubcopy}
+            </p>
+          </div>
+          <div className="@md:col-span-4 flex justify-center">
+            <div className="w-36 h-24 rounded-2xl overflow-hidden shadow-md border bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={promoImg}
+                alt={copy.dealHeadline}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+          <div className="@md:col-span-3 flex @md:justify-end">
+            <StorefrontButton
+              theme={theme}
+              variant="solid"
+              size="md"
+              onClick={onShopDeal}
+            >
+              Book Visit →
+            </StorefrontButton>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   if (variant === "countdown-banner") {
     return (
@@ -563,6 +747,167 @@ export function StorefrontSocialNewsletterSection({
       setSubscribeError(null);
     }, 6000);
   };
+
+  if (variant === "service-cta-banner") {
+    return (
+      <section className="max-w-7xl mx-auto px-4 @sm:px-6 @lg:px-8 py-10">
+        <div
+          className="rounded-3xl p-8 @md:p-12 grid grid-cols-1 @md:grid-cols-12 gap-8 items-center text-white shadow-lg"
+          style={{ backgroundColor: theme.accentColor }}
+        >
+          <div className="@md:col-span-8 space-y-3">
+            <h2
+              className="text-2xl @sm:text-3xl @lg:text-4xl font-black leading-tight"
+              style={headingFont}
+            >
+              {copy.newsletterHeadline || "Take the First Step Today"}
+            </h2>
+            <p className="text-xs @sm:text-sm text-white/85 max-w-xl">
+              {copy.newsletterSubcopy ||
+                `Book an appointment with ${businessName} and get instant slot confirmation.`}
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => void onSubscribe?.("booking-cta")}
+                className="px-6 py-3 rounded-xl bg-white text-gray-900 text-xs font-extrabold cursor-pointer hover:opacity-90 transition-opacity"
+              >
+                Book Appointment →
+              </button>
+            </div>
+          </div>
+          <div className="@md:col-span-4 flex justify-center">
+            <div className="w-40 h-40 rounded-full overflow-hidden border-4 border-white/25 shadow-md">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={
+                  copy.heroImageUrl ||
+                  "https://images.unsplash.com/photo-1594824476967-48c8b964273f?w=800&q=80"
+                }
+                alt={businessName}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (variant === "inline-consultation-form") {
+    return (
+      <section className="max-w-7xl mx-auto px-4 @sm:px-6 @lg:px-8 py-12">
+        <div
+          className="rounded-3xl border p-6 @md:p-10 grid grid-cols-1 @md:grid-cols-12 gap-8 items-center"
+          style={{
+            backgroundColor: palette.cardSurfaceBg,
+            borderColor: palette.borderSubtle,
+          }}
+        >
+          <div className="@md:col-span-7 space-y-4">
+            <div>
+              <p
+                className="text-[11px] font-extrabold uppercase tracking-[0.18em]"
+                style={{ color: theme.accentColor }}
+              >
+                Quick Consultation
+              </p>
+              <h2
+                className="text-2xl @sm:text-3xl font-black mt-1"
+                style={{ ...headingFont, color: palette.textPrimary }}
+              >
+                {copy.newsletterHeadline || "Book a Free Consultation"}
+              </h2>
+              <p className="text-xs mt-1" style={{ color: palette.textSecondary }}>
+                {copy.newsletterSubcopy}
+              </p>
+            </div>
+
+            <form onSubmit={handleSubscribe} noValidate className="space-y-3 max-w-md">
+              <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  placeholder="Your full name"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-xs bg-transparent focus:outline-none"
+                  style={{
+                    borderColor: palette.borderSubtle,
+                    color: palette.textPrimary,
+                  }}
+                />
+                <input
+                  type="date"
+                  aria-label="Preferred date"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-xs bg-transparent focus:outline-none"
+                  style={{
+                    borderColor: palette.borderSubtle,
+                    color: palette.textPrimary,
+                  }}
+                />
+              </div>
+              <input
+                type="text"
+                value={contactInput}
+                onChange={(e) => setContactInput(e.target.value)}
+                placeholder="Email address or WhatsApp number *"
+                className="w-full px-3.5 py-2.5 rounded-xl border text-xs bg-transparent focus:outline-none"
+                style={{
+                  borderColor: palette.borderSubtle,
+                  color: palette.textPrimary,
+                }}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  className="flex-1 py-3 px-4 rounded-xl text-xs font-extrabold text-white cursor-pointer hover:opacity-90 transition-opacity"
+                  style={{ backgroundColor: theme.accentColor }}
+                >
+                  Request Consultation →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void onSubscribe?.("booking-cta")}
+                  className="py-3 px-4 rounded-xl border text-xs font-bold cursor-pointer hover:opacity-80"
+                  style={{
+                    borderColor: palette.borderSubtle,
+                    color: palette.textPrimary,
+                  }}
+                >
+                  Pick Live Slot
+                </button>
+              </div>
+              {subscribeError && (
+                <p className="text-xs font-semibold text-red-600">{subscribeError}</p>
+              )}
+              {subscribedMsg && (
+                <p className="text-xs font-semibold text-emerald-700">{subscribedMsg}</p>
+              )}
+            </form>
+          </div>
+
+          <div className="@md:col-span-5 flex justify-center">
+            <div
+              className="w-60 h-60 rounded-3xl overflow-hidden border shadow-md"
+              style={{ borderColor: palette.borderSubtle }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={
+                  copy.heroImageUrl ||
+                  "https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=800&q=80"
+                }
+                alt={businessName}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   if (variant === "dark-rounded-card") {
     return (

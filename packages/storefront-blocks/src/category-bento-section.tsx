@@ -403,6 +403,52 @@ export function StorefrontCategoryBentoSection({
           </div>
         </div>
       )}
+      {variant === "lifestyle-4col-strip" && (
+        <div className="space-y-8">
+          <div className="text-center max-w-2xl mx-auto space-y-2">
+            <p
+              className="text-[11px] font-extrabold uppercase tracking-[0.2em]"
+              style={{ color: palette.textMuted }}
+            >
+              Shop by Categories
+            </p>
+            <h2
+              className="text-2xl @sm:text-3xl @lg:text-4xl font-black tracking-tight"
+              style={{ ...headingFont, color: palette.textPrimary }}
+            >
+              Because You Need Time for Yourself.
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 @lg:grid-cols-4 gap-4 @sm:gap-5">
+            {tiles.slice(0, 4).map((t, idx) => (
+              <button
+                key={`${t.id}-${idx}`}
+                type="button"
+                onClick={() => onSelectCategory(t.id)}
+                className={`group relative overflow-hidden ${cardRadius} aspect-[3/4] text-left cursor-pointer`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={t.imageUrl}
+                  alt={t.name}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
+                <div className="absolute bottom-4 left-4 right-4 text-white">
+                  <div className="text-sm @sm:text-base font-extrabold truncate">
+                    {t.name}
+                  </div>
+                  <div className="text-[11px] text-white/80">
+                    {t.count} {t.count === 1 ? "Item" : "Items"} →
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

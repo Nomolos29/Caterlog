@@ -1787,6 +1787,7 @@ export interface StorefrontSchedulerSectionProps {
   vendor: StorefrontVendorSummary;
   config: StorefrontConfig;
   products: StorefrontProduct[];
+  initialServiceId?: string | null;
   apiBaseUrl?: string;
   isStudioMode?: boolean;
   onOpenProduct: (product: StorefrontProduct) => void;
@@ -1797,6 +1798,7 @@ export function StorefrontSchedulerSection({
   vendor,
   config,
   products,
+  initialServiceId,
   apiBaseUrl,
   isStudioMode = false,
   onOpenProduct,
@@ -1896,9 +1898,9 @@ export function StorefrontSchedulerSection({
   );
 
   useEffect(() => {
-    void loadScheduler(undefined, selectedDate, true);
+    void loadScheduler(initialServiceId || undefined, selectedDate, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vendor.slug]);
+  }, [vendor.slug, initialServiceId]);
 
   // Sample preview service used ONLY when previewing in Storefront Studio before the vendor adds their first real service
   const studioPreviewServices = useMemo<PublicSchedulerService[]>(() => {

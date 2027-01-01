@@ -852,7 +852,325 @@ export function StorefrontHeroSection({
   }
 
   // ---------------------------------------------------------------------------
-  // VARIANT 6 (Default): split-studio (Nyture Storefront-08, Glowing Storefront-12, Luxora)
+  // VARIANT 6: botanical-full-bleed (Glowing Skincare Oil Mockup)
+  // ---------------------------------------------------------------------------
+  if (variant === "botanical-full-bleed") {
+    return (
+      <section
+        className="relative overflow-hidden border-b"
+        style={{
+          backgroundColor: theme.accentColor,
+          borderColor: palette.borderSubtle,
+        }}
+      >
+        <div className="absolute inset-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={heroImg}
+            alt={copy.heroTitle}
+            className="w-full h-full object-cover object-center opacity-85"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(90deg, ${theme.accentColor}EE 0%, ${theme.accentColor}99 48%, rgba(0,0,0,0.12) 100%)`,
+            }}
+          />
+        </div>
+
+        <div className="relative z-10 max-w-7xl mx-auto px-5 @sm:px-8 @lg:px-12 py-16 @sm:py-24 @lg:py-28">
+          <div className="max-w-lg text-white space-y-4">
+            <p className="text-xs font-semibold tracking-wide text-white/85">
+              {copy.heroSubtitle || "Find Inspiration"}
+            </p>
+            <h1
+              className="text-3xl @sm:text-5xl @lg:text-6xl font-black leading-[1.08] tracking-tight"
+              style={headingFont}
+            >
+              {copy.heroTitle}
+            </h1>
+            <p className="text-xs @sm:text-sm text-white/85 leading-relaxed max-w-md">
+              {copy.heroDescription}
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onPrimaryCta}
+                className="inline-flex items-center gap-2 text-xs @sm:text-sm font-bold text-white border-b border-white/80 pb-1 hover:opacity-80 cursor-pointer"
+              >
+                <span>{copy.heroPrimaryCta || "Discover Now"}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-10 flex items-center justify-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-white" />
+            <span className="w-2 h-2 rounded-full bg-white/45" />
+            <span className="w-2 h-2 rounded-full bg-white/45" />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // VARIANT 7: clinical-care-split (Dental Clinic & Anti Telehealth Mockups)
+  // ---------------------------------------------------------------------------
+  if (variant === "clinical-care-split") {
+    return (
+      <section
+        className="border-b py-10 @sm:py-14 @lg:py-18 overflow-hidden"
+        style={{
+          background: `linear-gradient(135deg, ${palette.pageBg} 0%, ${theme.accentColor}12 100%)`,
+          borderColor: palette.borderSubtle,
+        }}
+      >
+        <div className="max-w-7xl mx-auto px-4 @sm:px-6 @lg:px-8 grid grid-cols-1 @lg:grid-cols-12 gap-8 @lg:gap-10 items-center">
+          <div className="@lg:col-span-6 space-y-5">
+            <span
+              className="inline-block text-xs font-extrabold uppercase tracking-[0.16em]"
+              style={{ color: theme.accentColor }}
+            >
+              {copy.heroSubtitle || "Trusted Care"}
+            </span>
+            <h1
+              className="text-3xl @sm:text-5xl @lg:text-[52px] font-black leading-[1.1] tracking-tight"
+              style={{ ...headingFont, color: palette.textPrimary }}
+            >
+              {copy.heroTitle}
+            </h1>
+            <p
+              className="text-xs @sm:text-sm @md:text-base max-w-lg leading-relaxed"
+              style={{ color: palette.textSecondary }}
+            >
+              {copy.heroDescription}
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <StorefrontButton
+                theme={theme}
+                variant="solid"
+                size="lg"
+                onClick={onPrimaryCta}
+              >
+                {copy.heroPrimaryCta || "Book an Appointment"}
+              </StorefrontButton>
+              <StorefrontButton
+                theme={theme}
+                variant="outline"
+                size="lg"
+                onClick={onSecondaryCta}
+              >
+                {copy.heroSecondaryCta || "How It Works"}
+              </StorefrontButton>
+            </div>
+
+            <div
+              className="pt-4 grid grid-cols-3 gap-4 max-w-md border-t"
+              style={{ borderColor: palette.borderSubtle }}
+            >
+              <div>
+                <div
+                  className="text-lg @sm:text-xl font-black"
+                  style={{ color: palette.textPrimary }}
+                >
+                  {copy.storyStatNumber || "15K+"}
+                </div>
+                <div
+                  className="text-[11px]"
+                  style={{ color: palette.textMuted }}
+                >
+                  {copy.storyStatLabel || "Happy Clients"}
+                </div>
+              </div>
+              <div>
+                <div
+                  className="text-lg @sm:text-xl font-black"
+                  style={{ color: palette.textPrimary }}
+                >
+                  24/7
+                </div>
+                <div
+                  className="text-[11px]"
+                  style={{ color: palette.textMuted }}
+                >
+                  Online Booking
+                </div>
+              </div>
+              <div>
+                <div
+                  className="text-lg @sm:text-xl font-black"
+                  style={{ color: palette.textPrimary }}
+                >
+                  4.9 / 5
+                </div>
+                <div
+                  className="text-[11px]"
+                  style={{ color: palette.textMuted }}
+                >
+                  Verified Reviews
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="@lg:col-span-6 relative">
+            <div
+              className={`relative aspect-[4/3] @lg:aspect-[5/4] ${heroRadius} overflow-hidden shadow-xl border`}
+              style={{ borderColor: palette.borderSubtle }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={heroImg}
+                alt={copy.heroTitle}
+                className="w-full h-full object-cover"
+              />
+            </div>
+
+            <div
+              className="hidden @sm:flex items-center gap-2.5 px-3.5 py-2 rounded-2xl shadow-lg border absolute top-4 -left-3 text-xs font-bold"
+              style={{
+                backgroundColor: palette.cardSurfaceBg,
+                borderColor: palette.borderSubtle,
+                color: palette.textPrimary,
+              }}
+            >
+              <span
+                className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs"
+                style={{ backgroundColor: theme.accentColor }}
+              >
+                🎥
+              </span>
+              <div>
+                <div className="text-[11px] font-extrabold">
+                  Instant Slot Booking
+                </div>
+                <div className="text-[10px] opacity-65">In-Store &amp; Online</div>
+              </div>
+            </div>
+
+            <div
+              className="hidden @sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl shadow-lg border absolute bottom-4 right-4 text-xs font-bold"
+              style={{
+                backgroundColor: palette.cardSurfaceBg,
+                borderColor: palette.borderSubtle,
+                color: palette.textPrimary,
+              }}
+            >
+              <span className="text-amber-500">★★★★★</span>
+              <span>4.9/5 Verified</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // VARIANT 8: medicare-portrait-stats (MediCare+ Healthcare Mockup)
+  // ---------------------------------------------------------------------------
+  if (variant === "medicare-portrait-stats") {
+    return (
+      <section
+        className="border-b py-10 @sm:py-14"
+        style={{
+          backgroundColor: palette.pageBg,
+          borderColor: palette.borderSubtle,
+        }}
+      >
+        <div className="max-w-7xl mx-auto px-4 @sm:px-6 @lg:px-8 space-y-10">
+          <div className="grid grid-cols-1 @lg:grid-cols-12 gap-8 items-center">
+            <div className="@lg:col-span-6 space-y-5">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold border" style={{ borderColor: palette.borderSubtle, backgroundColor: palette.cardSurfaceBg, color: palette.textSecondary }}>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: theme.accentColor }} />
+                <span>{copy.heroSubtitle || "Trusted by 100K+ Clients"}</span>
+              </div>
+              <h1
+                className="text-3xl @sm:text-5xl font-black leading-[1.1] tracking-tight"
+                style={{ ...headingFont, color: palette.textPrimary }}
+              >
+                {copy.heroTitle}
+              </h1>
+              <p
+                className="text-xs @sm:text-sm @md:text-base max-w-lg leading-relaxed"
+                style={{ color: palette.textSecondary }}
+              >
+                {copy.heroDescription}
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <StorefrontButton
+                  theme={theme}
+                  variant="solid"
+                  size="lg"
+                  onClick={onPrimaryCta}
+                >
+                  {copy.heroPrimaryCta || "Book an Appointment"}
+                </StorefrontButton>
+                <StorefrontButton
+                  theme={theme}
+                  variant="outline"
+                  size="lg"
+                  onClick={onSecondaryCta}
+                >
+                  {copy.heroSecondaryCta || "Explore Services"}
+                </StorefrontButton>
+              </div>
+            </div>
+
+            <div className="@lg:col-span-6 flex justify-center relative">
+              <div
+                className="w-72 h-72 @sm:w-80 @sm:h-80 rounded-full flex items-center justify-center relative overflow-hidden shadow-lg border-4"
+                style={{
+                  backgroundColor: `${theme.accentColor}22`,
+                  borderColor: `${theme.accentColor}30`,
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={heroImg}
+                  alt={copy.heroTitle}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 4-Column Horizontal Stats Bar */}
+          <div
+            className={`${heroRadius} p-5 @md:p-6 grid grid-cols-2 @md:grid-cols-4 gap-4 border`}
+            style={{
+              backgroundColor: `${theme.accentColor}12`,
+              borderColor: `${theme.accentColor}25`,
+            }}
+          >
+            {[
+              { value: "24/7", label: "Booking & Support" },
+              { value: copy.storyStatNumber || "99%", label: copy.storyStatLabel || "Client Satisfaction" },
+              { value: "100%", label: "Escrow Protected" },
+              { value: "Instant", label: "Slot Confirmation" },
+            ].map((stat) => (
+              <div key={stat.label} className="space-y-0.5">
+                <div
+                  className="text-xl @md:text-2xl font-black"
+                  style={{ color: theme.accentColor }}
+                >
+                  {stat.value}
+                </div>
+                <div
+                  className="text-xs font-semibold"
+                  style={{ color: palette.textSecondary }}
+                >
+                  {stat.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // VARIANT 9 (Default): split-studio (Nyture Storefront-08, Glowing Storefront-12, Luxora)
   // ---------------------------------------------------------------------------
   return (
     <section

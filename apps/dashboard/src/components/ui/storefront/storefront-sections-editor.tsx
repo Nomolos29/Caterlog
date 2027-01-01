@@ -170,6 +170,18 @@ export function StorefrontSectionsEditor({
                           }))
                         }
                       />
+                      <VariantOptionCard
+                        selected={draftConfig.headerVariant === "service-cta-bar"}
+                        title="Service & Clinic CTA Bar"
+                        subtitle="Brand left, centered nav links, prominent Book Appointment pill CTA right"
+                        badge="Clinic / Service"
+                        onClick={() =>
+                          setDraftConfig((p: StorefrontConfig) => ({
+                            ...p,
+                            headerVariant: "service-cta-bar",
+                          }))
+                        }
+                      />
                     </div>
 
                     <div className="pt-2 border-t border-gray-100 space-y-2">
@@ -278,6 +290,42 @@ export function StorefrontSectionsEditor({
                           setDraftConfig((p: StorefrontConfig) => ({
                             ...p,
                             heroVariant: "script-overlap",
+                          }))
+                        }
+                      />
+                      <VariantOptionCard
+                        selected={draftConfig.heroVariant === "botanical-full-bleed"}
+                        title="Botanical Full-Bleed Hero"
+                        subtitle="Full-bleed tinted skincare banner with focal product, subtle link & carousel dots"
+                        badge="Glowing"
+                        onClick={() =>
+                          setDraftConfig((p: StorefrontConfig) => ({
+                            ...p,
+                            heroVariant: "botanical-full-bleed",
+                          }))
+                        }
+                      />
+                      <VariantOptionCard
+                        selected={draftConfig.heroVariant === "clinical-care-split"}
+                        title="Clinical & Service Split + Floating Badges"
+                        subtitle="Headline, dual CTAs, 3 inline KPI stats & specialist portrait with trust badges"
+                        badge="Anti / Dental"
+                        onClick={() =>
+                          setDraftConfig((p: StorefrontConfig) => ({
+                            ...p,
+                            heroVariant: "clinical-care-split",
+                          }))
+                        }
+                      />
+                      <VariantOptionCard
+                        selected={draftConfig.heroVariant === "medicare-portrait-stats"}
+                        title="Modern Clinic Portrait + 4-Stat Strip"
+                        subtitle="Trust pill, circular framed portrait & 4-column horizontal metrics strip"
+                        badge="MediCare+"
+                        onClick={() =>
+                          setDraftConfig((p: StorefrontConfig) => ({
+                            ...p,
+                            heroVariant: "medicare-portrait-stats",
                           }))
                         }
                       />
@@ -703,6 +751,18 @@ export function StorefrontSectionsEditor({
                         }))
                       }
                     />
+                    <VariantOptionCard
+                      selected={draftConfig.trustStripVariant === "3-col-clinic-cards"}
+                      title="3-Column Clinic Overview Cards"
+                      subtitle="3 rounded feature cards with circular icon badges & soft pill CTAs"
+                      badge="Dental"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          trustStripVariant: "3-col-clinic-cards",
+                        }))
+                      }
+                    />
                   </div>
                 )}
 
@@ -771,6 +831,18 @@ export function StorefrontSectionsEditor({
                         }))
                       }
                     />
+                    <VariantOptionCard
+                      selected={draftConfig.categoryBentoVariant === "lifestyle-4col-strip"}
+                      title="4-Column Lifestyle Category Strip"
+                      subtitle="Centered editorial heading above 4 tall portrait category cards"
+                      badge="Glowing"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          categoryBentoVariant: "lifestyle-4col-strip",
+                        }))
+                      }
+                    />
                     <div className="pt-2 border-t border-gray-100 space-y-2">
                       <div>
                         <label className="block font-bold text-gray-700 mb-1">
@@ -834,6 +906,30 @@ export function StorefrontSectionsEditor({
                         setDraftConfig((p: StorefrontConfig) => ({
                           ...p,
                           promoDealVariant: "split-story-stats",
+                        }))
+                      }
+                    />
+                    <VariantOptionCard
+                      selected={draftConfig.promoDealVariant === "collection-split-banner"}
+                      title="Full-Width Collection Split Banner"
+                      subtitle="Clean editorial collection copy left + full-bleed product flat-lay right"
+                      badge="Glowing"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          promoDealVariant: "collection-split-banner",
+                        }))
+                      }
+                    />
+                    <VariantOptionCard
+                      selected={draftConfig.promoDealVariant === "clinical-highlight-strip"}
+                      title="Tinted Clinical Highlight Strip"
+                      subtitle="Soft accent horizontal band with copy left, visual center & dark CTA right"
+                      badge="Dental"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          promoDealVariant: "clinical-highlight-strip",
                         }))
                       }
                     />
@@ -1029,6 +1125,30 @@ export function StorefrontSectionsEditor({
                         }))
                       }
                     />
+                    <VariantOptionCard
+                      selected={draftConfig.socialNewsletterVariant === "service-cta-banner"}
+                      title="Full-Width Service Booking CTA Banner"
+                      subtitle="Accent closing banner with Book Appointment button & circular portrait"
+                      badge="Anti"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          socialNewsletterVariant: "service-cta-banner",
+                        }))
+                      }
+                    />
+                    <VariantOptionCard
+                      selected={draftConfig.socialNewsletterVariant === "inline-consultation-form"}
+                      title="Inline Consultation Quick Form"
+                      subtitle="Split consultation request form left + specialist photo right"
+                      badge="MediCare+"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          socialNewsletterVariant: "inline-consultation-form",
+                        }))
+                      }
+                    />
                     <div>
                       <label className="block font-bold text-gray-700 mb-1">
                         Newsletter Headline
@@ -1045,6 +1165,94 @@ export function StorefrontSectionsEditor({
                         className="w-full px-3 py-1.5 rounded-lg border border-gray-200"
                       />
                     </div>
+                  </div>
+                )}
+
+                {/* 12. SERVICE / CLINIC SHOWCASE SECTION OPTIONS */}
+                {sec.id === "services-grid" && (
+                  <div className="space-y-2">
+                    <VariantOptionCard
+                      selected={(draftConfig.servicesShowcaseVariant ?? "grid-8-cards") === "grid-8-cards"}
+                      title="8-Card Icon Services Grid (4×2)"
+                      subtitle="4×2 bookable service cards with Explore All Services CTA"
+                      badge="Anti"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          servicesShowcaseVariant: "grid-8-cards",
+                        }))
+                      }
+                    />
+                    <VariantOptionCard
+                      selected={draftConfig.servicesShowcaseVariant === "bento-4-plus-2"}
+                      title="Bento 4+2 Services Grid"
+                      subtitle="4 centered service cards top row + 2 wide horizontal cards below"
+                      badge="MediCare+"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          servicesShowcaseVariant: "bento-4-plus-2",
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+
+                {sec.id === "why-choose-us" && (
+                  <div className="space-y-2">
+                    <VariantOptionCard
+                      selected={(draftConfig.whyChooseUsVariant ?? "teal-4-cards") === "teal-4-cards"}
+                      title="Accent 4-Card Highlight Banner"
+                      subtitle="Bold accent banner containing 4 white value-proposition cards"
+                      badge="Anti"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          whyChooseUsVariant: "teal-4-cards",
+                        }))
+                      }
+                    />
+                    <VariantOptionCard
+                      selected={draftConfig.whyChooseUsVariant === "dark-video-split"}
+                      title="Dark Accent Video/Photo Split + Checklist"
+                      subtitle="Playable media visual left + checkmarked trust points & CTA right"
+                      badge="MediCare+"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          whyChooseUsVariant: "dark-video-split",
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+
+                {sec.id === "team-specialists" && (
+                  <div className="space-y-2">
+                    <VariantOptionCard
+                      selected={(draftConfig.teamSpecialistsVariant ?? "4-col-bookable-cards") === "4-col-bookable-cards"}
+                      title="4-Column Bookable Specialist Cards"
+                      subtitle="4 portrait cards with specialty, rating & Book Now CTA"
+                      badge="Anti / MediCare+"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          teamSpecialistsVariant: "4-col-bookable-cards",
+                        }))
+                      }
+                    />
+                    <VariantOptionCard
+                      selected={draftConfig.teamSpecialistsVariant === "split-clinic-spotlight"}
+                      title="Split Clinic Lead Spotlight"
+                      subtitle="Dual editorial portraits flanking lead specialist bio & booking CTA"
+                      badge="Dental"
+                      onClick={() =>
+                        setDraftConfig((p: StorefrontConfig) => ({
+                          ...p,
+                          teamSpecialistsVariant: "split-clinic-spotlight",
+                        }))
+                      }
+                    />
                   </div>
                 )}
 
